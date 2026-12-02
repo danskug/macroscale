@@ -37,6 +37,8 @@ import {
 } from "./gemini.js";
 import {
   lookupBarcode,
+  getRecentBarcodes,
+  recordRecentBarcode,
   getBarcodeVideoEl,
   startLiveScanner,
   stopLiveScanner,
@@ -175,6 +177,14 @@ function capitalizeWord(str) {
   return s ? s.charAt(0).toUpperCase() + s.slice(1) : "";
 }
 
+function getLocalizedRecipeField(recipe, baseKey) {
+  if (!recipe) return "";
+  if (getActiveLang() === "fi") {
+    return recipe[`${baseKey}Fi`] || recipe[baseKey] || "";
+  }
+  return recipe[baseKey] || "";
+}
+
 function updateTodayHeader(dateKey) {
   const todayKey = toDateKey(new Date());
   const yestKey = addDays(todayKey, -1);
@@ -303,15 +313,17 @@ async function renderToday() {
   }
 
   const plateIconSvg = `<svg class="svg-ico" style="width:20px;height:20px;color:var(--muted)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5"/></svg>`;
+  const copySvg = `<svg class="svg-ico-sm" style="opacity:1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`;
   const starSvg = `<svg class="svg-ico-sm" style="opacity:1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`;
   const editSvg = `<svg class="svg-ico-sm" style="opacity:1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>`;
   const trashSvg = `<svg class="svg-ico-sm" style="opacity:1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>`;
+  const isTodaySelected = state.selectedDate === toDateKey(new Date());
 
   listEl.innerHTML = meals
     .map((m) => {
       const thumbHtml =
         m.thumbnails && m.thumbnails.length > 0
-          ? `<img src="${m.thumbnails[0]}" alt="${escapeHtml(m.title)}" class="meal-thumb">`
+          ? `<img src="${m.thumbnails[0]}" alt="${escapeHtml(m.title)}" class="meal-thumb" onerror="this.style.display='none'">`
           : `<div class="meal-thumb-placeholder">${plateIconSvg}</div>`;
       const timeStr = m.timeStr || "";
       const itemsText = (m.items || [])
@@ -335,6 +347,7 @@ async function renderToday() {
           ${itemsText ? `<div class="meal-items-preview">${itemsText}</div>` : ""}
           <div class="meal-items-preview">K ${round1(m.totals.carbs)}g · F ${round1(m.totals.fat)}g · Fib ${round1(m.totals.fiber)}g</div>
           <div class="meal-actions-row">
+            <button type="button" class="icon-action-btn" data-action="copy" data-id="${escapeHtml(m.id)}">${copySvg}<span>${escapeHtml(isTodaySelected ? t("copyBtn") : t("copyToTodayBtn"))}</span></button>
             <button type="button" class="icon-action-btn" data-action="fav" data-id="${escapeHtml(m.id)}">${starSvg}<span>${escapeHtml(t("favBtn"))}</span></button>
             <button type="button" class="icon-action-btn" data-action="edit" data-id="${escapeHtml(m.id)}">${editSvg}<span>${escapeHtml(t("editBtn"))}</span></button>
             <button type="button" class="icon-action-btn" style="color:var(--rose)" data-action="del" data-id="${escapeHtml(m.id)}">${trashSvg}<span>${escapeHtml(t("deleteBtn"))}</span></button>
@@ -378,9 +391,15 @@ function hasAnyLogInput() {
 }
 
 function getAllLogThumbnails() {
-  return (state.buckets || [])
+  const photos = (state.buckets || [])
     .flatMap((b) => b.images || [])
     .map((img) => img.thumbUrl || img.dataUrl)
+    .filter(Boolean)
+    .slice(0, 2);
+  if (photos.length > 0) return photos;
+  return (state.buckets || [])
+    .flatMap((b) => b.scannedProducts || [])
+    .map((p) => p.imageUrl)
     .filter(Boolean)
     .slice(0, 2);
 }
@@ -409,7 +428,7 @@ async function renderLogRecipeStrip() {
     .slice(0, 4)
     .map(
       (r) =>
-        `<button type="button" class="recipe-quick-chip" data-quick-recipe="${escapeHtml(r.id)}">${bookIco}<span>${escapeHtml(r.title)}</span></button>`
+        `<button type="button" class="recipe-quick-chip" data-quick-recipe="${escapeHtml(r.id)}">${bookIco}<span>${escapeHtml(getLocalizedRecipeField(r, "title"))}</span></button>`
     )
     .join("");
 }
@@ -574,10 +593,16 @@ function renderBuckets() {
             .map((p, i) => {
               const mode = p.amountMode || "pkt";
               const valStr = p.amountValue !== undefined ? p.amountValue : (p.userGrams || "1");
+              const imgHtml = p.imageUrl
+                ? `<img class="scanned-thumb" src="${escapeHtml(p.imageUrl)}" alt="" loading="lazy" onerror="this.style.display='none'">`
+                : "";
               const rowHtml = `
               <div class="scanned-item scanned-item-stack">
                 <div class="scanned-top-row">
-                  <div class="scanned-name">${escapeHtml(p.name)}</div>
+                  <div class="scanned-main-row">
+                    ${imgHtml}
+                    <div class="scanned-name">${escapeHtml(p.name)}</div>
+                  </div>
                   <button type="button" class="text-btn" style="color:var(--rose)" data-bucket-id="${b.id}" data-remove-scan="${i}" aria-label="×">×</button>
                 </div>
                 <div class="scanned-bottom-row">
@@ -657,10 +682,6 @@ function renderBuckets() {
             <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
             <span>${escapeHtml(t("chooseImagesBtn"))}</span>
           </button>
-        </div>
-
-        <div class="native-cam-row">
-          <button type="button" class="text-btn native-cam-link" data-bucket-action="native-cam" data-bucket-id="${b.id}">${escapeHtml(t("nativeCamLink"))}</button>
         </div>
 
         ${queueHtml}
@@ -1265,6 +1286,10 @@ function createEmptyRecipeDraft() {
     id: null,
     title: "",
     notes: "",
+    imageUrl: "",
+    description: "",
+    healthPros: "",
+    healthCons: "",
     cookedWeightGrams: "",
     servings: 4,
     items: [],
@@ -1273,12 +1298,31 @@ function createEmptyRecipeDraft() {
   };
 }
 
+function renderRecipePhotoPreview(imageUrl = "") {
+  const img = document.getElementById("recipePhotoPreview");
+  const rmBtn = document.getElementById("recipePhotoRemoveBtn");
+  if (!img || !rmBtn) return;
+  if (imageUrl) {
+    img.src = imageUrl;
+    img.classList.remove("hidden");
+    rmBtn.classList.remove("hidden");
+  } else {
+    img.src = "";
+    img.classList.add("hidden");
+    rmBtn.classList.add("hidden");
+  }
+}
+
 function openRecipeEditor(recipe = null) {
   if (recipe) {
     state.recipeDraft = {
       id: recipe.id,
-      title: recipe.title || "",
-      notes: recipe.notes || "",
+      title: getLocalizedRecipeField(recipe, "title"),
+      notes: getLocalizedRecipeField(recipe, "notes"),
+      imageUrl: recipe.imageUrl || "",
+      description: getLocalizedRecipeField(recipe, "description"),
+      healthPros: getLocalizedRecipeField(recipe, "healthPros"),
+      healthCons: getLocalizedRecipeField(recipe, "healthCons"),
       cookedWeightGrams: recipe.cookedWeightGrams || "",
       servings: recipe.servings || 4,
       items: attachBase(structuredClone(recipe.items || [])),
@@ -1349,6 +1393,10 @@ async function renderRecipesTab() {
     document.getElementById("recipeCookedWeightInput").value = d.cookedWeightGrams || "";
     document.getElementById("recipeServingsInput").value = d.servings || 4;
     document.getElementById("recipeNotesInput").value = d.notes || "";
+    document.getElementById("recipeDescInput").value = d.description || "";
+    document.getElementById("recipeProsInput").value = d.healthPros || "";
+    document.getElementById("recipeConsInput").value = d.healthCons || "";
+    renderRecipePhotoPreview(d.imageUrl || "");
     renderRecipeItemsList();
     return;
   }
@@ -1390,6 +1438,21 @@ async function renderRecipesTab() {
       const protPort = round1(totals.protein / serv);
       const ingCount = (r.items || []).length;
       const weightLbl = effG > 0 ? `${Math.round(effG)} g${isRawFallback ? ` (${t("rawWeightTag")})` : ""}` : t("unknownWeight");
+      const recTitle = getLocalizedRecipeField(r, "title");
+      const recNotes = getLocalizedRecipeField(r, "notes");
+      const recDesc = getLocalizedRecipeField(r, "description");
+      const recPros = getLocalizedRecipeField(r, "healthPros");
+      const recCons = getLocalizedRecipeField(r, "healthCons");
+
+      const coverHtml = r.imageUrl
+        ? `<img class="recipe-card-cover" src="${escapeHtml(r.imageUrl)}" alt="${escapeHtml(recTitle)}" loading="lazy" onerror="this.style.display='none'">`
+        : "";
+      const healthHtml = recPros || recCons
+        ? `<div class="recipe-health-box">
+            ${recPros ? `<div class="recipe-health-row"><span class="health-tag health-tag-pro">${escapeHtml(t("healthProsTag"))}</span><span>${escapeHtml(recPros)}</span></div>` : ""}
+            ${recCons ? `<div class="recipe-health-row"><span class="health-tag health-tag-con">${escapeHtml(t("healthConsTag"))}</span><span>${escapeHtml(recCons)}</span></div>` : ""}
+          </div>`
+        : "";
 
       const ingRows = (r.items || [])
         .map(
@@ -1399,13 +1462,16 @@ async function renderRecipesTab() {
 
       const cardHtml = `
       <article class="recipe-card" data-recipe-id="${escapeHtml(r.id)}">
+        ${coverHtml}
         <div class="recipe-card-head">
           <div>
-            <h3 class="recipe-card-title">${escapeHtml(r.title)}</h3>
+            <h3 class="recipe-card-title">${escapeHtml(recTitle)}</h3>
             <p class="recipe-card-sub">${weightLbl} · ${serv} ${t("unitPortShort")} · ${ingCount} ingr.</p>
           </div>
         </div>
-        ${r.notes ? `<div class="recipe-card-notes">${escapeHtml(r.notes)}</div>` : ""}
+        ${recDesc ? `<p class="recipe-desc">${escapeHtml(recDesc)}</p>` : ""}
+        ${recNotes ? `<div class="recipe-card-notes">${escapeHtml(recNotes)}</div>` : ""}
+        ${healthHtml}
         <div class="recipe-card-badges">
           <div class="recipe-badge">
             <span class="recipe-badge-lbl">${t("per100gLbl")}</span>
@@ -1439,6 +1505,10 @@ async function saveCurrentRecipe() {
   const cookedWeightGrams = Math.max(0, Number(document.getElementById("recipeCookedWeightInput").value) || 0);
   const servings = Math.max(0.5, Number(document.getElementById("recipeServingsInput").value) || 4);
   const notes = document.getElementById("recipeNotesInput").value.trim();
+  const description = document.getElementById("recipeDescInput").value.trim();
+  const healthPros = document.getElementById("recipeProsInput").value.trim();
+  const healthCons = document.getElementById("recipeConsInput").value.trim();
+  const imageUrl = d.imageUrl || "";
 
   if (!d.items || d.items.length === 0) {
     showToast(t("needIngredientToast"));
@@ -1451,6 +1521,10 @@ async function saveCurrentRecipe() {
     id: d.id || uid(),
     title,
     notes,
+    imageUrl,
+    description,
+    healthPros,
+    healthCons,
     cookedWeightGrams: cookedWeightGrams || Math.round(cleanItems.reduce((s, it) => s + (Number(it.grams) || 0), 0)),
     servings,
     items: cleanItems,
@@ -1531,7 +1605,7 @@ function openRecipeLogModal(recipe, target = "direct") {
     mealType: target === "direct" ? guessMealTypeByHour() : state.mealType,
   };
 
-  document.getElementById("recipeLogTitle").textContent = recipe.title;
+  document.getElementById("recipeLogTitle").textContent = getLocalizedRecipeField(recipe, "title");
   document.getElementById("recipeLogModal").classList.remove("hidden");
   renderRecipeLogModal();
 }
@@ -1567,7 +1641,7 @@ function buildPortionItemFromContext(ctx) {
     amountLbl,
     mealTotals,
     item: {
-      name: `${recipe.title} (${amountLbl})`,
+      name: `${getLocalizedRecipeField(recipe, "title")} (${amountLbl})`,
       grams: eatenG,
       ...mealTotals,
       basis: mode === "grams" ? "våg" : "uppskattning",
@@ -1591,7 +1665,7 @@ async function openRecipePicker(target = "log") {
         return `
         <button type="button" class="recipe-picker-item" data-pick-recipe="${escapeHtml(r.id)}">
           <div>
-            <strong>${escapeHtml(r.title)}</strong>
+            <strong>${escapeHtml(getLocalizedRecipeField(r, "title"))}</strong>
             <span>1 ${t("unitPortShort")} (~${effG > 0 ? Math.round(effG / serv) : "?"} g) · ${kcalPort} kcal · ${protPort} g P</span>
           </div>
           <svg class="svg-ico" style="color:var(--muted)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
@@ -1701,6 +1775,39 @@ function renderRecipeLogModal() {
 }
 
 // ---------- Barcode Modal ----------
+function renderRecentBarcodes() {
+  const sec = document.getElementById("recentBarcodesSection");
+  const listEl = document.getElementById("recentBarcodesList");
+  if (!sec || !listEl) return;
+  const items = getRecentBarcodes(getActiveLang());
+  if (items.length === 0) {
+    sec.classList.add("hidden");
+    listEl.innerHTML = "";
+    return;
+  }
+  const icoSvg = `<svg class="svg-ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 5v14M7 5v14M11 5v14M16 5v14M21 5v14"/></svg>`;
+  listEl.innerHTML = items
+    .map((p) => {
+      const thumbHtml = p.imageUrl
+        ? `<img class="recent-barcode-thumb" src="${escapeHtml(p.imageUrl)}" alt="" loading="lazy" onerror="this.style.display='none'">`
+        : `<span class="recent-barcode-placeholder">${icoSvg}</span>`;
+      const kcal100 = Math.round(p.per100g?.kcal || 0);
+      const prot100 = round1(p.per100g?.protein || 0);
+      const pkgText = p.packageGrams ? `${p.packageGrams} g · ` : "";
+      return `
+      <button type="button" class="recent-barcode-btn" data-recent-ean="${escapeHtml(p.ean)}">
+        ${thumbHtml}
+        <span class="recent-barcode-info">
+          <span class="recent-barcode-name">${escapeHtml(p.name)}</span>
+          <span class="recent-barcode-sub">${pkgText}${kcal100} kcal · ${prot100} g P / 100 g</span>
+        </span>
+        <span class="recent-barcode-plus">+</span>
+      </button>`;
+    })
+    .join("");
+  sec.classList.remove("hidden");
+}
+
 async function openBarcodeModal(target = "bucket", bucketId = null) {
   await closeCameraModal(false);
   state.barcodeTarget = target;
@@ -1708,6 +1815,7 @@ async function openBarcodeModal(target = "bucket", bucketId = null) {
   document.getElementById("manualEanInput").value = "";
   const statusEl = document.getElementById("barcodeStatus");
   statusEl.textContent = t("startingCamera");
+  renderRecentBarcodes();
   document.getElementById("barcodeModal").classList.remove("hidden");
 
   try {
@@ -1728,6 +1836,30 @@ async function closeBarcodeModal() {
   document.getElementById("barcodeModal").classList.add("hidden");
 }
 
+async function applyScannedProduct(prod) {
+  recordRecentBarcode(prod);
+  if (state.barcodeTarget === "review") {
+    if (!state.reviewItems) state.reviewItems = [];
+    state.reviewItems.push(...attachBase([productToItem(prod, prod.defaultGrams)]));
+    renderReviewCard();
+    await closeBarcodeModal();
+    showToast(t("addedItemToast", { name: prod.name }));
+  } else if (state.barcodeTarget === "recipe") {
+    if (!state.recipeDraft) openRecipeEditor();
+    state.recipeDraft.items.push(...attachBase([productToItem(prod, prod.defaultGrams)]));
+    persistRecipeDraft();
+    renderRecipeItemsList();
+    await closeBarcodeModal();
+    showToast(t("addedItemToast", { name: prod.name }));
+  } else {
+    const b = getActiveBucket();
+    b.scannedProducts.push({ ...prod, amountMode: "pkt", amountValue: "1" });
+    renderBuckets();
+    await closeBarcodeModal();
+    showToast(t("scannedInRound", { name: prod.name, round: b.label }));
+  }
+}
+
 async function handleEanDetected(rawCode) {
   const statusEl = document.getElementById("barcodeStatus");
   statusEl.textContent = t("searchingProduct", { code: rawCode });
@@ -1735,26 +1867,7 @@ async function handleEanDetected(rawCode) {
 
   try {
     const prod = await lookupBarcode(rawCode, getActiveLang());
-    if (state.barcodeTarget === "review") {
-      if (!state.reviewItems) state.reviewItems = [];
-      state.reviewItems.push(...attachBase([productToItem(prod, prod.defaultGrams)]));
-      renderReviewCard();
-      await closeBarcodeModal();
-      showToast(t("addedItemToast", { name: prod.name }));
-    } else if (state.barcodeTarget === "recipe") {
-      if (!state.recipeDraft) openRecipeEditor();
-      state.recipeDraft.items.push(...attachBase([productToItem(prod, prod.defaultGrams)]));
-      persistRecipeDraft();
-      renderRecipeItemsList();
-      await closeBarcodeModal();
-      showToast(t("addedItemToast", { name: prod.name }));
-    } else {
-      const b = getActiveBucket();
-      b.scannedProducts.push({ ...prod, amountMode: "pkt", amountValue: "1" });
-      renderBuckets();
-      await closeBarcodeModal();
-      showToast(t("scannedInRound", { name: prod.name, round: b.label }));
-    }
+    await applyScannedProduct(prod);
   } catch (err) {
     statusEl.textContent = err.message || t("barcodeNotFound");
   }
@@ -1855,11 +1968,13 @@ async function openCameraModal(target = "bucket", bucketId = null) {
   }
 
   statusEl.textContent = t("startingCamera");
+  const vid = document.getElementById("cameraVideo");
+  vid.classList.remove("is-ready");
 
   try {
     try {
       camStream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: "environment" },
+        video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 960 } },
         audio: false,
       });
     } catch {
@@ -1868,12 +1983,16 @@ async function openCameraModal(target = "bucket", bucketId = null) {
         audio: false,
       });
     }
-    const vid = document.getElementById("cameraVideo");
     vid.muted = true;
     vid.playsInline = true;
     vid.setAttribute("playsinline", "");
     vid.srcObject = camStream;
+    await new Promise((resolve) => {
+      if (vid.readyState >= 1) resolve();
+      else vid.addEventListener("loadedmetadata", resolve, { once: true });
+    });
     await vid.play();
+    requestAnimationFrame(() => requestAnimationFrame(() => vid.classList.add("is-ready")));
     statusEl.textContent = t("camReady");
   } catch (err) {
     stage.classList.add("is-error");
@@ -1890,7 +2009,10 @@ async function closeCameraModal(commitRecipe = false) {
     camStream = null;
   }
   const vid = document.getElementById("cameraVideo");
-  if (vid) vid.srcObject = null;
+  if (vid) {
+    vid.classList.remove("is-ready");
+    vid.srcObject = null;
+  }
   document.getElementById("cameraModal").classList.add("hidden");
 
   if (state.cameraTarget === "recipe") {
@@ -2168,6 +2290,7 @@ async function triggerInlineUndoDelete(wrapEl) {
   if (!target) return;
 
   wrapEl.dataset.pendingDelete = "1";
+  const prevHeight = Math.round(wrapEl.getBoundingClientRect().height);
   const fg = wrapEl.querySelector(":scope > .swipe-fg");
   const bg = wrapEl.querySelector(":scope > .swipe-bg");
 
@@ -2183,6 +2306,7 @@ async function triggerInlineUndoDelete(wrapEl) {
 
   const slot = document.createElement("div");
   slot.className = "swipe-undo-slot";
+  if (prevHeight > 0) slot.style.minHeight = `${prevHeight}px`;
   slot.innerHTML = `
     <span class="swipe-undo-text">${escapeHtml(t("removedLabel"))} · ${escapeHtml(target.label)}</span>
     <button type="button" class="swipe-undo-btn">${escapeHtml(t("undoBtn"))}</button>
@@ -2253,7 +2377,7 @@ async function triggerInlineUndoDelete(wrapEl) {
 let swipeSuppressUntil = 0;
 function initSwipeToDelete() {
   let drag = null;
-  const HOLD_MS = 480;
+  const HOLD_MS = 550;
 
   const clearHold = (cur) => {
     if (!cur) return;
@@ -2303,10 +2427,10 @@ function initSwipeToDelete() {
 
     if (drag && drag.locked === "h") {
       const w = drag.wrap.offsetWidth || 300;
-      const clamped = Math.min(0, Math.max(-Math.round(w * 0.52), dx));
+      const clamped = Math.min(0, Math.max(-Math.round(w * 0.85), dx));
       drag.dx = clamped;
       drag.fg.style.transform = `translateX(${clamped}px)`;
-      const threshold = Math.min(88, w * 0.26);
+      const threshold = Math.min(Math.round(w * 0.60), Math.max(150, Math.round(w * 0.58)));
 
       if (-clamped >= threshold) {
         if (!drag.holdTimer && !drag.triggered) {
@@ -2472,6 +2596,24 @@ function initEvents() {
       if (action === "del") {
         const wrap = actionBtn.closest(".swipe-wrap");
         if (wrap) await triggerInlineUndoDelete(wrap);
+      } else if (action === "copy") {
+        const now = new Date();
+        const todayKey = toDateKey(now);
+        const copy = {
+          id: uid(),
+          dateKey: todayKey,
+          createdAt: Date.now(),
+          timeStr: now.toLocaleTimeString(getLocale(), { hour: "2-digit", minute: "2-digit" }),
+          mealType: meal.mealType || guessMealTypeByHour(),
+          title: meal.title,
+          items: structuredClone(meal.items || []),
+          totals: structuredClone(meal.totals),
+          thumbnails: structuredClone(meal.thumbnails || []),
+        };
+        await saveMeal(copy);
+        state.selectedDate = todayKey;
+        await renderToday();
+        showToast(t("copiedToTodayToast", { title: meal.title }));
       } else if (action === "fav") {
         await saveFavorite({
           id: uid(),
@@ -2701,9 +2843,6 @@ function initEvents() {
       openBarcodeModal("bucket", b.id);
     } else if (action === "gallery") {
       document.getElementById("logGalleryInput").click();
-    } else if (action === "native-cam") {
-      state.cameraTarget = "bucket";
-      document.getElementById("cameraInput").click();
     } else if (action === "add-weighed") {
       const nm = (b.draftName || "").trim();
       if (!nm) {
@@ -2745,6 +2884,15 @@ function initEvents() {
       return;
     }
     handleEanDetected(code);
+  });
+
+  document.getElementById("recentBarcodesList").addEventListener("click", async (e) => {
+    const btn = e.target.closest("[data-recent-ean]");
+    if (!btn) return;
+    const prod = getRecentBarcodes(getActiveLang()).find((p) => p.ean === btn.dataset.recentEan);
+    if (!prod) return;
+    await stopLiveScanner();
+    await applyScannedProduct(prod);
   });
 
   document.getElementById("useScannedDirectBtn").addEventListener("click", async () => {
@@ -2830,16 +2978,40 @@ function initEvents() {
   document.getElementById("saveRecipeTopBtn").addEventListener("click", saveCurrentRecipe);
   document.getElementById("saveRecipeBtn").addEventListener("click", saveCurrentRecipe);
 
-  ["recipeTitleInput", "recipeCookedWeightInput", "recipeServingsInput", "recipeNotesInput"].forEach((id) => {
+  ["recipeTitleInput", "recipeCookedWeightInput", "recipeServingsInput", "recipeNotesInput", "recipeDescInput", "recipeProsInput", "recipeConsInput"].forEach((id) => {
     document.getElementById(id).addEventListener("input", () => {
       if (!state.recipeDraft) return;
       state.recipeDraft.title = document.getElementById("recipeTitleInput").value;
       state.recipeDraft.cookedWeightGrams = document.getElementById("recipeCookedWeightInput").value;
       state.recipeDraft.servings = document.getElementById("recipeServingsInput").value;
       state.recipeDraft.notes = document.getElementById("recipeNotesInput").value;
+      state.recipeDraft.description = document.getElementById("recipeDescInput").value;
+      state.recipeDraft.healthPros = document.getElementById("recipeProsInput").value;
+      state.recipeDraft.healthCons = document.getElementById("recipeConsInput").value;
       persistRecipeDraft();
       updateRecipeMetrics();
     });
+  });
+
+  document.getElementById("recipePhotoInput").addEventListener("change", async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file || !state.recipeDraft) return;
+    try {
+      const thumb = await createThumbnail(file, 560, 0.78);
+      state.recipeDraft.imageUrl = thumb;
+      renderRecipePhotoPreview(thumb);
+      persistRecipeDraft();
+    } catch {
+      showToast(t("errorWord"));
+    }
+  });
+
+  document.getElementById("recipePhotoRemoveBtn").addEventListener("click", () => {
+    if (!state.recipeDraft) return;
+    state.recipeDraft.imageUrl = "";
+    renderRecipePhotoPreview("");
+    persistRecipeDraft();
   });
 
   document.getElementById("useRawWeightBtn").addEventListener("click", () => {

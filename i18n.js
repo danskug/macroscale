@@ -142,6 +142,17 @@ export const STRINGS = {
     editShortBtn: "Ändra",
     rawWeightTag: "råvikt",
     unknownWeight: "okänd vikt",
+    recipePhotoLabel: "Bild (valfritt)",
+    choosePhotoBtn: "Välj bild",
+    removePhotoBtn: "Ta bort bild",
+    recipeDescLabel: "Kort beskrivning",
+    recipeDescPlaceholder: "T.ex. Mättande vardagsstorkok för matlådor...",
+    recipeProsLabel: "Hälsosamt (+)",
+    recipeProsPlaceholder: "T.ex. Mycket protein, bra med fibrer...",
+    recipeConsLabel: "Tänk på / mindre bra (!)",
+    recipeConsPlaceholder: "T.ex. Lite mättat fett eller få grönsaker...",
+    healthProsTag: "Bra",
+    healthConsTag: "Tänk på",
 
     // Recipe portion & picker modals
     logPortionTitle: "Logga portion",
@@ -223,11 +234,15 @@ export const STRINGS = {
     doneCountBtn: "Klar ({n})",
 
     // Swipe & Undo
-    swipePullHold: "Dra & håll",
+    swipePullHold: "Dra helt ut",
     swipeHoldStill: "Håll kvar…",
     removedLabel: "Borttagen",
     undoBtn: "Ångra",
     langSwitchedToast: "Svenska valt",
+    recentScannedHeading: "Senast skannade",
+    copyToTodayBtn: "Till idag",
+    copyBtn: "Kopiera",
+    copiedToTodayToast: "Kopierade \"{title}\" till idag",
 
     // Toasts / status
     syncingDrive: "Synkar med Google Drive...",
@@ -436,6 +451,17 @@ export const STRINGS = {
     editShortBtn: "Muokkaa",
     rawWeightTag: "raakapaino",
     unknownWeight: "tuntematon paino",
+    recipePhotoLabel: "Kuva (valinnainen)",
+    choosePhotoBtn: "Valitse kuva",
+    removePhotoBtn: "Poista kuva",
+    recipeDescLabel: "Lyhyt kuvaus",
+    recipeDescPlaceholder: "Esim. Täyttävä arkiruoka eväsrasioihin...",
+    recipeProsLabel: "Terveellistä (+)",
+    recipeProsPlaceholder: "Esim. Runsaasti proteiinia ja kuitua...",
+    recipeConsLabel: "Huomioitavaa (!)",
+    recipeConsPlaceholder: "Esim. Melko suolainen tai vähän kasviksia...",
+    healthProsTag: "Plussaa",
+    healthConsTag: "Huomio",
 
     // Recipe portion & picker modals
     logPortionTitle: "Kirjaa annos",
@@ -517,11 +543,15 @@ export const STRINGS = {
     doneCountBtn: "Valmis ({n})",
 
     // Swipe & Undo
-    swipePullHold: "Vedä & pidä",
-    swipeHoldStill: "Pidä paikallaan…",
+    swipePullHold: "Vedä loppuun",
+    swipeHoldStill: "Pidä pohjassa…",
     removedLabel: "Poistettu",
     undoBtn: "Kumoa",
     langSwitchedToast: "Suomi valittu",
+    recentScannedHeading: "Viimeksi skannatut",
+    copyToTodayBtn: "Tälle päivälle",
+    copyBtn: "Kopioi",
+    copiedToTodayToast: "Kopioitiin \"{title}\" tälle päivälle",
 
     // Toasts / status
     syncingDrive: "Synkronoidaan Google Driven kanssa...",

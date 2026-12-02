@@ -1,6 +1,7 @@
 // Barcode scanning (@ericblade/quagga2) + Open Food Facts v2 API lookup for MacroScale
 
-const BARCODE_CACHE_KEY = "macroscale_barcode_cache_v3";
+const BARCODE_CACHE_KEY = "macroscale_barcode_cache_v4";
+const RECENT_BARCODES_KEY = "macroscale_recent_barcodes_v1";
 const QUAGGA_CDN = "https://cdn.jsdelivr.net/npm/@ericblade/quagga2@1.8.4/dist/quagga.min.js";
 
 let scriptPromise = null;
@@ -92,6 +93,45 @@ function resolveCachedProductName(prod, lang = "sv") {
     : (prod.nameSv || prod.nameFi || prod.name);
 }
 
+export function recordRecentBarcode(prod) {
+  if (!prod?.ean) return;
+  try {
+    const raw = JSON.parse(localStorage.getItem(RECENT_BARCODES_KEY) || "[]");
+    const list = Array.isArray(raw) ? raw : [];
+    const entry = {
+      ean: prod.ean,
+      name: prod.name || prod.nameSv || prod.nameFi || "",
+      nameSv: prod.nameSv || prod.name || "",
+      nameFi: prod.nameFi || prod.name || "",
+      imageUrl: prod.imageUrl || "",
+      packageGrams: prod.packageGrams ?? null,
+      packageCount: prod.packageCount ?? null,
+      pieceGrams: prod.pieceGrams ?? null,
+      quantityLabel: prod.quantityLabel || "",
+      defaultGrams: prod.defaultGrams || 100,
+      per100g: prod.per100g || { kcal: 0, protein: 0, carbs: 0, fat: 0, fiber: 0 },
+      lastScannedAt: Date.now(),
+    };
+    const filtered = list.filter((x) => x && x.ean !== entry.ean);
+    filtered.unshift(entry);
+    localStorage.setItem(RECENT_BARCODES_KEY, JSON.stringify(filtered.slice(0, 12)));
+  } catch {
+    // ignore storage error
+  }
+}
+
+export function getRecentBarcodes(lang = "sv") {
+  try {
+    const raw = JSON.parse(localStorage.getItem(RECENT_BARCODES_KEY) || "[]");
+    if (!Array.isArray(raw)) return [];
+    return raw
+      .filter((p) => p && p.ean)
+      .map((p) => ({ ...p, name: resolveCachedProductName(p, lang) }));
+  } catch {
+    return [];
+  }
+}
+
 export async function lookupBarcode(rawCode, lang = "sv") {
   const ean = String(rawCode || "").replace(/\D/g, "");
   if (!ean || ean.length < 7) {
@@ -104,11 +144,12 @@ export async function lookupBarcode(rawCode, lang = "sv") {
 
   const cache = readCache();
   if (cache[ean]) {
-    const cached = cache[ean];
-    return { ...cached, name: resolveCachedProductName(cached, lang) };
+    const resolved = { ...cache[ean], name: resolveCachedProductName(cache[ean], lang) };
+    recordRecentBarcode(resolved);
+    return resolved;
   }
 
-  const fields = "product_name,product_name_sv,product_name_fi,brands,nutriments,quantity,serving_size,product_quantity,serving_quantity";
+  const fields = "product_name,product_name_sv,product_name_fi,brands,nutriments,quantity,serving_size,product_quantity,serving_quantity,image_front_small_url,image_front_thumb_url,image_small_url";
   const url = `https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(ean)}.json?fields=${fields}`;
   const res = await fetch(url);
   if (res.status === 404) {
@@ -162,6 +203,7 @@ export async function lookupBarcode(rawCode, lang = "sv") {
     name: lang === "fi" ? nameFi : nameSv,
     nameSv,
     nameFi,
+    imageUrl: p.image_front_small_url || p.image_front_thumb_url || p.image_small_url || "",
     packageGrams,
     packageCount,
     pieceGrams,
@@ -178,6 +220,7 @@ export async function lookupBarcode(rawCode, lang = "sv") {
 
   cache[ean] = product;
   writeCache(cache);
+  recordRecentBarcode(product);
   return product;
 }
 
@@ -255,12 +298,21 @@ export async function startLiveScanner(elementId, onDetected, onStatus) {
   Quagga.start();
   isRunning = true;
 
-  // Ensure playsinline + muted on iOS Safari
+  // Ensure playsinline + muted on iOS Safari and fade in cleanly once frames arrive
   const vid = getBarcodeVideoEl(elementId);
   if (vid) {
     vid.muted = true;
     vid.playsInline = true;
     vid.setAttribute("playsinline", "");
+    const markReady = () => {
+      requestAnimationFrame(() => requestAnimationFrame(() => vid.classList.add("is-ready")));
+    };
+    if (vid.readyState >= 2) markReady();
+    else {
+      vid.addEventListener("loadeddata", markReady, { once: true });
+      vid.addEventListener("playing", markReady, { once: true });
+      setTimeout(markReady, 450);
+    }
   }
 
   if (onStatus) onStatus("Håll streckkoden över den röda laserlinjen...");

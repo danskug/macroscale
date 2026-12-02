@@ -1,4 +1,4 @@
-const CACHE_NAME = "macroscale-v17";
+const CACHE_NAME = "macroscale-v18";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -12,7 +12,15 @@ const APP_SHELL = [
   "./manifest.json",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
-  "./icons/apple-touch-icon.png"
+  "./icons/apple-touch-icon.png",
+  "./images/recipes/makaronilada.jpg",
+  "./images/recipes/lingonkvarg.jpg",
+  "./images/recipes/lins_kycklinggryta.jpg",
+  "./images/recipes/ranch_quinoa_rotfrukter.jpg",
+  "./images/recipes/tomatsoppa_grynost.jpg",
+  "./images/recipes/kottfarslimpa_rotfrukter.jpg",
+  "./images/recipes/lasagne.jpg",
+  "./images/recipes/proteinkvarg_bar.jpg"
 ];
 
 self.addEventListener("install", (event) => {

@@ -300,6 +300,25 @@
             <label class="field-label" for="recipeNotesInput" data-i18n="recipeNotesLabel">Anteckning (valfritt)</label>
             <input type="text" id="recipeNotesInput" class="input-field input-compact" data-i18n-placeholder="recipeNotesPlaceholder" placeholder="T.ex. 200 °C i 50 min, 2 formar">
 
+            <label class="field-label" data-i18n="recipePhotoLabel">Bild (valfritt)</label>
+            <div class="recipe-photo-picker">
+              <img id="recipePhotoPreview" class="recipe-photo-preview hidden" alt="">
+              <label for="recipePhotoInput" class="action-pill action-pill-ghost">
+                <input type="file" accept="image/*" id="recipePhotoInput" class="sr-only">
+                <span data-i18n="choosePhotoBtn">Välj bild</span>
+              </label>
+              <button type="button" class="text-btn hidden" style="color:var(--rose)" id="recipePhotoRemoveBtn" data-i18n="removePhotoBtn">Ta bort bild</button>
+            </div>
+
+            <label class="field-label" for="recipeDescInput" data-i18n="recipeDescLabel">Kort beskrivning</label>
+            <input type="text" id="recipeDescInput" class="input-field input-compact" data-i18n-placeholder="recipeDescPlaceholder" placeholder="T.ex. Mättande vardagsstorkok för matlådor...">
+
+            <label class="field-label" for="recipeProsInput" data-i18n="recipeProsLabel">Hälsosamt (+)</label>
+            <input type="text" id="recipeProsInput" class="input-field input-compact" data-i18n-placeholder="recipeProsPlaceholder" placeholder="T.ex. Mycket protein, bra med fibrer...">
+
+            <label class="field-label" for="recipeConsInput" data-i18n="recipeConsLabel">Tänk på / mindre bra (!)</label>
+            <input type="text" id="recipeConsInput" class="input-field input-compact" data-i18n-placeholder="recipeConsPlaceholder" placeholder="T.ex. Lite mättat fett eller få grönsaker...">
+
             <div class="recipe-metrics-grid">
               <div class="recipe-metric-tile">
                 <span class="kpi-label" data-i18n="wholeBatchLbl">Hela satsen</span>
@@ -439,7 +458,7 @@
       <section class="tab-panel" id="tabSettings" data-tab="settings">
         <header class="view-header">
           <h1 class="view-title" data-i18n="settingsTitle">Inställningar</h1>
-          <span class="version-pill">v2.7</span>
+          <span class="version-pill">v2.8</span>
         </header>
 
         <!-- Language Switcher -->
@@ -644,6 +663,10 @@
       <div class="recalc-row" style="margin-top:10px">
         <input type="text" inputmode="numeric" id="manualEanInput" class="input-field" data-i18n-placeholder="manualEanPlaceholder" placeholder="Eller skriv EAN-kod manuellt...">
         <button type="button" class="btn btn-secondary" id="manualEanBtn" data-i18n="fetchBtn">Hämta</button>
+      </div>
+      <div id="recentBarcodesSection" class="recent-barcodes-section hidden">
+        <div class="recent-barcodes-title" data-i18n="recentScannedHeading">Senast skannade</div>
+        <div id="recentBarcodesList" class="recent-barcodes-list"></div>
       </div>
     </div>
   </div>
