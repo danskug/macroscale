@@ -369,3 +369,51 @@ export async function testApiKey(apiKey, model = "gemini-3.5-flash-lite") {
   }
   return { ok: true, message: `Anslutning fungerar (${model})!` };
 }
+
+export async function readBarcodeDigitsFromImage({ apiKey, model = "gemini-3.5-flash-lite", image }) {
+  if (!apiKey || !apiKey.trim()) {
+    throw new Error("Lägg in din Gemini API-nyckel i Inställningar först.");
+  }
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey.trim())}`;
+  const res = await fetch(endpoint, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      contents: [
+        {
+          role: "user",
+          parts: [
+            {
+              text: "Läs av siffrorna under streckkoden (EAN/UPC, oftast 8 till 13 siffror) i bilden. Returnera bara JSON {\"ean\": \"...\"}. Om ingen streckkod syns tydligt, returnera {\"ean\": \"\"}.",
+            },
+            {
+              inline_data: {
+                mime_type: image.mimeType || "image/jpeg",
+                data: image.base64,
+              },
+            },
+          ],
+        },
+      ],
+      generationConfig: {
+        temperature: 0,
+        responseMimeType: "application/json",
+        responseSchema: {
+          type: "OBJECT",
+          properties: { ean: { type: "STRING" } },
+          required: ["ean"],
+        },
+      },
+    }),
+  });
+
+  const rawText = await res.text();
+  if (!res.ok) {
+    throw new Error(parseGeminiError(res.status, rawText));
+  }
+  const data = JSON.parse(rawText);
+  const partsOut = data?.candidates?.[0]?.content?.parts || [];
+  const answerPart = partsOut.find((p) => p?.text && !p.thought) || [...partsOut].reverse().find((p) => p?.text);
+  const parsed = JSON.parse(answerPart?.text || "{}");
+  return String(parsed.ean || "").replace(/\D/g, "");
+}

@@ -1,22 +1,24 @@
-// Barcode scanning (html5-qrcode) + Open Food Facts v2 API lookup for MacroScale
+// Barcode scanning (@ericblade/quagga2) + Open Food Facts v2 API lookup for MacroScale
 
 const BARCODE_CACHE_KEY = "macroscale_barcode_cache_v1";
-const HTML5_QRCODE_CDN = "https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js";
+const QUAGGA_CDN = "https://cdn.jsdelivr.net/npm/@ericblade/quagga2@1.8.4/dist/quagga.min.js";
 
 let scriptPromise = null;
-let activeScanner = null;
+let isRunning = false;
+let currentContainerId = null;
+let detectedHandler = null;
 
-function loadScannerLib() {
-  if (window.Html5Qrcode) return Promise.resolve(window.Html5Qrcode);
+function loadQuaggaLib() {
+  if (window.Quagga) return Promise.resolve(window.Quagga);
   if (scriptPromise) return scriptPromise;
 
   scriptPromise = new Promise((resolve, reject) => {
     const script = document.createElement("script");
-    script.src = HTML5_QRCODE_CDN;
+    script.src = QUAGGA_CDN;
     script.async = true;
     script.onload = () => {
-      if (window.Html5Qrcode) {
-        resolve(window.Html5Qrcode);
+      if (window.Quagga) {
+        resolve(window.Quagga);
       } else {
         scriptPromise = null;
         reject(new Error("Streckkodsläsaren kunde inte initieras."));
@@ -126,64 +128,122 @@ export async function lookupBarcode(rawCode) {
   return product;
 }
 
+export function getBarcodeVideoEl(elementId = "barcodeReader") {
+  return document.querySelector(`#${elementId} video`);
+}
+
 export async function startLiveScanner(elementId, onDetected, onStatus) {
   await stopLiveScanner();
-  const Html5Qrcode = await loadScannerLib();
-  const scanner = new Html5Qrcode(elementId, { verbose: false });
-  activeScanner = scanner;
+  const Quagga = await loadQuaggaLib();
+  const target = document.getElementById(elementId);
+  if (!target) {
+    throw new Error("Skanner-element saknas.");
+  }
 
+  currentContainerId = elementId;
+  target.innerHTML = "";
+
+  const hits = {};
   let handled = false;
-  const formats = window.Html5QrcodeSupportedFormats
-    ? [
-        window.Html5QrcodeSupportedFormats.EAN_13,
-        window.Html5QrcodeSupportedFormats.EAN_8,
-        window.Html5QrcodeSupportedFormats.UPC_A,
-        window.Html5QrcodeSupportedFormats.UPC_E,
-        window.Html5QrcodeSupportedFormats.CODE_128,
-      ]
-    : undefined;
 
-  const config = {
-    fps: 10,
-    qrbox: { width: 250, height: 130 },
-    aspectRatio: 1.333,
-    ...(formats ? { formatsToSupport: formats } : {}),
-  };
-
-  try {
-    await scanner.start(
-      { facingMode: "environment" },
-      config,
-      (decodedText) => {
-        if (handled) return;
-        handled = true;
-        Promise.resolve(onDetected(decodedText)).catch(() => {});
+  await new Promise((resolve, reject) => {
+    Quagga.init(
+      {
+        inputStream: {
+          name: "Live",
+          type: "LiveStream",
+          target,
+          constraints: {
+            facingMode: "environment",
+            width: { ideal: 1280 },
+            height: { ideal: 720 },
+          },
+        },
+        locator: {
+          patchSize: "medium",
+          halfSample: true,
+        },
+        numOfWorkers: 0,
+        frequency: 8,
+        decoder: {
+          readers: ["ean_reader", "ean_8_reader", "upc_reader", "upc_e_reader"],
+        },
+        locate: true,
       },
-      () => {
-        // ignore per-frame decode misses
+      (err) => {
+        if (err) {
+          reject(err);
+        } else {
+          resolve();
+        }
       }
     );
-    if (onStatus) onStatus("Rikta kameran mot streckkoden...");
-  } catch (err) {
-    activeScanner = null;
+  }).catch((err) => {
+    currentContainerId = null;
     throw new Error(
-      err?.message?.includes("Permission") || err?.name === "NotAllowedError"
-        ? "Kameraåtkomst nekad. Tillåt kamera i Safari eller skriv EAN-koden nedan."
-        : "Kunde inte starta kameran för streckkod. Skriv EAN-koden nedan."
+      err?.name === "NotAllowedError" || err?.message?.includes("Permission")
+        ? "Kameraåtkomst nekad. Tillåt kamera eller skriv/fota EAN-koden."
+        : "Kunde inte starta skannerkameran – skriv EAN-koden nedan."
     );
+  });
+
+  detectedHandler = (result) => {
+    if (handled) return;
+    const code = result?.codeResult?.code;
+    if (!code || code.length < 8) return;
+    hits[code] = (hits[code] || 0) + 1;
+    if (hits[code] >= 2) {
+      handled = true;
+      Promise.resolve(onDetected(code)).catch(() => {});
+    }
+  };
+
+  Quagga.onDetected(detectedHandler);
+  Quagga.start();
+  isRunning = true;
+
+  // Ensure playsinline + muted on iOS Safari
+  const vid = getBarcodeVideoEl(elementId);
+  if (vid) {
+    vid.muted = true;
+    vid.playsInline = true;
+    vid.setAttribute("playsinline", "");
   }
+
+  if (onStatus) onStatus("Håll streckkoden över den röda laserlinjen...");
 }
 
 export async function stopLiveScanner() {
-  if (!activeScanner) return;
-  const s = activeScanner;
-  activeScanner = null;
-  try {
-    if (s.isScanning) {
-      await s.stop();
+  if (window.Quagga && detectedHandler) {
+    try {
+      window.Quagga.offDetected(detectedHandler);
+    } catch {
+      // ignore
     }
-    await s.clear();
-  } catch {
-    // ignore cleanup errors
+    detectedHandler = null;
+  }
+
+  if (window.Quagga && isRunning) {
+    isRunning = false;
+    try {
+      await window.Quagga.stop();
+    } catch {
+      // ignore
+    }
+  }
+
+  if (currentContainerId) {
+    const vid = getBarcodeVideoEl(currentContainerId);
+    if (vid?.srcObject) {
+      try {
+        vid.srcObject.getTracks().forEach((t) => t.stop());
+      } catch {
+        // ignore
+      }
+      vid.srcObject = null;
+    }
+    const el = document.getElementById(currentContainerId);
+    if (el) el.innerHTML = "";
+    currentContainerId = null;
   }
 }

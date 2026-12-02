@@ -176,8 +176,8 @@
               <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
               <span>Ta foto</span>
             </button>
-            <button type="button" class="photo-btn photo-btn-accent" id="openBarcodeBtn">
-              <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5v14"/><path d="M8 5v14"/><path d="M12 5v14"/><path d="M17 5v14"/><path d="M21 5v14"/></svg>
+            <button type="button" class="photo-btn photo-btn-laser" id="openBarcodeBtn">
+              <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5v14M7 5v14M11 5v14M16 5v14M21 5v14" stroke="currentColor"/><line x1="1" y1="12" x2="23" y2="12" stroke="#ef4444" stroke-width="2.4"/></svg>
               <span>Skanna kod</span>
             </button>
             <label class="photo-btn photo-btn-secondary">
@@ -421,7 +421,7 @@
         <div class="card">
           <div class="card-title-row">
             <h2>App-uppdatering</h2>
-            <span class="muted-hint">Version 1.6</span>
+            <span class="muted-hint">Version 1.7</span>
           </div>
           <p class="helper-text" style="margin-bottom:10px">Hämtar senaste koden direkt utan att rensa din API-nyckel eller matlogg.</p>
           <button type="button" class="btn btn-secondary btn-full" id="forceUpdateAppBtn">
@@ -501,9 +501,13 @@
           <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
         </button>
       </div>
-      <div id="barcodeReader" class="barcode-reader"></div>
+      <div class="barcode-stage">
+        <div id="barcodeReader" class="barcode-reader"></div>
+        <div class="laser-line" aria-hidden="true"></div>
+      </div>
       <p class="helper-text" id="barcodeStatus">Startar kamera...</p>
-      <div class="recalc-row" style="margin-top:12px">
+      <button type="button" class="btn btn-secondary btn-full btn-sm" id="barcodeSnapAiBtn" style="margin-top:8px">Läs av siffror med AI (om den inte auto-scannar)</button>
+      <div class="recalc-row" style="margin-top:10px">
         <input type="text" inputmode="numeric" id="manualEanInput" class="input-field" placeholder="Eller skriv EAN-kod manuellt...">
         <button type="button" class="btn btn-secondary" id="manualEanBtn">Hämta</button>
       </div>

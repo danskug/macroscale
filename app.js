@@ -25,10 +25,12 @@ import {
   captureVideoFrame,
   extractPhotoTimestamp,
   analyzeMealImages,
+  readBarcodeDigitsFromImage,
   testApiKey,
 } from "./gemini.js";
 import {
   lookupBarcode,
+  getBarcodeVideoEl,
   startLiveScanner,
   stopLiveScanner,
 } from "./barcode.js";
@@ -805,6 +807,41 @@ async function handleEanDetected(rawCode) {
   }
 }
 
+async function snapBarcodeWithAi() {
+  const statusEl = document.getElementById("barcodeStatus");
+  const btn = document.getElementById("barcodeSnapAiBtn");
+  const vid = getBarcodeVideoEl("barcodeReader");
+  if (!vid || !vid.videoWidth) {
+    showToast("Ingen aktiv skannerkamera – skriv EAN manuellt nedan.");
+    return;
+  }
+  const s = getSettings();
+  if (!s.apiKey) {
+    showToast("Lägg in Gemini API-nyckel i Inställningar.");
+    return;
+  }
+
+  btn.disabled = true;
+  statusEl.textContent = "Läser streckkodens siffror med AI...";
+  try {
+    const frame = captureVideoFrame(vid, 1280, 0.88);
+    const ean = await readBarcodeDigitsFromImage({
+      apiKey: s.apiKey,
+      model: s.model,
+      image: frame,
+    });
+    if (!ean || ean.length < 7) {
+      statusEl.textContent = "Kunde inte utläsa siffrorna – håll närmare och försök igen eller skriv manuellt.";
+      return;
+    }
+    await handleEanDetected(ean);
+  } catch (err) {
+    statusEl.textContent = err.message || "AI-avläsning misslyckades.";
+  } finally {
+    btn.disabled = false;
+  }
+}
+
 // ---------- Multi-Shot Camera Modal ----------
 let camStream = null;
 
@@ -1187,6 +1224,7 @@ function initEvents() {
   document.getElementById("openBarcodeBtn").addEventListener("click", () => openBarcodeModal("builder"));
   document.getElementById("reviewScanBarcodeBtn").addEventListener("click", () => openBarcodeModal("review"));
   document.getElementById("barcodeCloseBtn").addEventListener("click", closeBarcodeModal);
+  document.getElementById("barcodeSnapAiBtn").addEventListener("click", snapBarcodeWithAi);
   document.getElementById("barcodeModal").addEventListener("click", (e) => {
     if (e.target.id === "barcodeModal") closeBarcodeModal();
   });

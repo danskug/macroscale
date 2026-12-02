@@ -734,10 +734,15 @@ code {
   color: #082f49;
 }
 
-.photo-btn-accent {
-  background: var(--emerald-dim);
-  border: 1px solid rgba(16, 185, 129, 0.45);
-  color: var(--emerald);
+.photo-btn-laser {
+  background: rgba(239, 68, 68, 0.14);
+  border: 1px solid rgba(239, 68, 68, 0.55);
+  color: #f87171;
+  box-shadow: 0 0 14px rgba(239, 68, 68, 0.16);
+}
+
+.photo-btn-laser:active {
+  background: rgba(239, 68, 68, 0.24);
 }
 
 .photo-btn-secondary {
@@ -1356,10 +1361,10 @@ code {
   flex-shrink: 0;
 }
 
-.barcode-reader {
+.barcode-stage {
+  position: relative;
   width: 100%;
-  min-height: 220px;
-  max-height: 280px;
+  height: 240px;
   border-radius: 14px;
   overflow: hidden;
   background: #05080f;
@@ -1367,9 +1372,37 @@ code {
   margin: 10px 0 6px;
 }
 
+.barcode-reader {
+  width: 100%;
+  height: 100%;
+}
+
 .barcode-reader video {
+  width: 100%;
+  height: 100%;
   object-fit: cover;
-  border-radius: 12px;
+  display: block;
+}
+
+.barcode-reader canvas.drawingBuffer {
+  display: none;
+}
+
+.laser-line {
+  position: absolute;
+  left: 8%;
+  right: 8%;
+  top: 50%;
+  height: 2px;
+  background: #ef4444;
+  box-shadow: 0 0 8px 2px rgba(239, 68, 68, 0.78);
+  pointer-events: none;
+  animation: laser-pulse 1.8s ease-in-out infinite;
+}
+
+@keyframes laser-pulse {
+  0%, 100% { opacity: 0.95; }
+  50% { opacity: 0.45; }
 }
 
 /* Multi-Shot Camera Modal */
