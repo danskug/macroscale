@@ -65,21 +65,21 @@
             <div class="mini-macro">
               <div class="mini-macro-head">
                 <span data-i18n="carbsShort">Kolh.</span>
-                <span id="carbsVal">0/245g</span>
+                <span id="carbsVal">0/245 g</span>
               </div>
               <div class="bar-track bar-track-sm"><div class="bar-fill bar-carbs" id="carbsBar"></div></div>
             </div>
             <div class="mini-macro">
               <div class="mini-macro-head">
                 <span data-i18n="fat">Fett</span>
-                <span id="fatVal">0/75g</span>
+                <span id="fatVal">0/75 g</span>
               </div>
               <div class="bar-track bar-track-sm"><div class="bar-fill bar-fat" id="fatBar"></div></div>
             </div>
             <div class="mini-macro">
               <div class="mini-macro-head">
                 <span data-i18n="fiber">Fiber</span>
-                <span id="fiberVal">0/30g</span>
+                <span id="fiberVal">0/30 g</span>
               </div>
               <div class="bar-track bar-track-sm"><div class="bar-fill bar-fiber" id="fiberBar"></div></div>
             </div>
@@ -236,10 +236,10 @@
           <!-- Live Meal Total Strip -->
           <div class="review-totals" id="reviewTotalsStrip">
             <div><strong id="revKcal">0</strong><span data-i18n="kcalUnit">kcal</span></div>
-            <div><strong id="revProtein">0g</strong><span data-i18n="proteinUnit">protein</span></div>
-            <div><strong id="revCarbs">0g</strong><span data-i18n="carbsUnit">kolh.</span></div>
-            <div><strong id="revFat">0g</strong><span data-i18n="fatUnit">fett</span></div>
-            <div><strong id="revFiber">0g</strong><span data-i18n="fiberUnit">fiber</span></div>
+            <div><strong id="revProtein">0 g</strong><span data-i18n="proteinUnit">protein</span></div>
+            <div><strong id="revCarbs">0 g</strong><span data-i18n="carbsUnit">kolh.</span></div>
+            <div><strong id="revFat">0 g</strong><span data-i18n="fatUnit">fett</span></div>
+            <div><strong id="revFiber">0 g</strong><span data-i18n="fiberUnit">fiber</span></div>
           </div>
 
           <!-- Compact Ingredient Items -->
@@ -351,17 +351,17 @@
               <div class="recipe-metric-tile">
                 <span class="kpi-label" data-i18n="wholeBatchLbl">Hela satsen</span>
                 <strong id="recTotKcal">0 kcal</strong>
-                <span class="recipe-metric-sub" id="recTotMacros">0g P · 0g K · 0g F</span>
+                <span class="recipe-metric-sub" id="recTotMacros">0 g P · 0 g K · 0 g F</span>
               </div>
               <div class="recipe-metric-tile">
                 <span class="kpi-label" data-i18n="per100gLbl">Per 100 g</span>
                 <strong id="rec100Kcal">0 kcal</strong>
-                <span class="recipe-metric-sub" id="rec100Macros">0g P · 0g K · 0g F</span>
+                <span class="recipe-metric-sub" id="rec100Macros">0 g P · 0 g K · 0 g F</span>
               </div>
               <div class="recipe-metric-tile">
                 <span class="kpi-label" data-i18n="perPortionLbl">Per portion</span>
                 <strong id="recPortKcal">0 kcal</strong>
-                <span class="recipe-metric-sub" id="recPortMacros">0g P · 0g K · 0g F</span>
+                <span class="recipe-metric-sub" id="recPortMacros">0 g P · 0 g K · 0 g F</span>
               </div>
             </div>
           </div>
@@ -486,11 +486,18 @@
       <section class="tab-panel" id="tabSettings" data-tab="settings">
         <header class="view-header">
           <h1 class="view-title" data-i18n="settingsTitle">Inställningar</h1>
-          <span class="version-pill">v3.3</span>
+          <span class="version-pill">v3.4</span>
         </header>
+
+        <!-- SECTION 1: Användare & mål -->
+        <div class="settings-sec-head" data-i18n="settingsSecUser">Användare &amp; mål</div>
 
         <!-- Language, Theme & Profile Name -->
         <div class="card lang-card">
+          <div class="lang-row name-row" style="margin-bottom:10px;padding-bottom:10px;border-bottom:0.5px solid var(--border)">
+            <label class="acc-title" for="userNameInput" data-i18n="settingsName">Ditt namn</label>
+            <input type="text" id="userNameInput" class="input-field name-input" data-i18n-placeholder="settingsNamePlaceholder" placeholder="T.ex. Daniel" autocomplete="given-name">
+          </div>
           <div class="lang-row">
             <span class="acc-title" data-i18n="settingsLang">Språk / Kieli</span>
             <div class="mode-switch" role="group" aria-label="Språk">
@@ -506,77 +513,9 @@
               <button type="button" class="mode-btn" id="themeDarkBtn" data-theme-choice="dark" data-i18n="themeDark">Mörkt</button>
             </div>
           </div>
-          <div class="lang-row theme-row name-row">
-            <label class="acc-title" for="userNameInput" data-i18n="settingsName">Ditt namn</label>
-            <input type="text" id="userNameInput" class="input-field name-input" data-i18n-placeholder="settingsNamePlaceholder" placeholder="T.ex. Daniel" autocomplete="given-name">
-          </div>
         </div>
 
-        <!-- Quick Drive Sync Card (always 1 tap away + timestamp) -->
-        <div class="card quick-sync-card">
-          <div class="quick-sync-row">
-            <div class="quick-sync-info">
-              <span class="acc-title" data-i18n="quickSyncTitle">Google Drive-synk</span>
-              <span class="helper-text" id="driveSyncStatusTop" style="margin-top:2px">Ej kopplad</span>
-            </div>
-            <button type="button" class="btn btn-primary" id="topDriveSyncBtn" data-i18n="syncNowBtn">Synka nu</button>
-          </div>
-        </div>
-
-        <!-- Accordion 1: Gemini AI -->
-        <details class="card accordion" id="accAi">
-          <summary class="accordion-sum">
-            <span class="acc-title" data-i18n="accAiTitle">Gemini AI</span>
-            <span class="acc-meta-wrap">
-              <span class="acc-status" id="accAiStatus">Saknar nyckel</span>
-              <svg class="acc-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
-            </span>
-          </summary>
-          <div class="accordion-body">
-            <label class="field-label" for="apiKeyInput" data-i18n="apiKeyLabel">Gemini API-nyckel</label>
-            <div class="input-with-btn">
-              <input type="password" id="apiKeyInput" class="input-field" placeholder="AQ... eller AIza..." autocomplete="off" spellcheck="false">
-              <button type="button" class="btn btn-ghost btn-sm" id="toggleKeyVisBtn">Visa</button>
-            </div>
-
-            <label class="field-label" for="modelSelect" data-i18n="modelLabel">AI-modell</label>
-            <select id="modelSelect" class="input-field">
-              <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (Supersnabb)</option>
-              <option value="gemini-3.5-flash">gemini-3.5-flash (Extra noggrann)</option>
-              <option value="gemini-3.1-flash-lite">gemini-3.1-flash-lite (Reserv)</option>
-              <option value="gemini-3.1-pro-preview">gemini-3.1-pro-preview (Max precision)</option>
-            </select>
-
-            <div class="btn-pair">
-              <button type="button" class="btn btn-primary" id="saveApiBtn" data-i18n="saveKeyBtn">Spara nyckel</button>
-              <button type="button" class="btn btn-secondary" id="testApiBtn" data-i18n="testBtn">Testa</button>
-            </div>
-            <p class="status-msg hidden" id="apiTestStatus"></p>
-            <p class="helper-text" data-i18n="apiKeyHelper">Nyckel skapas i Google AI Studio och sparas enbart lokalt.</p>
-          </div>
-        </details>
-
-        <!-- Accordion 2: Google Drive Sync -->
-        <details class="card accordion" id="accDrive">
-          <summary class="accordion-sum">
-            <span class="acc-title" data-i18n="accDriveTitle">Google Drive-synk</span>
-            <span class="acc-meta-wrap">
-              <span class="acc-status" id="accDriveStatus">Ej kopplad</span>
-              <svg class="acc-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
-            </span>
-          </summary>
-          <div class="accordion-body">
-            <label class="field-label" for="googleClientIdInput" data-i18n="clientIdLabel">Google OAuth Client ID</label>
-            <input type="text" id="googleClientIdInput" class="input-field" placeholder="...apps.googleusercontent.com" autocomplete="off" spellcheck="false">
-            <div class="btn-pair">
-              <button type="button" class="btn btn-secondary" id="saveDriveConfigBtn" data-i18n="saveIdBtn">Spara ID</button>
-              <button type="button" class="btn btn-primary" id="settingsDriveSyncBtn" data-i18n="syncNowBtn">Synka nu</button>
-            </div>
-            <p class="helper-text" id="driveSyncStatusSettings"></p>
-          </div>
-        </details>
-
-        <!-- Accordion 3: Daily Targets -->
+        <!-- Daily Targets -->
         <details class="card accordion" id="accTargets">
           <summary class="accordion-sum">
             <span class="acc-title" data-i18n="accTargetsTitle">Dagliga mål</span>
@@ -611,7 +550,7 @@
           </div>
         </details>
 
-        <!-- Accordion 4: Favorites -->
+        <!-- Favorites -->
         <details class="card accordion" id="accFavs">
           <summary class="accordion-sum">
             <span class="acc-title" data-i18n="accFavsTitle">Favoriter</span>
@@ -624,6 +563,73 @@
             <div id="manageFavoritesList" class="fav-manage-list"></div>
           </div>
         </details>
+
+        <!-- SECTION 2: Synk & AI -->
+        <div class="settings-sec-head" data-i18n="settingsSecSyncAi">Synk &amp; AI</div>
+
+        <!-- Unified Google Drive Sync & Connection Card -->
+        <div class="card quick-sync-card" id="driveCard">
+          <div class="quick-sync-row">
+            <div class="quick-sync-info">
+              <span class="acc-title" data-i18n="quickSyncTitle">Google Drive-synk</span>
+              <span class="helper-text" id="driveSyncStatusTop" style="margin-top:2px">Ej kopplad</span>
+            </div>
+            <button type="button" class="btn btn-primary" id="topDriveSyncBtn" data-i18n="syncNowBtn">Synka nu</button>
+          </div>
+          <details class="drive-config-details" id="accDrive">
+            <summary class="accordion-sum">
+              <span class="helper-text" style="margin:0;font-weight:600" data-i18n="driveConnectionToggle">Koppling &amp; Client ID</span>
+              <span class="acc-meta-wrap">
+                <span class="acc-status" id="accDriveStatus">Ej kopplad</span>
+                <svg class="acc-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+              </span>
+            </summary>
+            <div class="drive-config-body">
+              <label class="field-label" for="googleClientIdInput" data-i18n="clientIdLabel">Google OAuth Client ID</label>
+              <div class="input-with-btn">
+                <input type="text" id="googleClientIdInput" class="input-field" placeholder="...apps.googleusercontent.com" autocomplete="off" spellcheck="false">
+                <button type="button" class="btn btn-secondary" id="saveDriveConfigBtn" data-i18n="saveIdBtn">Spara ID</button>
+              </div>
+              <p class="helper-text" id="driveSyncStatusSettings"></p>
+            </div>
+          </details>
+        </div>
+
+        <!-- Gemini AI -->
+        <details class="card accordion" id="accAi">
+          <summary class="accordion-sum">
+            <span class="acc-title" data-i18n="accAiTitle">Gemini AI</span>
+            <span class="acc-meta-wrap">
+              <span class="acc-status" id="accAiStatus">Saknar nyckel</span>
+              <svg class="acc-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+            </span>
+          </summary>
+          <div class="accordion-body">
+            <label class="field-label" for="apiKeyInput" data-i18n="apiKeyLabel">Gemini API-nyckel</label>
+            <div class="input-with-btn">
+              <input type="password" id="apiKeyInput" class="input-field" placeholder="AQ... eller AIza..." autocomplete="off" spellcheck="false">
+              <button type="button" class="btn btn-ghost btn-sm" id="toggleKeyVisBtn">Visa</button>
+            </div>
+
+            <label class="field-label" for="modelSelect" data-i18n="modelLabel">AI-modell</label>
+            <select id="modelSelect" class="input-field">
+              <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (Supersnabb)</option>
+              <option value="gemini-3.5-flash">gemini-3.5-flash (Extra noggrann)</option>
+              <option value="gemini-3.1-flash-lite">gemini-3.1-flash-lite (Reserv)</option>
+              <option value="gemini-3.1-pro-preview">gemini-3.1-pro-preview (Max precision)</option>
+            </select>
+
+            <div class="btn-pair">
+              <button type="button" class="btn btn-primary" id="saveApiBtn" data-i18n="saveKeyBtn">Spara nyckel</button>
+              <button type="button" class="btn btn-secondary" id="testApiBtn" data-i18n="testBtn">Testa</button>
+            </div>
+            <p class="status-msg hidden" id="apiTestStatus"></p>
+            <p class="helper-text" data-i18n="apiKeyHelper">Nyckel skapas i Google AI Studio och sparas enbart lokalt.</p>
+          </div>
+        </details>
+
+        <!-- SECTION 3: Utveckling -->
+        <div class="settings-sec-head" data-i18n="settingsSecDev">Utveckling</div>
 
         <!-- Feedback & Ideas Card (synced to Drive) -->
         <div class="card feedback-card">
@@ -644,7 +650,10 @@
           <div id="feedbackList" class="feedback-list"></div>
         </div>
 
-        <!-- Accordion 5: Error Log (synced to Drive) -->
+        <!-- SECTION 4: System -->
+        <div class="settings-sec-head" data-i18n="settingsSecSystem">System</div>
+
+        <!-- Error Log (synced to Drive) -->
         <details class="card accordion" id="accErrorLog">
           <summary class="accordion-sum">
             <span class="acc-title" data-i18n="accErrorLogTitle">Fellogg</span>
@@ -799,10 +808,10 @@
 
       <div class="review-totals" style="margin-top:14px">
         <div><strong id="baKcal">0</strong><span data-i18n="kcalUnit">kcal</span></div>
-        <div><strong id="baProtein">0g</strong><span data-i18n="proteinUnit">protein</span></div>
-        <div><strong id="baCarbs">0g</strong><span data-i18n="carbsUnit">kolh.</span></div>
-        <div><strong id="baFat">0g</strong><span data-i18n="fatUnit">fett</span></div>
-        <div><strong id="baFiber">0g</strong><span data-i18n="fiberUnit">fiber</span></div>
+        <div><strong id="baProtein">0 g</strong><span data-i18n="proteinUnit">protein</span></div>
+        <div><strong id="baCarbs">0 g</strong><span data-i18n="carbsUnit">kolh.</span></div>
+        <div><strong id="baFat">0 g</strong><span data-i18n="fatUnit">fett</span></div>
+        <div><strong id="baFiber">0 g</strong><span data-i18n="fiberUnit">fiber</span></div>
       </div>
 
       <p class="helper-text" id="baGramsHint" style="text-align:center;margin-top:8px"></p>

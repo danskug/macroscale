@@ -186,7 +186,19 @@ export async function syncWithGoogleDrive({ clientId, getLocalState, applyMerged
 
   const mergedDayModes = { ...(remote?.dayModes || {}), ...(local.dayModes || {}) };
   const mergedTargets = local.targets || remote?.targets;
-  const mergedUserName = (local.userName || "").trim() || (remote?.userName || "").trim();
+  const localName = (local.userName || "").trim();
+  const remoteName = (remote?.userName || "").trim();
+  const localNameTs = Number(local.userNameUpdatedAt) || 0;
+  const remoteNameTs = Number(remote?.userNameUpdatedAt) || 0;
+  let mergedUserName = localName || remoteName;
+  let mergedUserNameUpdatedAt = Math.max(localNameTs, remoteNameTs);
+  if (remoteName && (!localName || remoteNameTs > localNameTs)) {
+    mergedUserName = remoteName;
+    mergedUserNameUpdatedAt = remoteNameTs;
+  } else if (localName && localNameTs >= remoteNameTs) {
+    mergedUserName = localName;
+    mergedUserNameUpdatedAt = localNameTs;
+  }
 
   const syncedAt = new Date().toISOString();
 
@@ -202,6 +214,7 @@ export async function syncWithGoogleDrive({ clientId, getLocalState, applyMerged
     deletedRecipeIds: Array.from(deletedRecipeIds),
     deletedFeedbackIds: Array.from(deletedFeedbackIds),
     userName: mergedUserName,
+    userNameUpdatedAt: mergedUserNameUpdatedAt,
     targets: mergedTargets,
     syncedAt,
   });
@@ -211,6 +224,7 @@ export async function syncWithGoogleDrive({ clientId, getLocalState, applyMerged
     app: "MacroScale",
     syncedAt,
     userName: mergedUserName,
+    userNameUpdatedAt: mergedUserNameUpdatedAt,
     targets: mergedTargets,
     dayModes: mergedDayModes,
     deletedMealIds: Array.from(deletedMealIds),

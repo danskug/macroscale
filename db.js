@@ -12,6 +12,7 @@ export const DEFAULT_SETTINGS = {
   language: "sv",
   theme: "auto",
   userName: "",
+  userNameUpdatedAt: 0,
   apiKey: "",
   model: "gemini-3.5-flash-lite",
   googleClientId: "",
@@ -45,6 +46,7 @@ export function getSettings() {
       language: parsed.language === "fi" ? "fi" : "sv",
       theme,
       userName: typeof parsed.userName === "string" ? parsed.userName.trim() : "",
+      userNameUpdatedAt: Number(parsed.userNameUpdatedAt) || 0,
       apiKey: typeof parsed.apiKey === "string" ? parsed.apiKey : "",
       model,
       googleClientId: typeof parsed.googleClientId === "string" ? parsed.googleClientId : "",
@@ -63,6 +65,7 @@ export function saveSettings(next) {
     language: next.language === "fi" ? "fi" : "sv",
     theme,
     userName: typeof next.userName === "string" ? next.userName.trim() : "",
+    userNameUpdatedAt: Number(next.userNameUpdatedAt) || 0,
     apiKey: typeof next.apiKey === "string" ? next.apiKey.trim() : "",
     model: next.model || DEFAULT_SETTINGS.model,
     googleClientId: typeof next.googleClientId === "string" ? next.googleClientId.trim() : "",
@@ -278,7 +281,7 @@ export function logAppError(category, errOrMsg, meta = {}) {
       id: `err_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       ts: Date.now(),
       iso: new Date().toISOString(),
-      version: "3.3",
+      version: "3.4",
       category: String(category || "app").slice(0, 32),
       code: sanitizeErrorText(errOrMsg?.name || meta?.code || ""),
       message: sanitizeErrorText(msg),
@@ -320,7 +323,7 @@ export function saveFeedbackItem({ kind = "idea", text }) {
     kind: kind === "bug" ? "bug" : "idea",
     text: clean.slice(0, 1000),
     status: "open",
-    appVersion: "3.3",
+    appVersion: "3.4",
     createdAt: now,
     updatedAt: now,
   };
@@ -328,6 +331,24 @@ export function saveFeedbackItem({ kind = "idea", text }) {
   list.unshift(entry);
   localStorage.setItem(FEEDBACK_KEY, JSON.stringify(list.slice(0, 100)));
   return entry;
+}
+
+export function updateFeedbackItem(id, { kind, text }) {
+  const clean = String(text || "").trim();
+  if (!id || !clean) return null;
+  let updated = null;
+  const list = getFeedbackItems().map((f) => {
+    if (!f || f.id !== id) return f;
+    updated = {
+      ...f,
+      kind: kind ? (kind === "bug" ? "bug" : "idea") : (f.kind || "idea"),
+      text: clean.slice(0, 1000),
+      updatedAt: Date.now(),
+    };
+    return updated;
+  });
+  localStorage.setItem(FEEDBACK_KEY, JSON.stringify(list));
+  return updated;
 }
 
 export function deleteFeedbackItem(id) {
@@ -486,6 +507,7 @@ export async function getSyncSnapshot() {
     deletedRecipeIds: del.recipes,
     deletedFeedbackIds: del.feedback,
     userName: settings.userName || "",
+    userNameUpdatedAt: settings.userNameUpdatedAt || 0,
     targets: {
       rest: settings.restTargets,
       training: settings.trainingTargets,
@@ -505,6 +527,7 @@ export async function applySyncedState({
   deletedRecipeIds,
   deletedFeedbackIds,
   userName,
+  userNameUpdatedAt,
   targets,
   syncedAt,
 }) {
@@ -549,9 +572,15 @@ export async function applySyncedState({
   }
 
   const cur = getSettings();
+  const incomingName = typeof userName === "string" ? userName.trim() : "";
+  const incomingNameTs = Number(userNameUpdatedAt) || 0;
+  const localNameTs = Number(cur.userNameUpdatedAt) || 0;
+  const shouldTakeIncomingName =
+    incomingName && (incomingNameTs >= localNameTs || !cur.userName);
   saveSettings({
     ...cur,
-    userName: typeof userName === "string" && userName.trim() ? userName.trim() : cur.userName,
+    userName: shouldTakeIncomingName ? incomingName : cur.userName,
+    userNameUpdatedAt: shouldTakeIncomingName ? incomingNameTs : localNameTs,
     lastDriveSync: syncedAt || new Date().toISOString(),
     restTargets: targets?.rest || cur.restTargets,
     trainingTargets: targets?.training || cur.trainingTargets,

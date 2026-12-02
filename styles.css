@@ -2925,7 +2925,7 @@ code {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 22px;
+  min-width: 24px;
   height: 20px;
   padding: 0 6px;
   border-radius: 6px;
@@ -2938,11 +2938,23 @@ code {
 }
 
 .nutri-sm {
-  min-width: 18px;
+  min-width: 22px;
   height: 17px;
   padding: 0 4px;
   font-size: 10px;
   border-radius: 5px;
+}
+
+.nutri-placeholder {
+  display: inline-block;
+  width: 22px;
+  height: 17px;
+  flex-shrink: 0;
+}
+
+.nutri-badge.is-estimated {
+  opacity: 0.88;
+  border: 1px dashed rgba(255, 255, 255, 0.45);
 }
 
 .nutri-a { background: #038141; }
@@ -2950,6 +2962,16 @@ code {
 .nutri-c { background: #fecb02; color: #111111; }
 .nutri-d { background: #ee8100; }
 .nutri-e { background: #e63e11; }
+
+.nutri-b.is-estimated,
+.nutri-c.is-estimated {
+  border-color: rgba(17, 17, 17, 0.35);
+}
+
+.recipe-head-right {
+  flex-shrink: 0;
+  padding-top: 1px;
+}
 
 .scanned-quick-chip {
   display: inline-flex;
@@ -3202,6 +3224,41 @@ code {
 
 .feedback-row.is-archived .feedback-text {
   color: var(--muted);
+}
+
+.feedback-row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.settings-sec-head {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+  padding: 6px 4px 0;
+  margin: 2px 0 -8px;
+}
+
+.drive-config-details {
+  margin-top: 12px;
+  padding-top: 8px;
+  border-top: 0.5px solid var(--border);
+}
+
+.drive-config-details > .accordion-sum {
+  padding: 4px 0;
+}
+
+.drive-config-details[open] .acc-chev {
+  transform: rotate(90deg);
+}
+
+.drive-config-body {
+  padding-top: 6px;
 }
 
 .feedback-list,

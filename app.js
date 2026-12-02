@@ -29,6 +29,7 @@ import {
   clearErrorLog,
   getFeedbackItems,
   saveFeedbackItem,
+  updateFeedbackItem,
   deleteFeedbackItem,
 } from "./db.js";
 import {
@@ -156,6 +157,7 @@ const state = {
   recipeLogContext: null,
   barcodeAmountContext: null,
   feedbackKind: "idea",
+  editingFeedbackId: null,
   isAnalyzing: false,
 };
 
@@ -341,7 +343,7 @@ async function renderToday() {
   // Mini bars (Carbs, Fat, Fiber)
   const setMiniBar = (valId, barId, cur, tgt) => {
     const c = Math.round(cur);
-    document.getElementById(valId).textContent = `${c}/${tgt}g`;
+    document.getElementById(valId).textContent = `${c}/${tgt} g`;
     const pct = Math.min(100, Math.round((cur / Math.max(1, tgt)) * 100));
     document.getElementById(barId).style.width = `${pct}%`;
   };
@@ -401,7 +403,7 @@ async function renderToday() {
             <span class="meal-ing-name">${escapeHtml(it.name)}</span>
             <span class="meal-ing-right">
               <span>${Math.round(it.grams)} g · ${Math.round(it.kcal)} kcal</span>
-              ${renderNutriscoreBadge(it.nutriscore, true)}
+              ${renderNutriscoreBadge(it.nutriscore, true, { placeholder: true, estimated: Boolean(it.nutriscoreEstimated) })}
             </span>
           </div>`
         )
@@ -425,7 +427,7 @@ async function renderToday() {
         </div>
         <div class="meal-drawer">
           ${itemsHtml ? `<div class="meal-ing-list">${itemsHtml}</div>` : ""}
-          <div class="meal-items-preview">K ${round1(m.totals.carbs)}g · F ${round1(m.totals.fat)}g · Fib ${round1(m.totals.fiber)}g</div>
+          <div class="meal-items-preview">K ${round1(m.totals.carbs)} g · F ${round1(m.totals.fat)} g · Fib ${round1(m.totals.fiber)} g</div>
           <div class="meal-actions-row">
             <button type="button" class="icon-action-btn" data-action="edit" data-id="${escapeHtml(m.id)}">${editSvg}<span>${escapeHtml(t("editBtn"))}</span></button>
             <button type="button" class="icon-action-btn" style="color:var(--rose)" data-action="del" data-id="${escapeHtml(m.id)}">${trashSvg}<span>${escapeHtml(t("deleteBtn"))}</span></button>
@@ -555,10 +557,99 @@ function addItemsToLiveMeal(
 }
 
 // ---------- Log & Review View ----------
-function renderNutriscoreBadge(grade, compact = false) {
+function computeRecipeNutriscore(recipe) {
+  const items = recipe?.items || [];
+  if (items.length === 0) return null;
+
+  const gradeToNum = { a: 1, b: 2, c: 3, d: 4, e: 5 };
+  const numToGrade = ["a", "a", "b", "c", "d", "e"];
+  let totalItemG = 0;
+  let coveredG = 0;
+  let weightedSum = 0;
+
+  for (const it of items) {
+    const g = Math.max(0, Number(it.grams) || 0);
+    totalItemG += g;
+    const gLetter = String(it.nutriscore || "").trim().toLowerCase();
+    if (gradeToNum[gLetter] && g > 0) {
+      coveredG += g;
+      weightedSum += gradeToNum[gLetter] * g;
+    }
+  }
+
+  if (totalItemG > 0 && coveredG / totalItemG >= 0.5 && coveredG > 0) {
+    const avg = Math.min(5, Math.max(1, Math.round(weightedSum / coveredG)));
+    return { grade: numToGrade[avg], estimated: false };
+  }
+
+  const effG = getEffectiveRecipeWeight(recipe);
+  const totals = recipe.totals || computeTotalsFromItems(items);
+  if (!(effG > 0)) return null;
+
+  const r100 = 100 / effG;
+  const kcal100 = (Number(totals.kcal) || 0) * r100;
+  const kj100 = kcal100 * 4.184;
+  const p100 = (Number(totals.protein) || 0) * r100;
+  const f100 = (Number(totals.fat) || 0) * r100;
+  const fib100 = (Number(totals.fiber) || 0) * r100;
+
+  const scoreBracket = (val, steps) => {
+    let pts = 0;
+    for (const s of steps) {
+      if (val > s) pts += 1;
+    }
+    return pts;
+  };
+
+  const ePts = scoreBracket(kj100, [335, 670, 1005, 1340, 1675, 2010, 2345, 2680, 3015, 3350]);
+  const allNames = items.map((it) => String(it.name || "").toLowerCase()).join(" | ");
+  const hasRichDairyOrMeat = /(ost|juusto|smör|voi|grädde|kerma|nötfärs|nauta|fläsk|possu|bacon|pekoni|korv|makkara|smetana|crème)/.test(allNames);
+  const satFatEst = f100 * (hasRichDairyOrMeat ? 0.42 : 0.30);
+  const sPts = scoreBracket(satFatEst, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  const hasAddedSugar = /(socker|sokeri|sylt|hillo|honung|hunaja|sirap|siirappi|choklad|suklaa|glass|jäätelö)/.test(allNames);
+  const sugPts = hasAddedSugar ? 2 : 0;
+  const hasHighSalt = /(ost|juusto|buljong|liemikuutio|soja|soija|bacon|pekoni|lasagne)/.test(allNames);
+  const isSweetBowl = /(kvarg|rahka|lingon|puolukka|blåbär|mustikka|jordgub|mansikka|havre|kaura)/.test(allNames) && !hasRichDairyOrMeat;
+  const saltPts = isSweetBowl ? 0 : hasHighSalt ? 2 : 1;
+
+  const negPts = ePts + sPts + sugPts + saltPts;
+
+  const fibPts = scoreBracket(fib100, [1.8, 3.0, 4.1, 5.2, 6.3]);
+  const protPts = scoreBracket(p100, [2.4, 4.8, 7.2, 9.6, 12.0, 14.4, 16.8]);
+  let fvlGrams = 0;
+  for (const it of items) {
+    const nm = String(it.name || "").toLowerCase();
+    if (/(tomat|tomaatti|lök|sipuli|morot|porkkana|palsternacka|palsternakka|rotfrukt|juures|paprika|broccoli|parsakaali|spenat|pinaatti|lingon|puolukka|bär|marja|lins|linssi|bön|papu|grönsak|kasvis|äpple|omena|banan|banaani|mansikka|jordgub|hallon|vadelma|blåbär|mustikka)/.test(nm)) {
+      fvlGrams += Math.max(0, Number(it.grams) || 0);
+    }
+  }
+  const fvlPct = totalItemG > 0 ? (fvlGrams / totalItemG) * 100 : 0;
+  const fvlPts = fvlPct >= 80 ? 5 : fvlPct >= 60 ? 2 : fvlPct >= 40 ? 1 : 0;
+
+  const posPts = fibPts + protPts + fvlPts;
+  const finalScore = negPts - posPts;
+  const grade =
+    finalScore <= 0
+      ? "a"
+      : finalScore <= 2
+        ? "b"
+        : finalScore <= 10
+          ? "c"
+          : finalScore <= 18
+            ? "d"
+            : "e";
+  return { grade, estimated: true };
+}
+
+function renderNutriscoreBadge(grade, compact = false, opts = {}) {
   const g = String(grade || "").trim().toLowerCase();
-  if (!["a", "b", "c", "d", "e"].includes(g)) return "";
-  return `<span class="nutri-badge${compact ? " nutri-sm" : ""} nutri-${g}" title="Nutri-Score ${g.toUpperCase()}">${g.toUpperCase()}</span>`;
+  if (!["a", "b", "c", "d", "e"].includes(g)) {
+    return opts?.placeholder ? `<span class="nutri-placeholder" aria-hidden="true"></span>` : "";
+  }
+  const est = Boolean(opts?.estimated);
+  const label = est ? `~${g.toUpperCase()}` : g.toUpperCase();
+  const titleAttr = est ? t("nutriEstTitle") : `Nutri-Score ${g.toUpperCase()}`;
+  return `<span class="nutri-badge${compact ? " nutri-sm" : ""}${est ? " is-estimated" : ""} nutri-${g}" title="${escapeHtml(titleAttr)}">${label}</span>`;
 }
 
 function formatAmountShort(mode, val) {
@@ -880,10 +971,10 @@ function updateReviewTotalsOnly() {
   if (!state.reviewItems) return;
   const totals = computeTotalsFromItems(state.reviewItems);
   document.getElementById("revKcal").textContent = String(Math.round(totals.kcal));
-  document.getElementById("revProtein").textContent = `${round1(totals.protein)}g`;
-  document.getElementById("revCarbs").textContent = `${round1(totals.carbs)}g`;
-  document.getElementById("revFat").textContent = `${round1(totals.fat)}g`;
-  document.getElementById("revFiber").textContent = `${round1(totals.fiber)}g`;
+  document.getElementById("revProtein").textContent = `${round1(totals.protein)} g`;
+  document.getElementById("revCarbs").textContent = `${round1(totals.carbs)} g`;
+  document.getElementById("revFat").textContent = `${round1(totals.fat)} g`;
+  document.getElementById("revFiber").textContent = `${round1(totals.fiber)} g`;
 }
 
 function renderItemEditorRow(it, idx) {
@@ -1237,7 +1328,7 @@ async function renderWeekTab() {
         </div>
         <div>
           <strong>${Math.round(d.kcal)} kcal</strong>
-          <span style="color:var(--emerald)"> · ${round1(d.protein)}g P</span>
+          <span style="color:var(--emerald)"> · ${round1(d.protein)} g P</span>
         </div>
       </div>`;
     })
@@ -1404,6 +1495,12 @@ function renderFeedbackRowHtml(item, archived = false) {
   const statusBadge = archived
     ? `<span class="feedback-done-badge">✓ ${escapeHtml(item.doneVersion ? `v${item.doneVersion}` : t("doneTag"))}</span>`
     : `<span class="feedback-kind-tag feedback-kind-${kind}">${escapeHtml(badgeLbl)}</span>`;
+  const actionsHtml = archived
+    ? `<button type="button" class="text-btn" style="color:var(--rose)" data-del-feedback="${escapeHtml(item.id)}" aria-label="×">×</button>`
+    : `<div class="feedback-row-actions">
+        <button type="button" class="text-btn" data-edit-feedback="${escapeHtml(item.id)}">${escapeHtml(t("editFeedbackBtn"))}</button>
+        <button type="button" class="text-btn" style="color:var(--rose)" data-del-feedback="${escapeHtml(item.id)}" aria-label="×">×</button>
+      </div>`;
   return `
   <div class="feedback-row${archived ? " is-archived" : ""}">
     <div class="feedback-meta">
@@ -1411,7 +1508,7 @@ function renderFeedbackRowHtml(item, archived = false) {
       <span class="feedback-text">${escapeHtml(item.text)}</span>
       ${dtStr ? `<span class="feedback-date">${escapeHtml(dtStr)}</span>` : ""}
     </div>
-    <button type="button" class="text-btn" style="color:var(--rose)" data-del-feedback="${escapeHtml(item.id)}" aria-label="×">×</button>
+    ${actionsHtml}
   </div>`;
 }
 
@@ -1582,20 +1679,20 @@ function updateRecipeMetrics() {
   document.getElementById("recipeItemCount").textContent = String(items.length);
 
   document.getElementById("recTotKcal").textContent = `${Math.round(totals.kcal)} kcal`;
-  document.getElementById("recTotMacros").textContent = `${round1(totals.protein)}g P · ${round1(totals.carbs)}g K · ${round1(totals.fat)}g F`;
+  document.getElementById("recTotMacros").textContent = `${round1(totals.protein)} g P · ${round1(totals.carbs)} g K · ${round1(totals.fat)} g F`;
 
   if (effG > 0) {
     const r100 = 100 / effG;
     document.getElementById("rec100Kcal").textContent = `${Math.round(totals.kcal * r100)} kcal`;
-    document.getElementById("rec100Macros").textContent = `${round1(totals.protein * r100)}g P · ${round1(totals.carbs * r100)}g K · ${round1(totals.fat * r100)}g F`;
+    document.getElementById("rec100Macros").textContent = `${round1(totals.protein * r100)} g P · ${round1(totals.carbs * r100)} g K · ${round1(totals.fat * r100)} g F`;
   } else {
     document.getElementById("rec100Kcal").textContent = "0 kcal";
-    document.getElementById("rec100Macros").textContent = "0g P · 0g K · 0g F";
+    document.getElementById("rec100Macros").textContent = "0 g P · 0 g K · 0 g F";
   }
 
   const rPort = 1 / serv;
   document.getElementById("recPortKcal").textContent = `${Math.round(totals.kcal * rPort)} kcal`;
-  document.getElementById("recPortMacros").textContent = `${round1(totals.protein * rPort)}g P · ${round1(totals.carbs * rPort)}g K · ${round1(totals.fat * rPort)}g F`;
+  document.getElementById("recPortMacros").textContent = `${round1(totals.protein * rPort)} g P · ${round1(totals.carbs * rPort)} g K · ${round1(totals.fat * rPort)} g F`;
 }
 
 function renderRecipeItemsList() {
@@ -1647,7 +1744,7 @@ async function renderRecipesTab() {
     banner.classList.add("hidden");
   }
 
-  const recipes = await getRecipes();
+  const recipes = sortRecipesRecent(await getRecipes());
   const container = document.getElementById("recipesList");
   if (recipes.length === 0) {
     container.innerHTML = `<div class="empty-state">${t("emptyRecipes")}</div>`;
@@ -1675,6 +1772,12 @@ async function renderRecipesTab() {
       const recDesc = getLocalizedRecipeField(r, "description");
       const recPros = getLocalizedRecipeField(r, "healthPros");
       const recCons = getLocalizedRecipeField(r, "healthCons");
+      const ns = r.nutriscore
+        ? { grade: r.nutriscore, estimated: Boolean(r.nutriscoreEstimated) }
+        : computeRecipeNutriscore(r);
+      const nutriHtml = ns?.grade
+        ? `<div class="recipe-head-right">${renderNutriscoreBadge(ns.grade, false, { estimated: ns.estimated })}</div>`
+        : "";
 
       const coverHtml = r.imageUrl
         ? `<img class="recipe-card-cover" src="${escapeHtml(r.imageUrl)}" alt="${escapeHtml(recTitle)}" loading="lazy" onerror="this.style.display='none'">`
@@ -1688,7 +1791,7 @@ async function renderRecipesTab() {
 
       const ingRows = (r.items || [])
         .map(
-          (it) => `<div class="recipe-ing-row"><span>${escapeHtml(it.name)} (${round1(it.grams)} g)</span><span>${Math.round(it.kcal)} kcal · ${round1(it.protein)}g P</span></div>`
+          (it) => `<div class="recipe-ing-row"><span>${escapeHtml(it.name)} (${round1(it.grams)} g)</span><span>${Math.round(it.kcal)} kcal · ${round1(it.protein)} g P</span></div>`
         )
         .join("");
 
@@ -1700,6 +1803,7 @@ async function renderRecipesTab() {
             <h3 class="recipe-card-title">${escapeHtml(recTitle)}</h3>
             <p class="recipe-card-sub">${weightLbl} · ${serv} ${t("unitPortShort")} · ${ingCount} ingr.</p>
           </div>
+          ${nutriHtml}
         </div>
         ${recDesc ? `<p class="recipe-desc">${escapeHtml(recDesc)}</p>` : ""}
         ${recNotes ? `<div class="recipe-card-notes">${escapeHtml(recNotes)}</div>` : ""}
@@ -1749,6 +1853,12 @@ async function saveCurrentRecipe() {
 
   const cleanItems = d.items.map(({ _base, ...rest }) => rest);
   const totals = computeTotalsFromItems(cleanItems);
+  const cookedG = cookedWeightGrams || Math.round(cleanItems.reduce((s, it) => s + (Number(it.grams) || 0), 0));
+  const computedNs = computeRecipeNutriscore({
+    items: cleanItems,
+    totals,
+    cookedWeightGrams: cookedG,
+  });
   const recipe = {
     id: d.id || uid(),
     title,
@@ -1757,8 +1867,10 @@ async function saveCurrentRecipe() {
     description,
     healthPros,
     healthCons,
-    cookedWeightGrams: cookedWeightGrams || Math.round(cleanItems.reduce((s, it) => s + (Number(it.grams) || 0), 0)),
+    cookedWeightGrams: cookedG,
     servings,
+    nutriscore: computedNs?.grade || "",
+    nutriscoreEstimated: Boolean(computedNs?.estimated),
     items: cleanItems,
     totals: {
       kcal: Math.round(totals.kcal),
@@ -1868,6 +1980,10 @@ function buildPortionItemFromContext(ctx) {
     fiber: round1(totals.fiber * frac),
   };
 
+  const ns = recipe.nutriscore
+    ? { grade: recipe.nutriscore, estimated: Boolean(recipe.nutriscoreEstimated) }
+    : computeRecipeNutriscore(recipe);
+
   return {
     frac,
     eatenG,
@@ -1877,6 +1993,8 @@ function buildPortionItemFromContext(ctx) {
       name: `${getLocalizedRecipeField(recipe, "title")} (${amountLbl})`,
       grams: eatenG,
       ...mealTotals,
+      nutriscore: ns?.grade || "",
+      nutriscoreEstimated: Boolean(ns?.estimated),
       basis: mode === "grams" ? "våg" : "uppskattning",
     },
   };
@@ -1895,13 +2013,19 @@ async function openRecipePicker(target = "log") {
         const serv = Math.max(0.5, Number(r.servings) || 1);
         const kcalPort = Math.round((r.totals?.kcal || 0) / serv);
         const protPort = round1((r.totals?.protein || 0) / serv);
+        const ns = r.nutriscore
+          ? { grade: r.nutriscore, estimated: Boolean(r.nutriscoreEstimated) }
+          : computeRecipeNutriscore(r);
         return `
         <button type="button" class="recipe-picker-item" data-pick-recipe="${escapeHtml(r.id)}">
           <div>
             <strong>${escapeHtml(getLocalizedRecipeField(r, "title"))}</strong>
             <span>1 ${t("unitPortShort")} (~${effG > 0 ? Math.round(effG / serv) : "?"} g) · ${kcalPort} kcal · ${protPort} g P</span>
           </div>
-          <svg class="svg-ico" style="color:var(--muted)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+          <div style="display:inline-flex;align-items:center;gap:6px;flex-shrink:0">
+            ${renderNutriscoreBadge(ns?.grade, true, { estimated: ns?.estimated })}
+            <svg class="svg-ico" style="color:var(--muted)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+          </div>
         </button>`;
       })
       .join("");
@@ -1938,10 +2062,10 @@ function updateRecipeLogPreview() {
   const pct = round1(frac * 100);
 
   document.getElementById("rlKcal").textContent = String(Math.round(totals.kcal * frac));
-  document.getElementById("rlProtein").textContent = `${round1(totals.protein * frac)}g`;
-  document.getElementById("rlCarbs").textContent = `${round1(totals.carbs * frac)}g`;
-  document.getElementById("rlFat").textContent = `${round1(totals.fat * frac)}g`;
-  document.getElementById("rlFiber").textContent = `${round1(totals.fiber * frac)}g`;
+  document.getElementById("rlProtein").textContent = `${round1(totals.protein * frac)} g`;
+  document.getElementById("rlCarbs").textContent = `${round1(totals.carbs * frac)} g`;
+  document.getElementById("rlFat").textContent = `${round1(totals.fat * frac)} g`;
+  document.getElementById("rlFiber").textContent = `${round1(totals.fiber * frac)} g`;
 
   const ratioEl = document.getElementById("recipeLogRatioText");
   ratioEl.textContent = mode === "grams"
@@ -2097,10 +2221,10 @@ function updateBarcodeAmountPreview() {
   const ratio = grams ? grams / 100 : 0;
 
   document.getElementById("baKcal").textContent = grams ? String(Math.round(prod.per100g.kcal * ratio)) : "—";
-  document.getElementById("baProtein").textContent = grams ? `${round1(prod.per100g.protein * ratio)}g` : "—";
-  document.getElementById("baCarbs").textContent = grams ? `${round1(prod.per100g.carbs * ratio)}g` : "—";
-  document.getElementById("baFat").textContent = grams ? `${round1(prod.per100g.fat * ratio)}g` : "—";
-  document.getElementById("baFiber").textContent = grams ? `${round1(prod.per100g.fiber * ratio)}g` : "—";
+  document.getElementById("baProtein").textContent = grams ? `${round1(prod.per100g.protein * ratio)} g` : "—";
+  document.getElementById("baCarbs").textContent = grams ? `${round1(prod.per100g.carbs * ratio)} g` : "—";
+  document.getElementById("baFat").textContent = grams ? `${round1(prod.per100g.fat * ratio)} g` : "—";
+  document.getElementById("baFiber").textContent = grams ? `${round1(prod.per100g.fiber * ratio)} g` : "—";
 
   const hintEl = document.getElementById("baGramsHint");
   if (grams) {
@@ -2503,10 +2627,8 @@ async function runDriveSync() {
     return;
   }
   const weekBtn = document.getElementById("weekDriveSyncBtn");
-  const setBtn = document.getElementById("settingsDriveSyncBtn");
   const topBtn = document.getElementById("topDriveSyncBtn");
   if (weekBtn) weekBtn.disabled = true;
-  if (setBtn) setBtn.disabled = true;
   if (topBtn) topBtn.disabled = true;
   showToast(t("syncingDrive"));
 
@@ -2528,7 +2650,6 @@ async function runDriveSync() {
     showToast(err.message || t("syncFailed"));
   } finally {
     if (weekBtn) weekBtn.disabled = false;
-    if (setBtn) setBtn.disabled = false;
     if (topBtn) topBtn.disabled = false;
   }
 }
@@ -3957,9 +4078,19 @@ function initEvents() {
 
   document.getElementById("saveFeedbackBtn").addEventListener("click", () => {
     const inp = document.getElementById("feedbackInput");
+    const btn = document.getElementById("saveFeedbackBtn");
     const text = inp.value.trim();
     if (!text) {
       showToast(t("feedbackEmptyInputToast"));
+      return;
+    }
+    if (state.editingFeedbackId) {
+      updateFeedbackItem(state.editingFeedbackId, { kind: state.feedbackKind, text });
+      state.editingFeedbackId = null;
+      btn.textContent = t("saveFeedbackNoteBtn");
+      inp.value = "";
+      renderFeedbackList();
+      showToast(t("feedbackUpdatedToast"));
       return;
     }
     saveFeedbackItem({ kind: state.feedbackKind, text });
@@ -3970,7 +4101,11 @@ function initEvents() {
 
   document.getElementById("userNameInput").addEventListener("change", (e) => {
     const cur = getSettings();
-    saveSettings({ ...cur, userName: e.target.value.trim() });
+    saveSettings({
+      ...cur,
+      userName: e.target.value.trim(),
+      userNameUpdatedAt: Date.now(),
+    });
     renderToday();
     showToast(t("nameSavedToast"));
   });
@@ -3992,8 +4127,28 @@ function initEvents() {
   });
 
   document.getElementById("feedbackList").addEventListener("click", (e) => {
+    const editBtn = e.target.closest("[data-edit-feedback]");
+    if (editBtn) {
+      const id = editBtn.dataset.editFeedback;
+      const item = getFeedbackItems().find((f) => f.id === id);
+      if (!item) return;
+      state.editingFeedbackId = item.id;
+      state.feedbackKind = item.kind === "bug" ? "bug" : "idea";
+      document.getElementById("fbKindIdeaBtn").classList.toggle("active", state.feedbackKind === "idea");
+      document.getElementById("fbKindBugBtn").classList.toggle("active", state.feedbackKind === "bug");
+      const inp = document.getElementById("feedbackInput");
+      inp.value = item.text || "";
+      document.getElementById("saveFeedbackBtn").textContent = t("saveChangesBtn");
+      inp.focus();
+      return;
+    }
     const delBtn = e.target.closest("[data-del-feedback]");
     if (!delBtn) return;
+    if (state.editingFeedbackId === delBtn.dataset.delFeedback) {
+      state.editingFeedbackId = null;
+      document.getElementById("feedbackInput").value = "";
+      document.getElementById("saveFeedbackBtn").textContent = t("saveFeedbackNoteBtn");
+    }
     deleteFeedbackItem(delBtn.dataset.delFeedback);
     renderFeedbackList();
   });
@@ -4132,8 +4287,6 @@ function initEvents() {
     renderSettingsTab();
     showToast(t("clientIdSavedToast"));
   });
-
-  document.getElementById("settingsDriveSyncBtn").addEventListener("click", runDriveSync);
 
   document.getElementById("forceUpdateAppBtn").addEventListener("click", async () => {
     showToast(t("fetchingLatestToast"));
