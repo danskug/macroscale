@@ -1,8 +1,9 @@
-const CACHE_NAME = "macroscale-v16";
+const CACHE_NAME = "macroscale-v17";
 const APP_SHELL = [
   "./",
   "./index.html",
   "./styles.css",
+  "./i18n.js",
   "./db.js",
   "./barcode.js",
   "./driveSync.js",

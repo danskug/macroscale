@@ -1,6 +1,6 @@
 // Barcode scanning (@ericblade/quagga2) + Open Food Facts v2 API lookup for MacroScale
 
-const BARCODE_CACHE_KEY = "macroscale_barcode_cache_v2";
+const BARCODE_CACHE_KEY = "macroscale_barcode_cache_v3";
 const QUAGGA_CDN = "https://cdn.jsdelivr.net/npm/@ericblade/quagga2@1.8.4/dist/quagga.min.js";
 
 let scriptPromise = null;
@@ -77,39 +77,69 @@ function r1(n) {
   return Math.round((Number(n) || 0) * 10) / 10;
 }
 
-export async function lookupBarcode(rawCode) {
+function formatProductName(rawName, firstBrand) {
+  const r = String(rawName || "").trim();
+  if (!r) return "";
+  return firstBrand && !r.toLowerCase().includes(firstBrand.toLowerCase())
+    ? `${firstBrand} ${r}`
+    : r;
+}
+
+function resolveCachedProductName(prod, lang = "sv") {
+  if (!prod) return "";
+  return lang === "fi"
+    ? (prod.nameFi || prod.nameSv || prod.name)
+    : (prod.nameSv || prod.nameFi || prod.name);
+}
+
+export async function lookupBarcode(rawCode, lang = "sv") {
   const ean = String(rawCode || "").replace(/\D/g, "");
   if (!ean || ean.length < 7) {
-    throw new Error("Ogiltig streckkod. Skriv eller skanna hela EAN-koden.");
+    throw new Error(
+      lang === "fi"
+        ? "Virheellinen viivakoodi. Kirjoita tai skannaa koko EAN-koodi."
+        : "Ogiltig streckkod. Skriv eller skanna hela EAN-koden."
+    );
   }
 
   const cache = readCache();
   if (cache[ean]) {
-    return cache[ean];
+    const cached = cache[ean];
+    return { ...cached, name: resolveCachedProductName(cached, lang) };
   }
 
   const fields = "product_name,product_name_sv,product_name_fi,brands,nutriments,quantity,serving_size,product_quantity,serving_quantity";
   const url = `https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(ean)}.json?fields=${fields}`;
   const res = await fetch(url);
   if (res.status === 404) {
-    throw new Error(`Streckkoden (${ean}) hittades inte i Open Food Facts – fota näringsetiketten istället så läser AI av den.`);
+    throw new Error(
+      lang === "fi"
+        ? `Viivakoodia (${ean}) ei löytynyt Open Food Factsista – kuvaa ravintoarvomerkintä niin tekoäly lukee sen.`
+        : `Streckkoden (${ean}) hittades inte i Open Food Facts – fota näringsetiketten istället så läser AI av den.`
+    );
   }
   if (!res.ok) {
-    throw new Error(`Kunde inte slå upp streckkoden (HTTP ${res.status}). Försök igen eller fota etiketten.`);
+    throw new Error(
+      lang === "fi"
+        ? `Viivakoodin haku epäonnistui (HTTP ${res.status}). Yritä uudelleen.`
+        : `Kunde inte slå upp streckkoden (HTTP ${res.status}). Försök igen eller fota etiketten.`
+    );
   }
 
   const data = await res.json();
   if (data.status !== 1 || !data.product) {
-    throw new Error(`Streckkoden (${ean}) hittades inte i Open Food Facts – fota näringsetiketten istället så läser AI av den.`);
+    throw new Error(
+      lang === "fi"
+        ? `Viivakoodia (${ean}) ei löytynyt Open Food Factsista – kuvaa ravintoarvomerkintä niin tekoäly lukee sen.`
+        : `Streckkoden (${ean}) hittades inte i Open Food Facts – fota näringsetiketten istället så läser AI av den.`
+    );
   }
 
   const p = data.product;
-  const rawName = p.product_name_sv || p.product_name_fi || p.product_name || `Produkt ${ean}`;
   const firstBrand = (p.brands || "").split(",")[0].trim();
-  const fullName =
-    firstBrand && !rawName.toLowerCase().includes(firstBrand.toLowerCase())
-      ? `${firstBrand} ${rawName}`
-      : rawName;
+  const fallback = p.product_name || `Produkt ${ean}`;
+  const nameSv = formatProductName(p.product_name_sv || p.product_name_fi || fallback, firstBrand);
+  const nameFi = formatProductName(p.product_name_fi || p.product_name_sv || fallback, firstBrand);
 
   const n = p.nutriments || {};
   let kcal = Number(n["energy-kcal_100g"]);
@@ -129,7 +159,9 @@ export async function lookupBarcode(rawCode) {
 
   const product = {
     ean,
-    name: fullName.trim(),
+    name: lang === "fi" ? nameFi : nameSv,
+    nameSv,
+    nameFi,
     packageGrams,
     packageCount,
     pieceGrams,

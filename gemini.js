@@ -194,7 +194,11 @@ const RESPONSE_SCHEMA = {
   required: ["mealTitle", "scaleSummary", "confidence", "items"],
 };
 
-function buildPrompt({ mealType, userNote, imageCount, previousItems, correctionNote, scannedProducts, buckets, stagedRecipeNames = [] }) {
+function buildPrompt({ mealType, userNote, imageCount, previousItems, correctionNote, scannedProducts, buckets, stagedRecipeNames = [], lang = "sv" }) {
+  const outLangLine = lang === "fi"
+    ? "- SVARSSPRÅK / VASTAUSKIELI: Skriv ALL text för användaren ('mealTitle', 'scaleSummary', och varje 'items[].name') på naturlig finska! Behåll dock exakt JSON-schemats enum-värden ('basis': 'våg'/'etikett'/'streckkod'/'uppskattning' och 'confidence': 'hög'/'medel'/'låg')."
+    : "- Svara alltid på svenska med korta, tydliga ingrediensnamn och avrunda makron rimligt (kcal som heltal, övriga med max 1 decimal).";
+
   if (Array.isArray(buckets) && buckets.length > 0) {
     const lines = [
       "Du är en mycket noggrann dietist och livsmedelsexpert med specialkunskap om finska och svenska livsmedel (bl.a. Valio, PROfeel, Arla, Kotimaista, Pirkka, Rainbow, Fazer, Vaasan, Lidl High Protein, Atria, HK samt Fineli näringsdatabas).",
@@ -203,9 +207,10 @@ function buildPrompt({ mealType, userNote, imageCount, previousItems, correction
       "GRUNDREGLER FÖR VÄGOMGÅNGAR (BUCKETS):",
       "- Varje vägomgång nedan är en EGEN tallrik, skål eller uppvägningssekvens. Blanda ALDRIG ihop vågsiffror från en omgång med en annan omgång.",
       "- Kombinera alla ingredienser från samtliga omgångar till EN samlad lista i 'items' och ge en tydlig helhetstitel i 'mealTitle'.",
-      "- I 'scaleSummary': sammanfatta kort vad vågen visade per omgång (t.ex. 'Omgång 1: våg 240 g · Omgång 2: ej tarad, uppskattad').",
+      "- I 'scaleSummary': sammanfatta kort vad vågen visade per omgång.",
       "- Om en bild visar näringsdeklaration/förpackning: använd exakt värdena per 100 g och sätt basis = 'etikett'.",
-      "- Svara alltid på svenska med korta, tydliga ingrediensnamn och avrunda makron rimligt (kcal som heltal, övriga med max 1 decimal).",
+      "- Avrunda makron rimligt (kcal som heltal, övriga med max 1 decimal).",
+      outLangLine,
     ];
 
     if (Array.isArray(stagedRecipeNames) && stagedRecipeNames.length > 0) {
@@ -367,6 +372,7 @@ export async function analyzeMealImages({
   images = [],
   buckets = null,
   stagedRecipeNames = [],
+  lang = "sv",
   mealType = "Måltid",
   userNote = "",
   previousItems = null,
@@ -403,6 +409,7 @@ export async function analyzeMealImages({
     scannedProducts,
     buckets: activeBuckets,
     stagedRecipeNames,
+    lang,
   });
 
   const parts = [{ text: prompt }];
@@ -560,6 +567,7 @@ export async function analyzeRecipeIngredients({
   model = "gemini-3.5-flash-lite",
   text = "",
   images = [],
+  lang = "sv",
 }) {
   if (!apiKey || !apiKey.trim()) {
     throw new Error("Ingen Gemini API-nyckel inlagd. Öppna Inställningar för att lägga in din nyckel.");
@@ -577,7 +585,9 @@ export async function analyzeRecipeIngredients({
     "1. Om en bild visar en digital köksvåg i följd: hantera tare vs ackumulerad vikt utan att dubbelräkna samma vara.",
     "2. Om en bild visar näringsdeklaration/förpackning: använd exakt värdena på etiketten (basis = 'etikett').",
     "3. Sätt basis = 'våg' när vikten lästs av från våg eller angivits tydligt med gram/kg/dl/msk/st i texten, annars 'uppskattning'.",
-    "4. Svara på svenska med korta tydliga ingrediensnamn, kcal som heltal och makron med max 1 decimal.",
+    lang === "fi"
+      ? "4. Skriv 'items[].name' på naturlig finska (behåll dock exakt schema-enum för 'basis')."
+      : "4. Svara på svenska med korta tydliga ingrediensnamn, kcal som heltal och makron med max 1 decimal.",
   ];
   if (cleanText) {
     promptLines.push("", `INGREDIENSER ATT TOLKA: "${cleanText}"`);

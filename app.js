@@ -42,6 +42,14 @@ import {
   stopLiveScanner,
 } from "./barcode.js";
 import { syncWithGoogleDrive } from "./driveSync.js";
+import {
+  setActiveLang,
+  getActiveLang,
+  getLocale,
+  t,
+  displayMealType,
+  applyStaticTranslations,
+} from "./i18n.js";
 
 // ---------- Date & formatting helpers ----------
 function toDateKey(d) {
@@ -63,10 +71,11 @@ function formatDateLabel(dateKey) {
   const yestKey = addDays(todayKey, -1);
   const [y, m, d] = dateKey.split("-").map(Number);
   const dt = new Date(y, m - 1, d);
-  const short = dt.toLocaleDateString("sv-SE", { day: "numeric", month: "short" });
-  if (dateKey === todayKey) return `Idag, ${short}`;
-  if (dateKey === yestKey) return `Igår, ${short}`;
-  return dt.toLocaleDateString("sv-SE", { weekday: "short", day: "numeric", month: "short" });
+  const loc = getLocale();
+  const short = dt.toLocaleDateString(loc, { day: "numeric", month: "short" });
+  if (dateKey === todayKey) return `${t("todayLabel")}, ${short}`;
+  if (dateKey === yestKey) return `${t("yesterdayLabel")}, ${short}`;
+  return dt.toLocaleDateString(loc, { weekday: "short", day: "numeric", month: "short" });
 }
 
 function guessMealTypeByHour() {
@@ -158,7 +167,7 @@ function showToast(msg, { onUndo = null, duration = null } = {}) {
 }
 
 function wrapSwipe(innerHtml, attrs, small = false) {
-  return `<div class="swipe-wrap${small ? " swipe-wrap-sm" : ""}" ${attrs}><div class="swipe-bg" aria-hidden="true">Ta bort</div><div class="swipe-fg">${innerHtml}</div></div>`;
+  return `<div class="swipe-wrap${small ? " swipe-wrap-sm" : ""}" ${attrs}><div class="swipe-bg" aria-hidden="true"><span class="swipe-hold-bar"></span><span class="swipe-bg-label">${escapeHtml(t("swipePullHold"))}</span></div><div class="swipe-fg">${innerHtml}</div></div>`;
 }
 
 function capitalizeWord(str) {
@@ -171,27 +180,29 @@ function updateTodayHeader(dateKey) {
   const yestKey = addDays(todayKey, -1);
   const [y, m, d] = dateKey.split("-").map(Number);
   const dt = new Date(y, m - 1, d);
+  const loc = getLocale();
   const eyebrow = dt
-    .toLocaleDateString("sv-SE", { weekday: "long", day: "numeric", month: "short" })
+    .toLocaleDateString(loc, { weekday: "long", day: "numeric", month: "short" })
     .replace(".", "")
     .toUpperCase();
   document.getElementById("todayEyebrow").textContent = eyebrow;
 
-  let heading = capitalizeWord(dt.toLocaleDateString("sv-SE", { weekday: "long" }));
+  let heading = capitalizeWord(dt.toLocaleDateString(loc, { weekday: "long" }));
   if (dateKey === todayKey) {
     const h = new Date().getHours();
-    if (h >= 5 && h <= 9) heading = "Godmorgon Daniel";
-    else if (h >= 10 && h <= 16) heading = "Hej Daniel";
-    else if (h >= 17 && h <= 22) heading = "Godkväll Daniel";
-    else heading = "Godnatt Daniel";
+    if (h >= 5 && h <= 9) heading = t("greetMorning");
+    else if (h >= 10 && h <= 16) heading = t("greetDay");
+    else if (h >= 17 && h <= 22) heading = t("greetEvening");
+    else heading = t("greetNight");
   } else if (dateKey === yestKey) {
-    heading = "Igår";
+    heading = t("yesterdayLabel");
   }
   document.getElementById("todayHeading").textContent = heading;
 }
 
 // ---------- Navigation ----------
-function switchTab(tabName) {
+async function switchTab(tabName) {
+  await flushPendingInlineDeletes();
   state.activeTab = tabName;
   document.querySelectorAll(".tab-panel").forEach((el) => {
     el.classList.toggle("active", el.dataset.tab === tabName);
@@ -250,7 +261,7 @@ async function renderToday() {
   const pRem = round1(targets.protein - pDone);
   document.getElementById("proteinVal").textContent = `${pDone} / ${targets.protein} g`;
   document.getElementById("proteinRem").textContent =
-    pRem > 0 ? `${pRem} g kvar till mål` : `Mål uppnått (+${Math.abs(pRem)} g)`;
+    pRem > 0 ? t("gRemaining", { n: pRem }) : t("targetReached", { n: Math.abs(pRem) });
   const pPct = Math.min(100, Math.round((pDone / Math.max(1, targets.protein)) * 100));
   document.getElementById("proteinBar").style.width = `${pPct}%`;
 
@@ -287,7 +298,7 @@ async function renderToday() {
   // Quiet Expandable 1-Row Meal Cards
   const listEl = document.getElementById("todayMealsList");
   if (meals.length === 0) {
-    listEl.innerHTML = `<div class="empty-state">Inga måltider loggade ännu.<br>Tryck på <strong>Logga</strong> nedan för att börja.</div>`;
+    listEl.innerHTML = `<div class="empty-state">${t("emptyMeals")}</div>`;
     return;
   }
 
@@ -313,7 +324,7 @@ async function renderToday() {
           ${thumbHtml}
           <div class="meal-info">
             <h3 class="meal-title">${escapeHtml(m.title)}</h3>
-            <div class="meal-meta">${escapeHtml(m.mealType)}${timeStr ? ` · ${escapeHtml(timeStr)}` : ""}</div>
+            <div class="meal-meta">${escapeHtml(displayMealType(m.mealType))}${timeStr ? ` · ${escapeHtml(timeStr)}` : ""}</div>
           </div>
           <div class="meal-right-nums">
             <span class="meal-kcal-num">${Math.round(m.totals.kcal)} kcal</span>
@@ -324,9 +335,9 @@ async function renderToday() {
           ${itemsText ? `<div class="meal-items-preview">${itemsText}</div>` : ""}
           <div class="meal-items-preview">K ${round1(m.totals.carbs)}g · F ${round1(m.totals.fat)}g · Fib ${round1(m.totals.fiber)}g</div>
           <div class="meal-actions-row">
-            <button type="button" class="icon-action-btn" data-action="fav" data-id="${escapeHtml(m.id)}">${starSvg}<span>Favorit</span></button>
-            <button type="button" class="icon-action-btn" data-action="edit" data-id="${escapeHtml(m.id)}">${editSvg}<span>Redigera</span></button>
-            <button type="button" class="icon-action-btn" style="color:var(--rose)" data-action="del" data-id="${escapeHtml(m.id)}">${trashSvg}<span>Ta bort</span></button>
+            <button type="button" class="icon-action-btn" data-action="fav" data-id="${escapeHtml(m.id)}">${starSvg}<span>${escapeHtml(t("favBtn"))}</span></button>
+            <button type="button" class="icon-action-btn" data-action="edit" data-id="${escapeHtml(m.id)}">${editSvg}<span>${escapeHtml(t("editBtn"))}</span></button>
+            <button type="button" class="icon-action-btn" style="color:var(--rose)" data-action="del" data-id="${escapeHtml(m.id)}">${trashSvg}<span>${escapeHtml(t("deleteBtn"))}</span></button>
           </div>
         </div>
       </article>`;
@@ -438,7 +449,7 @@ function renderLogTab() {
   });
 
   const isEditing = Boolean(state.editingMealId);
-  document.getElementById("logFormHeading").textContent = isEditing ? "Redigera" : "Logga";
+  document.getElementById("logFormHeading").textContent = isEditing ? t("editTitle") : t("logTitle");
   document.getElementById("cancelEditBtn").classList.toggle("hidden", !isEditing);
   document.getElementById("manualEntryBtn").classList.toggle("hidden", isEditing);
 
@@ -479,11 +490,11 @@ function resolveScannedGrams(sp) {
 function formatScannedHint(sp) {
   const mode = sp?.amountMode || "pkt";
   const resolved = resolveScannedGrams(sp);
-  const baseStr = `Per 100g: ${sp.per100g.kcal} kcal · ${sp.per100g.protein}g P`;
+  const baseStr = t("per100g", { kcal: sp.per100g.kcal, p: sp.per100g.protein });
   if (resolved) return `${baseStr} · = ${resolved} g`;
-  if (mode === "pkt") return `${baseStr} · helt paket`;
-  if (mode === "st") return `${baseStr} · AI räknar styckvikt`;
-  return `${baseStr} · läs från våg`;
+  if (mode === "pkt") return `${baseStr} · ${t("hintWholePkg")}`;
+  if (mode === "st") return `${baseStr} · ${t("hintAiPiece")}`;
+  return `${baseStr} · ${t("hintFromScale")}`;
 }
 
 function updateLogActionsVisibility() {
@@ -513,9 +524,9 @@ function updateLogActionsVisibility() {
 
   if (!state.isAnalyzing) {
     if (!needsAi) {
-      label.textContent = "Granska & spara";
+      label.textContent = t("reviewSaveDirectBtn");
     } else {
-      label.textContent = nonEmpty.length > 1 ? `Analysera ${nonEmpty.length} omgångar med AI` : "Analysera med AI";
+      label.textContent = nonEmpty.length > 1 ? t("analyzeBucketsBtn", { n: nonEmpty.length }) : t("analyzeAiBtn");
     }
   }
 
@@ -531,27 +542,28 @@ function updateLogActionsVisibility() {
 function renderBuckets() {
   const container = document.getElementById("logBucketsList");
   const multi = state.buckets.length > 1;
+  const loc = getLocale();
 
   container.innerHTML = state.buckets
     .map((b, idx) => {
-      b.label = `Omgång ${idx + 1}`;
+      b.label = t("roundLabel", { n: idx + 1 });
       const counts = [];
-      if (b.images.length) counts.push(`${b.images.length} foto`);
-      if (b.scannedProducts.length) counts.push(`${b.scannedProducts.length} kod`);
-      if (b.weighedItems.length) counts.push(`${b.weighedItems.length} vara`);
+      if (b.images.length) counts.push(t("photoCount", { n: b.images.length }));
+      if (b.scannedProducts.length) counts.push(t("codeCount", { n: b.scannedProducts.length }));
+      if (b.weighedItems.length) counts.push(t("itemCount", { n: b.weighedItems.length }));
 
       const queueHtml = b.images.length
         ? `<div class="photo-queue">${b.images
             .map((img, i) => {
               const tStr = img.capturedAt
-                ? new Date(img.capturedAt).toLocaleTimeString("sv-SE", { hour: "2-digit", minute: "2-digit" })
+                ? new Date(img.capturedAt).toLocaleTimeString(loc, { hour: "2-digit", minute: "2-digit" })
                 : "";
               return `
                 <div class="queue-item">
                   <img src="${img.thumbUrl || img.dataUrl}" alt="Bild ${i + 1}">
                   <span class="queue-num">${i + 1}</span>
                   ${tStr ? `<span class="queue-time">${tStr}</span>` : ""}
-                  <button type="button" class="queue-del" data-bucket-id="${b.id}" data-remove-img="${i}" aria-label="Ta bort bild">×</button>
+                  <button type="button" class="queue-del" data-bucket-id="${b.id}" data-remove-img="${i}" aria-label="×">×</button>
                 </div>`;
             })
             .join("")}</div>`
@@ -566,16 +578,16 @@ function renderBuckets() {
               <div class="scanned-item scanned-item-stack">
                 <div class="scanned-top-row">
                   <div class="scanned-name">${escapeHtml(p.name)}</div>
-                  <button type="button" class="text-btn" style="color:var(--rose)" data-bucket-id="${b.id}" data-remove-scan="${i}" aria-label="Ta bort">×</button>
+                  <button type="button" class="text-btn" style="color:var(--rose)" data-bucket-id="${b.id}" data-remove-scan="${i}" aria-label="×">×</button>
                 </div>
                 <div class="scanned-bottom-row">
                   <div class="scanned-sub" data-scan-hint="${b.id}:${i}">${escapeHtml(formatScannedHint(p))}</div>
                   <div class="unit-controls">
-                    <input type="number" inputmode="decimal" step="any" class="unit-num-input" data-bucket-id="${b.id}" data-scan-val="${i}" value="${escapeHtml(valStr)}" placeholder="${mode === "g" ? "Våg/g" : "Antal"}" aria-label="Mängd">
-                    <select class="unit-select" data-bucket-id="${b.id}" data-scan-unit="${i}" aria-label="Enhet">
-                      <option value="pkt"${mode === "pkt" ? " selected" : ""}>pkt</option>
-                      <option value="st"${mode === "st" ? " selected" : ""}>st</option>
-                      <option value="g"${mode === "g" ? " selected" : ""}>g</option>
+                    <input type="number" inputmode="decimal" step="any" class="unit-num-input" data-bucket-id="${b.id}" data-scan-val="${i}" value="${escapeHtml(valStr)}" placeholder="${mode === "g" ? t("scaleGPlaceholder") : t("qtyPlaceholder")}">
+                    <select class="unit-select" data-bucket-id="${b.id}" data-scan-unit="${i}">
+                      <option value="pkt"${mode === "pkt" ? " selected" : ""}>${t("unitPkgShort")}</option>
+                      <option value="st"${mode === "st" ? " selected" : ""}>${t("unitPieceShort")}</option>
+                      <option value="g"${mode === "g" ? " selected" : ""}>${t("unitGramShort")}</option>
                     </select>
                   </div>
                 </div>
@@ -593,13 +605,13 @@ function renderBuckets() {
               const rowHtml = `
               <div class="weighed-row">
                 <span class="weighed-name">${escapeHtml(w.name)}</span>
-                <input type="number" inputmode="decimal" step="any" class="unit-num-input" data-bucket-id="${b.id}" data-weighed-val="${i}" value="${amt ? escapeHtml(amt) : ""}" placeholder="0" aria-label="Mängd">
-                <select class="unit-select" data-bucket-id="${b.id}" data-weighed-unit="${i}" aria-label="Enhet">
-                  <option value="pkt"${unit === "pkt" ? " selected" : ""}>pkt</option>
-                  <option value="st"${unit === "st" ? " selected" : ""}>st</option>
-                  <option value="g"${unit === "g" ? " selected" : ""}>g</option>
+                <input type="number" inputmode="decimal" step="any" class="unit-num-input" data-bucket-id="${b.id}" data-weighed-val="${i}" value="${amt ? escapeHtml(amt) : ""}" placeholder="0">
+                <select class="unit-select" data-bucket-id="${b.id}" data-weighed-unit="${i}">
+                  <option value="pkt"${unit === "pkt" ? " selected" : ""}>${t("unitPkgShort")}</option>
+                  <option value="st"${unit === "st" ? " selected" : ""}>${t("unitPieceShort")}</option>
+                  <option value="g"${unit === "g" ? " selected" : ""}>${t("unitGramShort")}</option>
                 </select>
-                <button type="button" class="text-btn" style="color:var(--rose)" data-bucket-id="${b.id}" data-remove-weighed="${i}" aria-label="Ta bort">×</button>
+                <button type="button" class="text-btn" style="color:var(--rose)" data-bucket-id="${b.id}" data-remove-weighed="${i}" aria-label="×">×</button>
               </div>`;
               return wrapSwipe(rowHtml, `data-swipe-type="weighed" data-swipe-bucket="${b.id}" data-swipe-idx="${i}"`, true);
             })
@@ -607,9 +619,9 @@ function renderBuckets() {
         : "";
 
       const clearOrDelBtn = multi
-        ? `<button type="button" class="text-btn" style="color:var(--rose)" data-bucket-action="remove-bucket" data-bucket-id="${b.id}">Ta bort</button>`
+        ? `<button type="button" class="text-btn" style="color:var(--rose)" data-bucket-action="remove-bucket" data-bucket-id="${b.id}">${escapeHtml(t("deleteBtn"))}</button>`
         : isBucketNonEmpty(b)
-          ? `<button type="button" class="text-btn" style="color:var(--muted)" data-bucket-action="clear-bucket" data-bucket-id="${b.id}">Rensa</button>`
+          ? `<button type="button" class="text-btn" style="color:var(--muted)" data-bucket-action="clear-bucket" data-bucket-id="${b.id}">${escapeHtml(t("clearBtn"))}</button>`
           : "";
 
       const draftUnit = b.draftUnit || "pkt";
@@ -627,28 +639,28 @@ function renderBuckets() {
         <label class="tare-row ${b.plateTared ? "" : "is-untared"}">
           <span class="tare-left">
             <input type="checkbox" data-bucket-tare="${b.id}" ${b.plateTared ? "checked" : ""}>
-            <span>Tarat tallrik/skål före</span>
+            <span>${escapeHtml(t("taredLabel"))}</span>
           </span>
-          <span class="tare-hint">${b.plateTared ? "Ren matvikt" : "Ej tarad (räknar bort tallrik)"}</span>
+          <span class="tare-hint">${escapeHtml(b.plateTared ? t("taredHint") : t("untaredHint"))}</span>
         </label>
 
         <div class="photo-actions bucket-photo-actions">
           <button type="button" class="photo-btn photo-btn-primary" data-bucket-action="camera" data-bucket-id="${b.id}">
             <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
-            <span>Ta foto</span>
+            <span>${escapeHtml(t("takePhotoBtn"))}</span>
           </button>
           <button type="button" class="photo-btn photo-btn-laser" data-bucket-action="barcode" data-bucket-id="${b.id}">
             <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5v14M7 5v14M11 5v14M16 5v14M21 5v14" stroke="currentColor"/><line x1="1" y1="12" x2="23" y2="12" stroke="#ff453a" stroke-width="2.4"/></svg>
-            <span>Skanna kod</span>
+            <span>${escapeHtml(t("scanCodeBtn"))}</span>
           </button>
           <button type="button" class="photo-btn photo-btn-secondary" data-bucket-action="gallery" data-bucket-id="${b.id}">
             <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
-            <span>Välj bilder</span>
+            <span>${escapeHtml(t("chooseImagesBtn"))}</span>
           </button>
         </div>
 
         <div class="native-cam-row">
-          <button type="button" class="text-btn native-cam-link" data-bucket-action="native-cam" data-bucket-id="${b.id}">eller öppna systemkameran</button>
+          <button type="button" class="text-btn native-cam-link" data-bucket-action="native-cam" data-bucket-id="${b.id}">${escapeHtml(t("nativeCamLink"))}</button>
         </div>
 
         ${queueHtml}
@@ -656,15 +668,15 @@ function renderBuckets() {
         ${weighedHtml}
 
         <div class="weighed-add-box">
-          <input type="text" class="input-field input-compact" data-draft-name="${b.id}" value="${escapeHtml(b.draftName)}" placeholder="Lägg till vara (t.ex. Ägg, Buljongtärning, Ris)">
+          <input type="text" class="input-field input-compact" data-draft-name="${b.id}" value="${escapeHtml(b.draftName)}" placeholder="${escapeHtml(t("weighedPlaceholder"))}">
           <div class="weighed-add-row">
-            <input type="number" inputmode="decimal" step="any" class="input-field input-compact" data-draft-amount="${b.id}" value="${escapeHtml(b.draftAmount)}" placeholder="${draftUnit === "g" ? "g" : "Antal"}">
-            <select class="unit-select" data-draft-unit="${b.id}" aria-label="Enhet">
-              <option value="pkt"${draftUnit === "pkt" ? " selected" : ""}>Helt pkt</option>
-              <option value="st"${draftUnit === "st" ? " selected" : ""}>Styck</option>
-              <option value="g"${draftUnit === "g" ? " selected" : ""}>Gram</option>
+            <input type="number" inputmode="decimal" step="any" class="input-field input-compact" data-draft-amount="${b.id}" value="${escapeHtml(b.draftAmount)}" placeholder="${draftUnit === "g" ? "g" : t("qtyPlaceholder")}">
+            <select class="unit-select" data-draft-unit="${b.id}">
+              <option value="pkt"${draftUnit === "pkt" ? " selected" : ""}>${t("unitPkgFull")}</option>
+              <option value="st"${draftUnit === "st" ? " selected" : ""}>${t("unitPieceFull")}</option>
+              <option value="g"${draftUnit === "g" ? " selected" : ""}>${t("unitGramFull")}</option>
             </select>
-            <button type="button" class="btn btn-secondary btn-sm" data-bucket-action="add-weighed" data-bucket-id="${b.id}">+ Lägg till</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-bucket-action="add-weighed" data-bucket-id="${b.id}">${escapeHtml(t("addBtn"))}</button>
           </div>
         </div>
       </div>`;
@@ -704,12 +716,12 @@ function computeTotalsFromItems(items) {
 
 function updateReviewTotalsOnly() {
   if (!state.reviewItems) return;
-  const t = computeTotalsFromItems(state.reviewItems);
-  document.getElementById("revKcal").textContent = String(Math.round(t.kcal));
-  document.getElementById("revProtein").textContent = `${round1(t.protein)}g`;
-  document.getElementById("revCarbs").textContent = `${round1(t.carbs)}g`;
-  document.getElementById("revFat").textContent = `${round1(t.fat)}g`;
-  document.getElementById("revFiber").textContent = `${round1(t.fiber)}g`;
+  const totals = computeTotalsFromItems(state.reviewItems);
+  document.getElementById("revKcal").textContent = String(Math.round(totals.kcal));
+  document.getElementById("revProtein").textContent = `${round1(totals.protein)}g`;
+  document.getElementById("revCarbs").textContent = `${round1(totals.carbs)}g`;
+  document.getElementById("revFat").textContent = `${round1(totals.fat)}g`;
+  document.getElementById("revFiber").textContent = `${round1(totals.fiber)}g`;
 }
 
 function renderItemEditorRow(it, idx) {
@@ -724,7 +736,7 @@ function renderItemEditorRow(it, idx) {
       </div>
       <div class="item-inline-meta">
         <span class="item-inline-summary" data-summary-idx="${idx}">${Math.round(it.kcal)} kcal · ${round1(it.protein)} g P</span>
-        <button type="button" class="text-btn" data-toggle-adv="${idx}">Redigera makron</button>
+        <button type="button" class="text-btn" data-toggle-adv="${idx}">${escapeHtml(t("editMacrosBtn"))}</button>
       </div>
       <div class="item-adv-drawer">
         <div class="item-macros-grid">
@@ -735,8 +747,8 @@ function renderItemEditorRow(it, idx) {
           <div class="mini-macro-box"><label>Fib (g)</label><input type="number" step="0.1" class="mini-macro-input" data-field="fiber" data-idx="${idx}" value="${round1(it.fiber)}"></div>
         </div>
         <div class="item-foot-row">
-          <span>Källa: ${escapeHtml(it.basis || "uppskattning")}</span>
-          <button type="button" class="text-btn" style="color:var(--rose)" data-del-item="${idx}">Ta bort rad</button>
+          <span>${escapeHtml(t("sourceLabel"))}: ${escapeHtml(it.basis || "uppskattning")}</span>
+          <button type="button" class="text-btn" style="color:var(--rose)" data-del-item="${idx}">${escapeHtml(t("removeRowBtn"))}</button>
         </div>
       </div>
     </div>`;
@@ -869,11 +881,12 @@ async function runAiAnalysis(isRecalc = false) {
   const errBox = document.getElementById("analyzeErrorBox");
   errBox.classList.add("hidden");
 
+  await flushPendingInlineDeletes();
   flushBucketDrafts();
   const nonEmptyBuckets = state.buckets.filter((b) => isBucketNonEmpty(b));
   const stagedClean = (state.stagedRecipeItems || []).map(({ id, recipeId, ...rest }) => rest);
   if (nonEmptyBuckets.length === 0 && stagedClean.length === 0) {
-    showToast("Lägg till recept, bilder, skannade varor eller vägda ingredienser först.");
+    showToast(t("needMealInputToast"));
     return;
   }
 
@@ -920,7 +933,7 @@ async function runAiAnalysis(isRecalc = false) {
 
   if (!settings.apiKey) {
     switchTab("settings");
-    showToast("Lägg in din Gemini API-nyckel först.");
+    showToast(t("addApiKeyToast"));
     return;
   }
 
@@ -933,8 +946,10 @@ async function runAiAnalysis(isRecalc = false) {
   recalcBtn.disabled = true;
   analyzeIco.classList.add("spin");
   analyzeLabel.textContent = isRecalc
-    ? "Räknar om..."
-    : `Analyserar ${nonEmptyBuckets.length > 1 ? `${nonEmptyBuckets.length} omgångar` : "omgång"}...`;
+    ? t("analyzingWait")
+    : nonEmptyBuckets.length > 1
+      ? t("analyzingBuckets", { n: nonEmptyBuckets.length })
+      : t("analyzingSingle");
 
   try {
     const correctionNote = isRecalc ? document.getElementById("recalcInput").value : "";
@@ -947,6 +962,7 @@ async function runAiAnalysis(isRecalc = false) {
       model: settings.model,
       buckets: aiBuckets,
       stagedRecipeNames: isRecalc ? [] : stagedClean.map((r) => r.name),
+      lang: getActiveLang(),
       mealType: state.mealType,
       previousItems,
       correctionNote,
@@ -1046,18 +1062,19 @@ async function renderWeekTab() {
   drawWeekBarChart("weekProteinChart", daily, (d) => d.protein, settings.restTargets.protein, "var(--emerald)", 124);
 
   const tableEl = document.getElementById("weekDaysTable");
+  const loc = getLocale();
   tableEl.innerHTML = daily
     .slice()
     .reverse()
     .map((d) => {
       const [y, mo, da] = d.dk.split("-").map(Number);
       const dt = new Date(y, mo - 1, da);
-      const label = dt.toLocaleDateString("sv-SE", { weekday: "short", day: "numeric", month: "short" });
+      const label = dt.toLocaleDateString(loc, { weekday: "short", day: "numeric", month: "short" });
       return `
       <div class="week-day-row">
         <div>
           <strong>${escapeHtml(label)}</strong>
-          <span class="muted-hint"> · ${d.mode === "training" ? "Träning" : "Vila"}</span>
+          <span class="muted-hint"> · ${escapeHtml(d.mode === "training" ? t("trainDayLabel") : t("restDayLabel"))}</span>
         </div>
         <div>
           <strong>${Math.round(d.kcal)} kcal</strong>
@@ -1155,17 +1172,21 @@ function buildCsv(meals, dayModes) {
 // ---------- Settings View ----------
 async function renderSettingsTab() {
   const s = getSettings();
+  const lang = s.language || "sv";
+  document.getElementById("langSvBtn").classList.toggle("active", lang === "sv");
+  document.getElementById("langFiBtn").classList.toggle("active", lang === "fi");
+
   document.getElementById("apiKeyInput").value = s.apiKey || "";
   document.getElementById("modelSelect").value = s.model || "gemini-3.5-flash-lite";
   document.getElementById("googleClientIdInput").value = s.googleClientId || "";
 
   // Update Accordion statuses
-  document.getElementById("accAiStatus").textContent = s.apiKey ? "Kopplad" : "Saknar nyckel";
+  document.getElementById("accAiStatus").textContent = s.apiKey ? t("accConnected") : t("accMissingKey");
   if (!s.apiKey) document.getElementById("accAi").open = true;
 
   document.getElementById("accDriveStatus").textContent = s.googleClientId
-    ? (s.lastDriveSync ? "Synkad" : "Redo")
-    : "Ej kopplad";
+    ? (s.lastDriveSync ? t("driveSynced") : t("driveReady"))
+    : t("driveNotLinked");
 
   document.getElementById("accTargetsStatus").textContent = `${s.restTargets.kcal} / ${s.trainingTargets.kcal}`;
   updateDriveStatusLabels(s);
@@ -1183,10 +1204,10 @@ async function renderSettingsTab() {
   document.getElementById("trainFiber").value = s.trainingTargets.fiber;
 
   const favs = await getFavorites();
-  document.getElementById("accFavsStatus").textContent = `${favs.length} st`;
+  document.getElementById("accFavsStatus").textContent = `${favs.length}`;
   const favEl = document.getElementById("manageFavoritesList");
   if (favs.length === 0) {
-    favEl.innerHTML = `<p class="helper-text">Inga favoriter sparade ännu.</p>`;
+    favEl.innerHTML = `<p class="helper-text">${escapeHtml(t("noFavsSaved"))}</p>`;
   } else {
     favEl.innerHTML = favs
       .map(
@@ -1196,7 +1217,7 @@ async function renderSettingsTab() {
           <strong>${escapeHtml(f.title)}</strong>
           <div class="muted-hint">${Math.round(f.totals.kcal)} kcal · ${round1(f.totals.protein)} g P</div>
         </div>
-        <button type="button" class="text-btn" style="color:var(--rose)" data-del-fav="${escapeHtml(f.id)}">Ta bort</button>
+        <button type="button" class="text-btn" style="color:var(--rose)" data-del-fav="${escapeHtml(f.id)}">${escapeHtml(t("deleteBtn"))}</button>
       </div>`
       )
       .join("");
@@ -1276,36 +1297,36 @@ function updateRecipeMetrics() {
   const d = state.recipeDraft;
   if (!d) return;
   const items = d.items || [];
-  const t = computeTotalsFromItems(items);
+  const totals = computeTotalsFromItems(items);
   const rawG = Math.round(items.reduce((s, it) => s + (Number(it.grams) || 0), 0));
   const effG = getEffectiveRecipeWeight(d);
   const serv = Math.max(0.5, Number(d.servings) || 1);
 
-  document.getElementById("recipeRawWeightHint").textContent = `Råvikt ingredienser: ${rawG} g`;
+  document.getElementById("recipeRawWeightHint").textContent = t("rawWeightHint", { g: rawG });
   document.getElementById("recipeItemCount").textContent = String(items.length);
 
-  document.getElementById("recTotKcal").textContent = `${Math.round(t.kcal)} kcal`;
-  document.getElementById("recTotMacros").textContent = `${round1(t.protein)}g P · ${round1(t.carbs)}g K · ${round1(t.fat)}g F`;
+  document.getElementById("recTotKcal").textContent = `${Math.round(totals.kcal)} kcal`;
+  document.getElementById("recTotMacros").textContent = `${round1(totals.protein)}g P · ${round1(totals.carbs)}g K · ${round1(totals.fat)}g F`;
 
   if (effG > 0) {
     const r100 = 100 / effG;
-    document.getElementById("rec100Kcal").textContent = `${Math.round(t.kcal * r100)} kcal`;
-    document.getElementById("rec100Macros").textContent = `${round1(t.protein * r100)}g P · ${round1(t.carbs * r100)}g K · ${round1(t.fat * r100)}g F`;
+    document.getElementById("rec100Kcal").textContent = `${Math.round(totals.kcal * r100)} kcal`;
+    document.getElementById("rec100Macros").textContent = `${round1(totals.protein * r100)}g P · ${round1(totals.carbs * r100)}g K · ${round1(totals.fat * r100)}g F`;
   } else {
     document.getElementById("rec100Kcal").textContent = "0 kcal";
     document.getElementById("rec100Macros").textContent = "0g P · 0g K · 0g F";
   }
 
   const rPort = 1 / serv;
-  document.getElementById("recPortKcal").textContent = `${Math.round(t.kcal * rPort)} kcal`;
-  document.getElementById("recPortMacros").textContent = `${round1(t.protein * rPort)}g P · ${round1(t.carbs * rPort)}g K · ${round1(t.fat * rPort)}g F`;
+  document.getElementById("recPortKcal").textContent = `${Math.round(totals.kcal * rPort)} kcal`;
+  document.getElementById("recPortMacros").textContent = `${round1(totals.protein * rPort)}g P · ${round1(totals.carbs * rPort)}g K · ${round1(totals.fat * rPort)}g F`;
 }
 
 function renderRecipeItemsList() {
   const listEl = document.getElementById("recipeItemsList");
   const items = state.recipeDraft?.items || [];
   if (items.length === 0) {
-    listEl.innerHTML = `<div class="empty-state" style="padding:18px 12px">Inga ingredienser ännu.<br>Fota våg, skanna streckkod eller skriv text ovan medan du lagar mat.</div>`;
+    listEl.innerHTML = `<div class="empty-state" style="padding:18px 12px">${t("emptyRecipeIngs")}</div>`;
   } else {
     listEl.innerHTML = items
       .map((it, idx) => wrapSwipe(renderItemEditorRow(it, idx), `data-swipe-type="recipe-item" data-swipe-idx="${idx}"`, true))
@@ -1323,7 +1344,7 @@ async function renderRecipesTab() {
     editorView.classList.remove("hidden");
 
     const d = state.recipeDraft;
-    document.getElementById("recipeEditorHeading").textContent = d.id ? "Redigera recept" : "Nytt recept";
+    document.getElementById("recipeEditorHeading").textContent = d.id ? t("editRecipeHeading") : t("newRecipeHeading");
     document.getElementById("recipeTitleInput").value = d.title || "";
     document.getElementById("recipeCookedWeightInput").value = d.cookedWeightGrams || "";
     document.getElementById("recipeServingsInput").value = d.servings || 4;
@@ -1339,8 +1360,8 @@ async function renderRecipesTab() {
   const banner = document.getElementById("recipeDraftBanner");
   if (draft && ((draft.items && draft.items.length > 0) || (draft.title && draft.title.trim()))) {
     document.getElementById("recipeDraftTitle").textContent = draft.title?.trim()
-      ? `Pågående: ${draft.title.trim()}`
-      : `Pågående storkok (${draft.items?.length || 0} ingredienser)`;
+      ? t("draftProgress", { title: draft.title.trim() })
+      : t("draftProgressCount", { n: draft.items?.length || 0 });
     banner.classList.remove("hidden");
   } else {
     banner.classList.add("hidden");
@@ -1349,7 +1370,7 @@ async function renderRecipesTab() {
   const recipes = await getRecipes();
   const container = document.getElementById("recipesList");
   if (recipes.length === 0) {
-    container.innerHTML = `<div class="empty-state">Inga recept ännu.<br>Tryck på <strong>+ Nytt</strong> uppe till höger för att samla ingredienser medan du kockar.</div>`;
+    container.innerHTML = `<div class="empty-state">${t("emptyRecipes")}</div>`;
     return;
   }
 
@@ -1358,17 +1379,17 @@ async function renderRecipesTab() {
 
   container.innerHTML = recipes
     .map((r) => {
-      const t = r.totals || computeTotalsFromItems(r.items || []);
+      const totals = r.totals || computeTotalsFromItems(r.items || []);
       const effG = getEffectiveRecipeWeight(r);
       const isRawFallback = !(Number(r.cookedWeightGrams) > 0);
       const serv = Math.max(0.5, Number(r.servings) || 1);
       const r100 = effG > 0 ? 100 / effG : 0;
-      const kcal100 = Math.round(t.kcal * r100);
-      const prot100 = round1(t.protein * r100);
-      const kcalPort = Math.round(t.kcal / serv);
-      const protPort = round1(t.protein / serv);
+      const kcal100 = Math.round(totals.kcal * r100);
+      const prot100 = round1(totals.protein * r100);
+      const kcalPort = Math.round(totals.kcal / serv);
+      const protPort = round1(totals.protein / serv);
       const ingCount = (r.items || []).length;
-      const weightLbl = effG > 0 ? `${Math.round(effG)} g${isRawFallback ? " (råvikt)" : ""}` : "okänd vikt";
+      const weightLbl = effG > 0 ? `${Math.round(effG)} g${isRawFallback ? ` (${t("rawWeightTag")})` : ""}` : t("unknownWeight");
 
       const ingRows = (r.items || [])
         .map(
@@ -1381,28 +1402,28 @@ async function renderRecipesTab() {
         <div class="recipe-card-head">
           <div>
             <h3 class="recipe-card-title">${escapeHtml(r.title)}</h3>
-            <p class="recipe-card-sub">${weightLbl} · ${serv} port. · ${ingCount} ingr.</p>
+            <p class="recipe-card-sub">${weightLbl} · ${serv} ${t("unitPortShort")} · ${ingCount} ingr.</p>
           </div>
         </div>
         ${r.notes ? `<div class="recipe-card-notes">${escapeHtml(r.notes)}</div>` : ""}
         <div class="recipe-card-badges">
           <div class="recipe-badge">
-            <span class="recipe-badge-lbl">Per 100 g</span>
+            <span class="recipe-badge-lbl">${t("per100gLbl")}</span>
             <span class="recipe-badge-val">${kcal100} kcal · ${prot100} g P</span>
           </div>
           <div class="recipe-badge">
-            <span class="recipe-badge-lbl">1 port. (${effG > 0 ? Math.round(effG / serv) : "?"} g)</span>
+            <span class="recipe-badge-lbl">1 ${t("unitPortShort")} (${effG > 0 ? Math.round(effG / serv) : "?"} g)</span>
             <span class="recipe-badge-val">${kcalPort} kcal · ${protPort} g P</span>
           </div>
         </div>
         <details class="recipe-ingredients-preview">
-          <summary>Visa ingredienser (${ingCount} st) · Hela satsen ${Math.round(t.kcal)} kcal</summary>
+          <summary>${t("showIngredients", { n: ingCount, kcal: Math.round(totals.kcal) })}</summary>
           <div class="recipe-ing-list">${ingRows}</div>
         </details>
         <div class="recipe-card-actions">
-          <button type="button" class="btn btn-primary btn-sm" data-recipe-action="log" data-id="${escapeHtml(r.id)}">Logga portion</button>
-          <button type="button" class="icon-action-btn" data-recipe-action="edit" data-id="${escapeHtml(r.id)}">${editSvg}<span>Ändra</span></button>
-          <button type="button" class="icon-action-btn" style="color:var(--rose)" data-recipe-action="del" data-id="${escapeHtml(r.id)}" aria-label="Ta bort">${trashSvg}</button>
+          <button type="button" class="btn btn-primary btn-sm" data-recipe-action="log" data-id="${escapeHtml(r.id)}">${t("logPortionBtn")}</button>
+          <button type="button" class="icon-action-btn" data-recipe-action="edit" data-id="${escapeHtml(r.id)}">${editSvg}<span>${t("editShortBtn")}</span></button>
+          <button type="button" class="icon-action-btn" style="color:var(--rose)" data-recipe-action="del" data-id="${escapeHtml(r.id)}" aria-label="${escapeHtml(t("deleteBtn"))}">${trashSvg}</button>
         </div>
       </article>`;
       return wrapSwipe(cardHtml, `data-swipe-type="recipe" data-swipe-id="${escapeHtml(r.id)}"`);
@@ -1411,15 +1432,16 @@ async function renderRecipesTab() {
 }
 
 async function saveCurrentRecipe() {
+  await flushPendingInlineDeletes();
   const d = state.recipeDraft;
   if (!d) return;
-  const title = document.getElementById("recipeTitleInput").value.trim() || "Mitt recept";
+  const title = document.getElementById("recipeTitleInput").value.trim() || t("myRecipeFallback");
   const cookedWeightGrams = Math.max(0, Number(document.getElementById("recipeCookedWeightInput").value) || 0);
   const servings = Math.max(0.5, Number(document.getElementById("recipeServingsInput").value) || 4);
   const notes = document.getElementById("recipeNotesInput").value.trim();
 
   if (!d.items || d.items.length === 0) {
-    showToast("Lägg till minst en ingrediens först.");
+    showToast(t("needIngredientToast"));
     return;
   }
 
@@ -1448,7 +1470,7 @@ async function saveCurrentRecipe() {
   state.recipeDraft = null;
   state.recipeView = "list";
   await renderRecipesTab();
-  showToast(`Sparade "${title}"`);
+  showToast(t("savedRecipeToast", { title }));
 }
 
 async function addRecipeIngredientsFromAi({ text = "", images = [] }) {
@@ -1458,14 +1480,14 @@ async function addRecipeIngredientsFromAi({ text = "", images = [] }) {
 
   if (!settings.apiKey) {
     switchTab("settings");
-    showToast("Lägg in din Gemini API-nyckel först.");
+    showToast(t("addApiKeyToast"));
     return false;
   }
 
   const aiBtn = document.getElementById("recipeAiAddBtn");
   aiBtn.disabled = true;
-  aiBtn.textContent = "Analyserar...";
-  if (images.length > 0) showToast(`Analyserar ${images.length} bild(er)...`);
+  aiBtn.textContent = t("analyzing");
+  if (images.length > 0) showToast(t("analyzingImgs", { n: images.length }));
 
   try {
     const newItems = await analyzeRecipeIngredients({
@@ -1473,24 +1495,25 @@ async function addRecipeIngredientsFromAi({ text = "", images = [] }) {
       model: settings.model,
       text,
       images,
+      lang: getActiveLang(),
     });
     if (!newItems || newItems.length === 0) {
-      showToast("Kunde inte hitta några ingredienser.");
+      showToast(t("noIngredientsFound"));
       return false;
     }
     if (!state.recipeDraft) openRecipeEditor();
     state.recipeDraft.items.push(...attachBase(newItems));
     persistRecipeDraft();
     renderRecipeItemsList();
-    showToast(`La till ${newItems.length} ingrediens(er)`);
+    showToast(t("addedIngredientsCount", { n: newItems.length }));
     return true;
   } catch (err) {
-    errBox.textContent = err.message || "AI-tolkning misslyckades.";
+    errBox.textContent = err.message || t("aiFailed");
     errBox.classList.remove("hidden");
     return false;
   } finally {
     aiBtn.disabled = false;
-    aiBtn.textContent = "AI +";
+    aiBtn.textContent = t("recipeAiBtn");
   }
 }
 
@@ -1521,21 +1544,21 @@ function closeRecipeLogModal() {
 function buildPortionItemFromContext(ctx) {
   const frac = getRecipeLogFraction(ctx);
   const { recipe, mode, amount } = ctx;
-  const t = recipe.totals || computeTotalsFromItems(recipe.items || []);
+  const totals = recipe.totals || computeTotalsFromItems(recipe.items || []);
   const effG = getEffectiveRecipeWeight(recipe);
   const eatenG = Math.round(effG * frac);
   const amountLbl = mode === "grams"
     ? `${Math.round(Number(amount) || eatenG)} g`
     : mode === "servings"
-      ? `${round1(amount)} port.`
+      ? `${round1(amount)} ${t("unitPortShort")}`
       : `${round1(amount)}%`;
 
   const mealTotals = {
-    kcal: Math.round(t.kcal * frac),
-    protein: round1(t.protein * frac),
-    carbs: round1(t.carbs * frac),
-    fat: round1(t.fat * frac),
-    fiber: round1(t.fiber * frac),
+    kcal: Math.round(totals.kcal * frac),
+    protein: round1(totals.protein * frac),
+    carbs: round1(totals.carbs * frac),
+    fat: round1(totals.fat * frac),
+    fiber: round1(totals.fiber * frac),
   };
 
   return {
@@ -1557,7 +1580,7 @@ async function openRecipePicker(target = "log") {
   const recipes = sortRecipesRecent(await getRecipes());
   const listEl = document.getElementById("recipePickerList");
   if (recipes.length === 0) {
-    listEl.innerHTML = `<div class="empty-state">Inga sparade recept ännu.<br>Skapa ett under fliken <strong>Recept</strong>.</div>`;
+    listEl.innerHTML = `<div class="empty-state">${t("noSavedRecipesPicker")}</div>`;
   } else {
     listEl.innerHTML = recipes
       .map((r) => {
@@ -1569,7 +1592,7 @@ async function openRecipePicker(target = "log") {
         <button type="button" class="recipe-picker-item" data-pick-recipe="${escapeHtml(r.id)}">
           <div>
             <strong>${escapeHtml(r.title)}</strong>
-            <span>1 port. (~${effG > 0 ? Math.round(effG / serv) : "?"} g) · ${kcalPort} kcal · ${protPort} g P</span>
+            <span>1 ${t("unitPortShort")} (~${effG > 0 ? Math.round(effG / serv) : "?"} g) · ${kcalPort} kcal · ${protPort} g P</span>
           </div>
           <svg class="svg-ico" style="color:var(--muted)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
         </button>`;
@@ -1602,21 +1625,21 @@ function updateRecipeLogPreview() {
   if (!ctx) return;
   const { recipe, mode, amount } = ctx;
   const frac = getRecipeLogFraction(ctx);
-  const t = recipe.totals || computeTotalsFromItems(recipe.items || []);
+  const totals = recipe.totals || computeTotalsFromItems(recipe.items || []);
   const effG = getEffectiveRecipeWeight(recipe);
   const eatenG = Math.round(effG * frac);
   const pct = round1(frac * 100);
 
-  document.getElementById("rlKcal").textContent = String(Math.round(t.kcal * frac));
-  document.getElementById("rlProtein").textContent = `${round1(t.protein * frac)}g`;
-  document.getElementById("rlCarbs").textContent = `${round1(t.carbs * frac)}g`;
-  document.getElementById("rlFat").textContent = `${round1(t.fat * frac)}g`;
-  document.getElementById("rlFiber").textContent = `${round1(t.fiber * frac)}g`;
+  document.getElementById("rlKcal").textContent = String(Math.round(totals.kcal * frac));
+  document.getElementById("rlProtein").textContent = `${round1(totals.protein * frac)}g`;
+  document.getElementById("rlCarbs").textContent = `${round1(totals.carbs * frac)}g`;
+  document.getElementById("rlFat").textContent = `${round1(totals.fat * frac)}g`;
+  document.getElementById("rlFiber").textContent = `${round1(totals.fiber * frac)}g`;
 
   const ratioEl = document.getElementById("recipeLogRatioText");
   ratioEl.textContent = mode === "grams"
-    ? `${pct}% av hela satsen (${Math.round(effG)} g)`
-    : `${pct}% av hela satsen · ca ${eatenG} g`;
+    ? t("pctOfBatch", { pct, g: Math.round(effG) })
+    : t("pctOfBatchApprox", { pct, g: eatenG });
 
   document.querySelectorAll("#recipeLogPresets .preset-chip").forEach((ch) => {
     ch.classList.toggle("active", Number(ch.dataset.presetVal) === Number(amount));
@@ -1631,10 +1654,10 @@ function renderRecipeLogModal() {
   document.getElementById("recipeLogMealTypes").classList.toggle("hidden", !isDirect);
   document.getElementById("stageRecipeToLogBtn").classList.toggle("hidden", !isDirect);
   document.getElementById("confirmRecipeLogLabel").textContent = isDirect
-    ? "Logga måltid"
+    ? t("logMealConfirmBtn")
     : ctx.target === "log"
-      ? "Lägg till i måltiden"
-      : "Lägg till i listan";
+      ? t("addToMealBtn")
+      : t("addToListBtn");
 
   document.querySelectorAll("#recipeLogMealTypes [data-rl-type]").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.rlType === ctx.mealType);
@@ -1664,9 +1687,10 @@ function renderRecipeLogModal() {
     ])).sort((a, b) => a - b);
     presetsEl.innerHTML = presets.map((v) => `<button type="button" class="preset-chip" data-preset-val="${v}">${v} g</button>`).join("");
   } else if (ctx.mode === "servings") {
-    unitEl.textContent = "port.";
+    const portUnit = t("unitPortShort");
+    unitEl.textContent = portUnit;
     presets = [0.5, 1, 1.5, 2];
-    presetsEl.innerHTML = presets.map((v) => `<button type="button" class="preset-chip" data-preset-val="${v}">${v} port.</button>`).join("");
+    presetsEl.innerHTML = presets.map((v) => `<button type="button" class="preset-chip" data-preset-val="${v}">${v} ${portUnit}</button>`).join("");
   } else {
     unitEl.textContent = "%";
     presets = [10, 12.5, 15, 20, 25];
@@ -1683,7 +1707,7 @@ async function openBarcodeModal(target = "bucket", bucketId = null) {
   if (target === "bucket" && bucketId) state.activeBucketId = bucketId;
   document.getElementById("manualEanInput").value = "";
   const statusEl = document.getElementById("barcodeStatus");
-  statusEl.textContent = "Startar kamera...";
+  statusEl.textContent = t("startingCamera");
   document.getElementById("barcodeModal").classList.remove("hidden");
 
   try {
@@ -1695,7 +1719,7 @@ async function openBarcodeModal(target = "bucket", bucketId = null) {
       }
     );
   } catch (err) {
-    statusEl.textContent = err.message || "Kunde inte starta kamera – skriv EAN-koden nedan.";
+    statusEl.textContent = err.message || t("noActiveScanner");
   }
 }
 
@@ -1706,33 +1730,33 @@ async function closeBarcodeModal() {
 
 async function handleEanDetected(rawCode) {
   const statusEl = document.getElementById("barcodeStatus");
-  statusEl.textContent = `Söker produkt (${rawCode})...`;
+  statusEl.textContent = t("searchingProduct", { code: rawCode });
   await stopLiveScanner();
 
   try {
-    const prod = await lookupBarcode(rawCode);
+    const prod = await lookupBarcode(rawCode, getActiveLang());
     if (state.barcodeTarget === "review") {
       if (!state.reviewItems) state.reviewItems = [];
       state.reviewItems.push(...attachBase([productToItem(prod, prod.defaultGrams)]));
       renderReviewCard();
       await closeBarcodeModal();
-      showToast(`La till ${prod.name}`);
+      showToast(t("addedItemToast", { name: prod.name }));
     } else if (state.barcodeTarget === "recipe") {
       if (!state.recipeDraft) openRecipeEditor();
       state.recipeDraft.items.push(...attachBase([productToItem(prod, prod.defaultGrams)]));
       persistRecipeDraft();
       renderRecipeItemsList();
       await closeBarcodeModal();
-      showToast(`La till ${prod.name} i receptet`);
+      showToast(t("addedItemToast", { name: prod.name }));
     } else {
       const b = getActiveBucket();
       b.scannedProducts.push({ ...prod, amountMode: "pkt", amountValue: "1" });
       renderBuckets();
       await closeBarcodeModal();
-      showToast(`Skannade ${prod.name} (1 pkt) i ${b.label}`);
+      showToast(t("scannedInRound", { name: prod.name, round: b.label }));
     }
   } catch (err) {
-    statusEl.textContent = err.message || "Kunde inte hitta streckkoden.";
+    statusEl.textContent = err.message || t("barcodeNotFound");
   }
 }
 
@@ -1741,17 +1765,17 @@ async function snapBarcodeWithAi() {
   const btn = document.getElementById("barcodeSnapAiBtn");
   const vid = getBarcodeVideoEl("barcodeReader");
   if (!vid || !vid.videoWidth) {
-    showToast("Ingen aktiv skannerkamera – skriv EAN manuellt nedan.");
+    showToast(t("noActiveScanner"));
     return;
   }
   const s = getSettings();
   if (!s.apiKey) {
-    showToast("Lägg in Gemini API-nyckel i Inställningar.");
+    showToast(t("addApiKeySettings"));
     return;
   }
 
   btn.disabled = true;
-  statusEl.textContent = "Läser siffror med AI...";
+  statusEl.textContent = t("readingDigitsAi");
   try {
     const frame = captureVideoFrame(vid, 1280, 0.88);
     const ean = await readBarcodeDigitsFromImage({
@@ -1760,12 +1784,12 @@ async function snapBarcodeWithAi() {
       image: frame,
     });
     if (!ean || ean.length < 7) {
-      statusEl.textContent = "Kunde inte utläsa siffrorna – håll närmare och försök igen.";
+      statusEl.textContent = t("digitsUnreadable");
       return;
     }
     await handleEanDetected(ean);
   } catch (err) {
-    statusEl.textContent = err.message || "AI-avläsning misslyckades.";
+    statusEl.textContent = err.message || t("aiFailed");
   } finally {
     btn.disabled = false;
   }
@@ -1783,7 +1807,7 @@ function renderCamStrip() {
   const strip = document.getElementById("camStrip");
   const doneBtn = document.getElementById("camDoneBtn");
   const queue = getCameraQueue();
-  doneBtn.textContent = `Klar (${queue.length})`;
+  doneBtn.textContent = t("doneCountBtn", { n: queue.length });
   if (queue.length === 0) {
     strip.classList.add("hidden");
     strip.innerHTML = "";
@@ -1791,7 +1815,7 @@ function renderCamStrip() {
   }
   strip.classList.remove("hidden");
   strip.innerHTML = queue
-    .map((img, i) => `<img src="${img.thumbUrl || img.dataUrl}" alt="Bild ${i + 1}">`)
+    .map((img, i) => `<img src="${img.thumbUrl || img.dataUrl}" alt="${i + 1}">`)
     .join("");
   strip.scrollLeft = strip.scrollWidth;
 }
@@ -1805,7 +1829,7 @@ async function openCameraModal(target = "bucket", bucketId = null) {
   }
   const queue = getCameraQueue();
   if (queue.length >= 6) {
-    showToast("Max 6 bilder per omgång.");
+    showToast(t("maxPhotosToast"));
     return;
   }
   await stopLiveScanner();
@@ -1826,11 +1850,11 @@ async function openCameraModal(target = "bucket", bucketId = null) {
     stage.classList.add("is-error");
     shutterBtn.classList.add("hidden");
     fallbackBtn.className = "btn btn-primary btn-sm";
-    statusEl.textContent = "Live-kamera stöds inte i detta läge. Tryck på 'iPhone-kamera' till vänster.";
+    statusEl.textContent = t("camUnsupported");
     return;
   }
 
-  statusEl.textContent = "Startar kamera...";
+  statusEl.textContent = t("startingCamera");
 
   try {
     try {
@@ -1850,19 +1874,19 @@ async function openCameraModal(target = "bucket", bucketId = null) {
     vid.setAttribute("playsinline", "");
     vid.srcObject = camStream;
     await vid.play();
-    statusEl.textContent = "Knäpp våg-steg eller tallrik i följd.";
+    statusEl.textContent = t("camReady");
   } catch (err) {
     stage.classList.add("is-error");
     shutterBtn.classList.add("hidden");
     fallbackBtn.className = "btn btn-primary btn-sm";
-    const errName = err?.name || "Fel";
-    statusEl.textContent = `Live-kameran blockerades (${errName}). Tryck på 'iPhone-kamera' nedan.`;
+    const errName = err?.name || t("errorWord");
+    statusEl.textContent = t("camBlocked", { err: errName });
   }
 }
 
 async function closeCameraModal(commitRecipe = false) {
   if (camStream) {
-    camStream.getTracks().forEach((t) => t.stop());
+    camStream.getTracks().forEach((tr) => tr.stop());
     camStream = null;
   }
   const vid = document.getElementById("cameraVideo");
@@ -1883,7 +1907,7 @@ async function closeCameraModal(commitRecipe = false) {
 function takeCameraShot() {
   const queue = getCameraQueue();
   if (queue.length >= 6) {
-    showToast("Max 6 bilder per omgång.");
+    showToast(t("maxPhotosToast"));
     return;
   }
   const vid = document.getElementById("cameraVideo");
@@ -1901,10 +1925,10 @@ function takeCameraShot() {
 // ---------- Google Drive Sync ----------
 function updateDriveStatusLabels(settings = getSettings()) {
   const txt = settings.lastDriveSync
-    ? `Synkad ${new Date(settings.lastDriveSync).toLocaleString("sv-SE", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}`
+    ? `${t("driveSynced")} ${new Date(settings.lastDriveSync).toLocaleString(getLocale(), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}`
     : settings.googleClientId
-      ? "Redo att synka"
-      : "Lägg in Client ID";
+      ? t("driveReady")
+      : t("driveNotLinked");
   const w = document.getElementById("driveSyncStatusWeek");
   const st = document.getElementById("driveSyncStatusSettings");
   if (w) w.textContent = txt;
@@ -1916,14 +1940,14 @@ async function runDriveSync() {
   if (!s.googleClientId) {
     switchTab("settings");
     document.getElementById("accDrive").open = true;
-    showToast("Lägg in ditt Google Client ID först.");
+    showToast(t("addClientIdToast"));
     return;
   }
   const weekBtn = document.getElementById("weekDriveSyncBtn");
   const setBtn = document.getElementById("settingsDriveSyncBtn");
   if (weekBtn) weekBtn.disabled = true;
   if (setBtn) setBtn.disabled = true;
-  showToast("Synkar med Google Drive...");
+  showToast(t("syncingDrive"));
 
   try {
     const res = await syncWithGoogleDrive({
@@ -1936,10 +1960,10 @@ async function runDriveSync() {
     if (state.activeTab === "recipes") renderRecipesTab();
     if (state.activeTab === "week") renderWeekTab();
     if (state.activeTab === "settings") renderSettingsTab();
-    const recNote = res.recipeCount ? `, ${res.recipeCount} recept` : "";
-    showToast(`Synkad (${res.mealCount} måltider${recNote})`);
+    const recNote = res.recipeCount ? t("syncRecSuffix", { n: res.recipeCount }) : "";
+    showToast(t("syncDone", { meals: res.mealCount, rec: recNote }));
   } catch (err) {
-    showToast(err.message || "Drive-synk misslyckades.");
+    showToast(err.message || t("syncFailed"));
   } finally {
     if (weekBtn) weekBtn.disabled = false;
     if (setBtn) setBtn.disabled = false;
@@ -1965,7 +1989,7 @@ async function renderCalendar() {
 
   const firstOfMonth = new Date(state.calYear, state.calMonth, 1);
   document.getElementById("calMonthLabel").textContent =
-    firstOfMonth.toLocaleDateString("sv-SE", { month: "long", year: "numeric" });
+    firstOfMonth.toLocaleDateString(getLocale(), { month: "long", year: "numeric" });
 
   const startOffset = (firstOfMonth.getDay() + 6) % 7;
   const gridStart = new Date(state.calYear, state.calMonth, 1 - startOffset);
@@ -2003,124 +2027,247 @@ async function renderCalendar() {
   document.getElementById("calGrid").innerHTML = html;
 }
 
-async function removeMealWithUndo(meal) {
-  if (!meal) return;
-  const backup = structuredClone(meal);
-  await deleteMeal(meal.id);
-  await renderToday();
-  showToast(`Tog bort "${meal.title}"`, {
-    onUndo: async () => {
-      await restoreMeal(backup);
-      await renderToday();
-    },
-  });
+// ---------- Pull-and-Hold Swipe Delete & Inline Undo ----------
+const pendingInlineDeletes = new Set();
+
+async function flushPendingInlineDeletes() {
+  if (pendingInlineDeletes.size === 0) return;
+  const entries = [...pendingInlineDeletes];
+  for (const entry of entries) {
+    await entry.commitNow();
+  }
 }
 
-async function removeRecipeWithUndo(rec) {
-  if (!rec) return;
-  const backup = structuredClone(rec);
-  await deleteRecipe(rec.id);
-  await renderRecipesTab();
-  await renderLogRecipeStrip();
-  showToast(`Tog bort "${rec.title}"`, {
-    onUndo: async () => {
-      await restoreRecipe(backup);
-      await renderRecipesTab();
-      await renderLogRecipeStrip();
-    },
-  });
-}
-
-async function executeSwipeDelete(wrapEl) {
+async function resolveSwipeTarget(wrapEl) {
   const type = wrapEl?.dataset?.swipeType;
-  if (!type) return;
+  if (!type) return null;
 
   if (type === "meal") {
     const meals = await getMealsByDate(state.selectedDate);
     const meal = meals.find((m) => m.id === wrapEl.dataset.swipeId);
-    if (meal) await removeMealWithUndo(meal);
-    return;
+    if (!meal) return null;
+    return {
+      label: meal.title,
+      commitData: async () => {
+        await deleteMeal(meal.id);
+      },
+      rerender: async () => {
+        await renderToday();
+      },
+    };
   }
 
   if (type === "recipe") {
     const recipes = await getRecipes();
     const rec = recipes.find((r) => r.id === wrapEl.dataset.swipeId);
-    if (rec) await removeRecipeWithUndo(rec);
-    return;
+    if (!rec) return null;
+    return {
+      label: rec.title,
+      commitData: async () => {
+        await deleteRecipe(rec.id);
+      },
+      rerender: async () => {
+        await renderRecipesTab();
+        await renderLogRecipeStrip();
+      },
+    };
   }
 
   const idx = Number(wrapEl.dataset.swipeIdx);
-  if (Number.isNaN(idx)) return;
+  if (Number.isNaN(idx)) return null;
 
   if (type === "scan") {
     const b = getBucketById(wrapEl.dataset.swipeBucket);
-    const [removed] = b.scannedProducts.splice(idx, 1);
-    if (!removed) return;
-    renderBuckets();
-    showToast(`Tog bort ${removed.name}`, {
-      onUndo: () => {
-        b.scannedProducts.splice(idx, 0, removed);
+    const item = b.scannedProducts[idx];
+    if (!item) return null;
+    return {
+      label: item.name,
+      commitData: () => {
+        const curIdx = b.scannedProducts.indexOf(item);
+        if (curIdx !== -1) b.scannedProducts.splice(curIdx, 1);
+      },
+      rerender: () => {
         renderBuckets();
       },
-    });
-  } else if (type === "weighed") {
+    };
+  }
+
+  if (type === "weighed") {
     const b = getBucketById(wrapEl.dataset.swipeBucket);
-    const [removed] = b.weighedItems.splice(idx, 1);
-    if (!removed) return;
-    renderBuckets();
-    showToast(`Tog bort ${removed.name}`, {
-      onUndo: () => {
-        b.weighedItems.splice(idx, 0, removed);
+    const item = b.weighedItems[idx];
+    if (!item) return null;
+    return {
+      label: item.name,
+      commitData: () => {
+        const curIdx = b.weighedItems.indexOf(item);
+        if (curIdx !== -1) b.weighedItems.splice(curIdx, 1);
+      },
+      rerender: () => {
         renderBuckets();
       },
-    });
-  } else if (type === "staged") {
-    const [removed] = state.stagedRecipeItems.splice(idx, 1);
-    if (!removed) return;
-    renderStagedRecipes();
-    updateLogActionsVisibility();
-    showToast(`Tog bort ${removed.name}`, {
-      onUndo: () => {
-        state.stagedRecipeItems.splice(idx, 0, removed);
+    };
+  }
+
+  if (type === "staged") {
+    const item = state.stagedRecipeItems[idx];
+    if (!item) return null;
+    return {
+      label: item.name,
+      commitData: () => {
+        const curIdx = state.stagedRecipeItems.indexOf(item);
+        if (curIdx !== -1) state.stagedRecipeItems.splice(curIdx, 1);
+      },
+      rerender: () => {
         renderStagedRecipes();
         updateLogActionsVisibility();
       },
-    });
-  } else if (type === "review-item" && state.reviewItems) {
-    const [removed] = state.reviewItems.splice(idx, 1);
-    if (!removed) return;
-    renderReviewCard();
-    showToast(`Tog bort ${removed.name}`, {
-      onUndo: () => {
-        if (!state.reviewItems) state.reviewItems = [];
-        state.reviewItems.splice(idx, 0, removed);
+    };
+  }
+
+  if (type === "review-item" && state.reviewItems) {
+    const item = state.reviewItems[idx];
+    if (!item) return null;
+    return {
+      label: item.name,
+      commitData: () => {
+        if (!state.reviewItems) return;
+        const curIdx = state.reviewItems.indexOf(item);
+        if (curIdx !== -1) state.reviewItems.splice(curIdx, 1);
+      },
+      rerender: () => {
         renderReviewCard();
       },
-    });
-  } else if (type === "recipe-item" && state.recipeDraft?.items) {
-    const [removed] = state.recipeDraft.items.splice(idx, 1);
-    if (!removed) return;
-    persistRecipeDraft();
-    renderRecipeItemsList();
-    showToast(`Tog bort ${removed.name}`, {
-      onUndo: () => {
-        if (!state.recipeDraft) return;
-        state.recipeDraft.items.splice(idx, 0, removed);
-        persistRecipeDraft();
+    };
+  }
+
+  if (type === "recipe-item" && state.recipeDraft?.items) {
+    const item = state.recipeDraft.items[idx];
+    if (!item) return null;
+    return {
+      label: item.name,
+      commitData: () => {
+        if (!state.recipeDraft?.items) return;
+        const curIdx = state.recipeDraft.items.indexOf(item);
+        if (curIdx !== -1) {
+          state.recipeDraft.items.splice(curIdx, 1);
+          persistRecipeDraft();
+        }
+      },
+      rerender: () => {
         renderRecipeItemsList();
       },
-    });
+    };
   }
+
+  return null;
+}
+
+async function triggerInlineUndoDelete(wrapEl) {
+  if (!wrapEl || wrapEl.dataset.pendingDelete === "1") return;
+  const target = await resolveSwipeTarget(wrapEl);
+  if (!target) return;
+
+  wrapEl.dataset.pendingDelete = "1";
+  const fg = wrapEl.querySelector(":scope > .swipe-fg");
+  const bg = wrapEl.querySelector(":scope > .swipe-bg");
+
+  wrapEl.classList.remove("is-holding", "is-swiping");
+  wrapEl.classList.add("is-removing");
+  if (fg) fg.style.transform = "translateX(-106%)";
+
+  await new Promise((r) => setTimeout(r, 160));
+  if (!wrapEl.isConnected) {
+    await target.commitData();
+    return;
+  }
+
+  const slot = document.createElement("div");
+  slot.className = "swipe-undo-slot";
+  slot.innerHTML = `
+    <span class="swipe-undo-text">${escapeHtml(t("removedLabel"))} · ${escapeHtml(target.label)}</span>
+    <button type="button" class="swipe-undo-btn">${escapeHtml(t("undoBtn"))}</button>
+    <span class="swipe-undo-progress"></span>
+  `;
+
+  wrapEl.classList.remove("is-removing");
+  wrapEl.classList.add("is-undoing");
+  if (bg) bg.style.display = "none";
+  if (fg) fg.style.display = "none";
+  wrapEl.appendChild(slot);
+
+  let settled = false;
+  let undoTimer = null;
+
+  const entry = {
+    async commitNow() {
+      if (settled) return;
+      settled = true;
+      clearTimeout(undoTimer);
+      pendingInlineDeletes.delete(entry);
+      if (wrapEl.isConnected) {
+        wrapEl.style.maxHeight = `${wrapEl.offsetHeight}px`;
+        requestAnimationFrame(() => {
+          wrapEl.classList.add("is-collapsing");
+          wrapEl.style.maxHeight = "0px";
+        });
+        await new Promise((r) => setTimeout(r, 190));
+      }
+      await target.commitData();
+      if (pendingInlineDeletes.size === 0) {
+        await target.rerender();
+      } else if (wrapEl.isConnected) {
+        wrapEl.remove();
+      }
+    },
+    cancel() {
+      if (settled) return;
+      settled = true;
+      clearTimeout(undoTimer);
+      pendingInlineDeletes.delete(entry);
+      delete wrapEl.dataset.pendingDelete;
+      slot.remove();
+      wrapEl.classList.remove("is-undoing", "is-removing", "is-holding", "is-swiping");
+      if (bg) {
+        bg.style.display = "";
+        const lbl = bg.querySelector(".swipe-bg-label");
+        if (lbl) lbl.textContent = t("swipePullHold");
+      }
+      if (fg) {
+        fg.style.display = "";
+        fg.style.transform = "";
+      }
+    },
+  };
+
+  pendingInlineDeletes.add(entry);
+  slot.querySelector(".swipe-undo-btn").addEventListener("click", (e) => {
+    e.stopPropagation();
+    entry.cancel();
+  });
+
+  undoTimer = setTimeout(() => {
+    entry.commitNow();
+  }, 3500);
 }
 
 let swipeSuppressUntil = 0;
 function initSwipeToDelete() {
   let drag = null;
+  const HOLD_MS = 480;
+
+  const clearHold = (cur) => {
+    if (!cur) return;
+    clearTimeout(cur.holdTimer);
+    cur.holdTimer = null;
+    cur.wrap.classList.remove("is-holding");
+    const lbl = cur.wrap.querySelector(":scope > .swipe-bg .swipe-bg-label");
+    if (lbl) lbl.textContent = t("swipePullHold");
+  };
 
   document.addEventListener("touchstart", (e) => {
     if (e.touches.length !== 1) return;
     const wrap = e.target.closest(".swipe-wrap");
-    if (!wrap) return;
+    if (!wrap || wrap.dataset.pendingDelete === "1") return;
     const tag = e.target.tagName;
     if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return;
     const fg = wrap.querySelector(":scope > .swipe-fg");
@@ -2132,6 +2279,8 @@ function initSwipeToDelete() {
       startY: e.touches[0].clientY,
       dx: 0,
       locked: null, // null | "h" | "v"
+      holdTimer: null,
+      triggered: false,
     };
   }, { passive: true });
 
@@ -2153,9 +2302,31 @@ function initSwipeToDelete() {
     }
 
     if (drag && drag.locked === "h") {
-      const clamped = Math.min(0, Math.max(-drag.wrap.offsetWidth, dx));
+      const w = drag.wrap.offsetWidth || 300;
+      const clamped = Math.min(0, Math.max(-Math.round(w * 0.52), dx));
       drag.dx = clamped;
       drag.fg.style.transform = `translateX(${clamped}px)`;
+      const threshold = Math.min(88, w * 0.26);
+
+      if (-clamped >= threshold) {
+        if (!drag.holdTimer && !drag.triggered) {
+          const curDrag = drag;
+          curDrag.wrap.classList.add("is-holding");
+          const lbl = curDrag.wrap.querySelector(":scope > .swipe-bg .swipe-bg-label");
+          if (lbl) lbl.textContent = t("swipeHoldStill");
+          curDrag.holdTimer = setTimeout(() => {
+            if (drag !== curDrag || curDrag.triggered) return;
+            curDrag.triggered = true;
+            drag = null;
+            swipeSuppressUntil = Date.now() + 300;
+            try { navigator.vibrate?.(18); } catch {}
+            triggerInlineUndoDelete(curDrag.wrap);
+          }, HOLD_MS);
+        }
+      } else if (drag.holdTimer) {
+        clearHold(drag);
+      }
+
       e.preventDefault();
     }
   }, { passive: false });
@@ -2164,18 +2335,12 @@ function initSwipeToDelete() {
     if (!drag) return;
     const cur = drag;
     drag = null;
+    clearHold(cur);
     cur.wrap.classList.remove("is-swiping");
-    if (cur.locked !== "h") {
-      cur.fg.style.transform = "";
-      return;
+    if (cur.locked === "h" && !cur.triggered) {
+      swipeSuppressUntil = Date.now() + 220;
     }
-    swipeSuppressUntil = Date.now() + 260;
-    const w = cur.wrap.offsetWidth || 300;
-    const threshold = Math.min(108, w * 0.34);
-    if (-cur.dx >= threshold) {
-      cur.fg.style.transform = "translateX(-105%)";
-      setTimeout(() => executeSwipeDelete(cur.wrap), 170);
-    } else {
+    if (!cur.triggered) {
       cur.fg.style.transform = "";
     }
   };
@@ -2204,7 +2369,7 @@ function initEvents() {
     document.getElementById("toastBox").classList.add("hidden");
     if (fn) {
       await fn();
-      showToast("Återställd", { duration: 1800 });
+      showToast(t("restoredToast"), { duration: 1800 });
     }
   });
 
@@ -2223,7 +2388,7 @@ function initEvents() {
       await setDayMode(state.selectedDate, mode);
       state.dayMode = mode;
       renderToday();
-      showToast(mode === "training" ? "Träningsdag vald" : "Vilodag vald");
+      showToast(mode === "training" ? t("modeTrainToast") : t("modeRestToast"));
     });
   });
 
@@ -2281,7 +2446,7 @@ function initEvents() {
       id: uid(),
       dateKey: state.selectedDate,
       createdAt: Date.now(),
-      timeStr: now.toLocaleTimeString("sv-SE", { hour: "2-digit", minute: "2-digit" }),
+      timeStr: now.toLocaleTimeString(getLocale(), { hour: "2-digit", minute: "2-digit" }),
       mealType: guessMealTypeByHour(),
       title: fav.title,
       items: structuredClone(fav.items),
@@ -2291,7 +2456,7 @@ function initEvents() {
     await saveMeal(meal);
     await saveFavorite({ ...fav, useCount: (fav.useCount || 0) + 1 });
     renderToday();
-    showToast(`Loggade ${fav.title}`);
+    showToast(t("loggedItem", { title: fav.title }));
   });
 
   // Expandable quiet meal cards & actions
@@ -2305,7 +2470,8 @@ function initEvents() {
       if (!meal) return;
 
       if (action === "del") {
-        await removeMealWithUndo(meal);
+        const wrap = actionBtn.closest(".swipe-wrap");
+        if (wrap) await triggerInlineUndoDelete(wrap);
       } else if (action === "fav") {
         await saveFavorite({
           id: uid(),
@@ -2316,17 +2482,17 @@ function initEvents() {
           useCount: 1,
         });
         renderToday();
-        showToast("Sparad bland favoriter");
+        showToast(t("favSaved"));
       } else if (action === "edit") {
         state.editingMealId = meal.id;
         state.editingMealCreatedAt = meal.createdAt;
         state.mealType = meal.mealType || guessMealTypeByHour();
         const b = createBucket(1);
-        b.images = (meal.thumbnails || []).map((t) => ({ thumbUrl: t, dataUrl: t }));
+        b.images = (meal.thumbnails || []).map((th) => ({ thumbUrl: th, dataUrl: th }));
         state.buckets = [b];
         state.activeBucketId = b.id;
         state.reviewItems = attachBase(structuredClone(meal.items || []));
-        state.reviewScaleSummary = "Redigerar sparad måltid";
+        state.reviewScaleSummary = t("editingSavedMeal");
         state.reviewConfidence = "sparad";
         document.getElementById("reviewMealTitle").value = meal.title;
         switchTab("log");
@@ -2378,22 +2544,11 @@ function initEvents() {
     if (rec) openRecipeLogModal(rec, "log");
   });
 
-  document.getElementById("stagedRecipesList").addEventListener("click", (e) => {
+  document.getElementById("stagedRecipesList").addEventListener("click", async (e) => {
     const rm = e.target.closest("[data-remove-staged]");
     if (!rm) return;
-    const idx = Number(rm.dataset.removeStaged);
-    const [removed] = state.stagedRecipeItems.splice(idx, 1);
-    renderStagedRecipes();
-    updateLogActionsVisibility();
-    if (removed) {
-      showToast(`Tog bort ${removed.name}`, {
-        onUndo: () => {
-          state.stagedRecipeItems.splice(idx, 0, removed);
-          renderStagedRecipes();
-          updateLogActionsVisibility();
-        },
-      });
-    }
+    const wrap = rm.closest(".swipe-wrap");
+    if (wrap) await triggerInlineUndoDelete(wrap);
   });
 
   document.getElementById("camCloseBtn").addEventListener("click", () => closeCameraModal(false));
@@ -2431,7 +2586,7 @@ function initEvents() {
       const row = e.target.closest(".tare-row");
       row?.classList.toggle("is-untared", !b.plateTared);
       const hint = row?.querySelector(".tare-hint");
-      if (hint) hint.textContent = b.plateTared ? "Ren matvikt" : "Ej tarad (räknar bort tallrik)";
+      if (hint) hint.textContent = b.plateTared ? t("taredHint") : t("untaredHint");
       return;
     }
 
@@ -2512,7 +2667,7 @@ function initEvents() {
     renderBuckets();
   });
 
-  bucketsEl.addEventListener("click", (e) => {
+  bucketsEl.addEventListener("click", async (e) => {
     const rmImg = e.target.closest("[data-remove-img]");
     if (rmImg) {
       const b = getBucketById(rmImg.dataset.bucketId);
@@ -2522,16 +2677,14 @@ function initEvents() {
     }
     const rmScan = e.target.closest("[data-remove-scan]");
     if (rmScan) {
-      const b = getBucketById(rmScan.dataset.bucketId);
-      b.scannedProducts.splice(Number(rmScan.dataset.removeScan), 1);
-      renderBuckets();
+      const wrap = rmScan.closest(".swipe-wrap");
+      if (wrap) await triggerInlineUndoDelete(wrap);
       return;
     }
     const rmWeighed = e.target.closest("[data-remove-weighed]");
     if (rmWeighed) {
-      const b = getBucketById(rmWeighed.dataset.bucketId);
-      b.weighedItems.splice(Number(rmWeighed.dataset.removeWeighed), 1);
-      renderBuckets();
+      const wrap = rmWeighed.closest(".swipe-wrap");
+      if (wrap) await triggerInlineUndoDelete(wrap);
       return;
     }
 
@@ -2554,7 +2707,7 @@ function initEvents() {
     } else if (action === "add-weighed") {
       const nm = (b.draftName || "").trim();
       if (!nm) {
-        showToast("Skriv namn på livsmedlet först.");
+        showToast(t("enterFoodNameFirst"));
         return;
       }
       const unit = b.draftUnit || "pkt";
@@ -2588,23 +2741,24 @@ function initEvents() {
   document.getElementById("manualEanBtn").addEventListener("click", () => {
     const code = document.getElementById("manualEanInput").value.trim();
     if (!code) {
-      showToast("Skriv in en EAN-kod först.");
+      showToast(t("enterEanFirst"));
       return;
     }
     handleEanDetected(code);
   });
 
-  document.getElementById("useScannedDirectBtn").addEventListener("click", () => {
+  document.getElementById("useScannedDirectBtn").addEventListener("click", async () => {
+    await flushPendingInlineDeletes();
     const allScans = state.buckets.flatMap((b) => b.scannedProducts || []);
     if (allScans.length === 0) return;
     const items = allScans.map((p) => productToItem(p, resolveScannedGrams(p) || p.defaultGrams));
     const titleSuggestion =
       allScans.length === 1
         ? allScans[0].name
-        : `${state.mealType} (${allScans.map((p) => p.name.split(" ")[0]).join(" + ")})`;
+        : `${displayMealType(state.mealType)} (${allScans.map((p) => p.name.split(" ")[0]).join(" + ")})`;
     document.getElementById("reviewMealTitle").value = titleSuggestion;
-    state.reviewScaleSummary = "Beräknat från streckkod";
-    state.reviewConfidence = "hög";
+    state.reviewScaleSummary = t("barcodeComputed");
+    state.reviewConfidence = t("confidenceHigh");
     state.reviewItems = attachBase(items);
     renderReviewCard();
     document.getElementById("reviewCard").scrollIntoView({ behavior: "smooth", block: "start" });
@@ -2614,11 +2768,11 @@ function initEvents() {
   document.getElementById("recalcBtn").addEventListener("click", () => runAiAnalysis(true));
 
   document.getElementById("manualEntryBtn").addEventListener("click", () => {
-    document.getElementById("reviewMealTitle").value = state.mealType;
-    state.reviewScaleSummary = "Manuell inmatning";
-    state.reviewConfidence = "manuell";
+    document.getElementById("reviewMealTitle").value = displayMealType(state.mealType);
+    state.reviewScaleSummary = t("manualEntryLabel");
+    state.reviewConfidence = t("confidenceManual");
     state.reviewItems = attachBase([
-      { name: "Livsmedel", grams: 100, kcal: 150, protein: 20, carbs: 10, fat: 3, fiber: 2, basis: "uppskattning" },
+      { name: t("defaultFoodName"), grams: 100, kcal: 150, protein: 20, carbs: 10, fat: 3, fiber: 2, basis: "uppskattning" },
     ]);
     renderReviewCard();
     document.getElementById("reviewCard").scrollIntoView({ behavior: "smooth", block: "start" });
@@ -2628,7 +2782,7 @@ function initEvents() {
     if (!state.reviewItems) state.reviewItems = [];
     state.reviewItems.push(
       ...attachBase([
-        { name: "Ny ingrediens", grams: 100, kcal: 100, protein: 10, carbs: 10, fat: 2, fiber: 1, basis: "uppskattning" },
+        { name: t("newIngredientName"), grams: 100, kcal: 100, protein: 10, carbs: 10, fat: 2, fiber: 1, basis: "uppskattning" },
       ])
     );
     renderReviewCard();
@@ -2642,7 +2796,7 @@ function initEvents() {
     });
   });
 
-  reviewList.addEventListener("click", (e) => {
+  reviewList.addEventListener("click", async (e) => {
     const toggleAdv = e.target.closest("[data-toggle-adv]");
     if (toggleAdv) {
       toggleAdv.closest(".item-editor")?.classList.toggle("is-open");
@@ -2650,8 +2804,8 @@ function initEvents() {
     }
     const del = e.target.closest("[data-del-item]");
     if (!del || !state.reviewItems) return;
-    state.reviewItems.splice(Number(del.dataset.delItem), 1);
-    renderReviewCard();
+    const wrap = del.closest(".swipe-wrap");
+    if (wrap) await triggerInlineUndoDelete(wrap);
   });
 
   // Recipes & Storkok events
@@ -2666,9 +2820,10 @@ function initEvents() {
   document.getElementById("discardRecipeDraftBtn").addEventListener("click", () => {
     clearRecipeDraft();
     renderRecipesTab();
-    showToast("Slängde utkastet");
+    showToast(t("draftDiscardedToast"));
   });
-  document.getElementById("recipeBackBtn").addEventListener("click", () => {
+  document.getElementById("recipeBackBtn").addEventListener("click", async () => {
+    await flushPendingInlineDeletes();
     state.recipeView = "list";
     renderRecipesTab();
   });
@@ -2702,7 +2857,7 @@ function initEvents() {
     if (!state.recipeDraft) openRecipeEditor();
     state.recipeDraft.items.push(
       ...attachBase([
-        { name: "Ny ingrediens", grams: 100, kcal: 150, protein: 10, carbs: 15, fat: 4, fiber: 1, basis: "uppskattning" },
+        { name: t("newIngredientName"), grams: 100, kcal: 150, protein: 10, carbs: 15, fat: 4, fiber: 1, basis: "uppskattning" },
       ])
     );
     persistRecipeDraft();
@@ -2713,7 +2868,7 @@ function initEvents() {
     const inp = document.getElementById("recipeAiTextInput");
     const txt = inp.value.trim();
     if (!txt) {
-      showToast("Skriv in ingredienser först.");
+      showToast(t("enterIngredientsFirst"));
       return;
     }
     const ok = await addRecipeIngredientsFromAi({ text: txt });
@@ -2735,7 +2890,7 @@ function initEvents() {
       updateRecipeMetrics();
     });
   });
-  recipeItemsEl.addEventListener("click", (e) => {
+  recipeItemsEl.addEventListener("click", async (e) => {
     const toggleAdv = e.target.closest("[data-toggle-adv]");
     if (toggleAdv) {
       toggleAdv.closest(".item-editor")?.classList.toggle("is-open");
@@ -2743,9 +2898,8 @@ function initEvents() {
     }
     const del = e.target.closest("[data-del-item]");
     if (!del || !state.recipeDraft) return;
-    state.recipeDraft.items.splice(Number(del.dataset.delItem), 1);
-    persistRecipeDraft();
-    renderRecipeItemsList();
+    const wrap = del.closest(".swipe-wrap");
+    if (wrap) await triggerInlineUndoDelete(wrap);
   });
 
   document.getElementById("recipesList").addEventListener("click", async (e) => {
@@ -2761,7 +2915,8 @@ function initEvents() {
     } else if (action === "edit") {
       openRecipeEditor(rec);
     } else if (action === "del") {
-      await removeRecipeWithUndo(rec);
+      const wrap = btn.closest(".swipe-wrap");
+      if (wrap) await triggerInlineUndoDelete(wrap);
     }
   });
 
@@ -2808,7 +2963,7 @@ function initEvents() {
     if (!ctx) return;
     const { frac, amountLbl, mealTotals, item } = buildPortionItemFromContext(ctx);
     if (frac <= 0) {
-      showToast("Ange en mängd större än 0.");
+      showToast(t("amountGtZero"));
       return;
     }
     const { recipe, target, mealType } = ctx;
@@ -2824,7 +2979,7 @@ function initEvents() {
       renderLogRecipeStrip();
       renderStagedRecipes();
       updateLogActionsVisibility();
-      showToast(`La till "${item.name}" i måltiden`);
+      showToast(t("addedPortionLogToast", { title: item.name }));
       return;
     }
 
@@ -2833,7 +2988,7 @@ function initEvents() {
       state.reviewItems.push(...attachBase([item]));
       closeRecipeLogModal();
       renderReviewCard();
-      showToast(`La till "${item.name}"`);
+      showToast(t("addedItemToast", { name: item.name }));
       return;
     }
 
@@ -2842,7 +2997,7 @@ function initEvents() {
       id: uid(),
       dateKey: state.selectedDate,
       createdAt: Date.now(),
-      timeStr: now.toLocaleTimeString("sv-SE", { hour: "2-digit", minute: "2-digit" }),
+      timeStr: now.toLocaleTimeString(getLocale(), { hour: "2-digit", minute: "2-digit" }),
       mealType,
       title: item.name,
       items: [item],
@@ -2853,7 +3008,7 @@ function initEvents() {
     await saveMeal(meal);
     closeRecipeLogModal();
     switchTab("today");
-    showToast(`Loggade ${amountLbl} av "${recipe.title}"`);
+    showToast(t("loggedRecipeToast", { amt: amountLbl, title: recipe.title }));
   });
 
   document.getElementById("stageRecipeToLogBtn").addEventListener("click", async () => {
@@ -2861,7 +3016,7 @@ function initEvents() {
     if (!ctx) return;
     const { frac, item } = buildPortionItemFromContext(ctx);
     if (frac <= 0) {
-      showToast("Ange en mängd större än 0.");
+      showToast(t("amountGtZero"));
       return;
     }
     const { recipe, mealType } = ctx;
@@ -2873,18 +3028,19 @@ function initEvents() {
     state.mealType = mealType;
     closeRecipeLogModal();
     switchTab("log");
-    showToast(`La till i Logga — lägg till fler saker om du vill`);
+    showToast(t("addedRecipeStageToast"));
   });
 
   // Save meal
   document.getElementById("saveMealBtn").addEventListener("click", async () => {
+    await flushPendingInlineDeletes();
     if (!state.reviewItems || state.reviewItems.length === 0) {
-      showToast("Lägg till minst en ingrediens.");
+      showToast(t("needIngredientToast"));
       return;
     }
     const cleanItems = state.reviewItems.map(({ _base, ...rest }) => rest);
     const totals = computeTotalsFromItems(cleanItems);
-    const title = document.getElementById("reviewMealTitle").value.trim() || state.mealType;
+    const title = document.getElementById("reviewMealTitle").value.trim() || displayMealType(state.mealType);
     const now = new Date();
     const thumbs = getAllLogThumbnails();
 
@@ -2892,7 +3048,7 @@ function initEvents() {
       id: state.editingMealId || uid(),
       dateKey: state.selectedDate,
       createdAt: state.editingMealCreatedAt || Date.now(),
-      timeStr: now.toLocaleTimeString("sv-SE", { hour: "2-digit", minute: "2-digit" }),
+      timeStr: now.toLocaleTimeString(getLocale(), { hour: "2-digit", minute: "2-digit" }),
       mealType: state.mealType,
       title,
       items: cleanItems,
@@ -2921,7 +3077,7 @@ function initEvents() {
 
     resetLogDraft();
     switchTab("today");
-    showToast(`Sparade "${title}"`);
+    showToast(t("savedMealToast", { title }));
   });
 
   // Week Sync & Export
@@ -2965,21 +3121,37 @@ function initEvents() {
     try {
       const text = await file.text();
       await importBackup(JSON.parse(text));
-      showToast("Backup importerad!");
+      showToast(t("backupImportedToast"));
       renderWeekTab();
       renderToday();
     } catch (err) {
-      showToast(err.message || "Kunde inte importera filen.");
+      showToast(err.message || t("importErr"));
     }
   });
 
-  // Settings
+  // Settings & Language Switch
+  ["langSvBtn", "langFiBtn"].forEach((id) => {
+    document.getElementById(id).addEventListener("click", async (e) => {
+      const lang = e.currentTarget.dataset.lang === "fi" ? "fi" : "sv";
+      const cur = getSettings();
+      saveSettings({ ...cur, language: lang });
+      setActiveLang(lang);
+      applyStaticTranslations();
+      await renderSettingsTab();
+      await renderToday();
+      await renderLogTab();
+      await renderRecipesTab();
+      await renderWeekTab();
+      showToast(t("langSwitchedToast"));
+    });
+  });
+
   document.getElementById("toggleKeyVisBtn").addEventListener("click", () => {
     const inp = document.getElementById("apiKeyInput");
     const btn = document.getElementById("toggleKeyVisBtn");
     const isPw = inp.type === "password";
     inp.type = isPw ? "text" : "password";
-    btn.textContent = isPw ? "Dölj" : "Visa";
+    btn.textContent = isPw ? t("hideBtn") : t("showBtn");
   });
 
   document.getElementById("saveApiBtn").addEventListener("click", () => {
@@ -2990,14 +3162,14 @@ function initEvents() {
       model: document.getElementById("modelSelect").value,
     });
     renderSettingsTab();
-    showToast("API-inställningar sparade");
+    showToast(t("apiSavedToast"));
   });
 
   document.getElementById("testApiBtn").addEventListener("click", async () => {
     const key = document.getElementById("apiKeyInput").value.trim();
     const model = document.getElementById("modelSelect").value;
     const st = document.getElementById("apiTestStatus");
-    st.textContent = "Testar...";
+    st.textContent = t("testingMsg");
     st.className = "status-msg";
     st.classList.remove("hidden");
     try {
@@ -3007,10 +3179,10 @@ function initEvents() {
       if (res.ok) {
         const cur = getSettings();
         saveSettings({ ...cur, apiKey: key, model });
-        document.getElementById("accAiStatus").textContent = "Kopplad";
+        document.getElementById("accAiStatus").textContent = t("accConnected");
       }
     } catch (err) {
-      st.textContent = err.message || "Nätverksfel vid test.";
+      st.textContent = err.message || t("testNetErr");
       st.classList.add("err");
     }
   });
@@ -3029,7 +3201,7 @@ function initEvents() {
       restTargets: readGroup("rest"),
       trainingTargets: readGroup("train"),
     });
-    showToast("Dagliga mål sparade");
+    showToast(t("targetsSavedToast"));
     renderToday();
     renderSettingsTab();
   });
@@ -3042,7 +3214,7 @@ function initEvents() {
       trainingTargets: DEFAULT_SETTINGS.trainingTargets,
     });
     renderSettingsTab();
-    showToast("Återställde Puhti-målen");
+    showToast(t("puhtiResetToast"));
   });
 
   document.getElementById("manageFavoritesList").addEventListener("click", async (e) => {
@@ -3050,7 +3222,7 @@ function initEvents() {
     if (!del) return;
     await deleteFavorite(del.dataset.delFav);
     renderSettingsTab();
-    showToast("Favorit borttagen");
+    showToast(t("favRemovedToast"));
   });
 
   document.getElementById("saveDriveConfigBtn").addEventListener("click", () => {
@@ -3061,13 +3233,13 @@ function initEvents() {
     });
     updateDriveStatusLabels(updated);
     renderSettingsTab();
-    showToast("Google Client ID sparat");
+    showToast(t("clientIdSavedToast"));
   });
 
   document.getElementById("settingsDriveSyncBtn").addEventListener("click", runDriveSync);
 
   document.getElementById("forceUpdateAppBtn").addEventListener("click", async () => {
-    showToast("Hämtar senaste versionen...");
+    showToast(t("fetchingLatestToast"));
     try {
       if ("caches" in window) {
         const keys = await caches.keys();
@@ -3086,11 +3258,11 @@ function initEvents() {
   });
 
   document.getElementById("clearAllDataBtn").addEventListener("click", async () => {
-    if (!confirm("Är du säker? Alla loggade måltider och favoriter på enheten raderas.")) return;
+    if (!confirm(t("clearConfirm"))) return;
     await clearAllData();
     renderToday();
     renderSettingsTab();
-    showToast("All matlogg rensad");
+    showToast(t("clearedToast"));
   });
 }
 
@@ -3102,6 +3274,8 @@ if ("serviceWorker" in navigator) {
 }
 
 (async () => {
+  setActiveLang(getSettings().language);
+  applyStaticTranslations();
   await ensureExampleRecipe();
   initEvents();
   renderToday();

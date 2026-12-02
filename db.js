@@ -34,6 +34,7 @@ const EXAMPLE_MAKARONILADA_RECIPE = {
 };
 
 export const DEFAULT_SETTINGS = {
+  language: "sv",
   apiKey: "",
   model: "gemini-3.5-flash-lite",
   googleClientId: "",
@@ -63,6 +64,7 @@ export function getSettings() {
       ? DEFAULT_SETTINGS.model
       : parsed.model;
     return {
+      language: parsed.language === "fi" ? "fi" : "sv",
       apiKey: typeof parsed.apiKey === "string" ? parsed.apiKey : "",
       model,
       googleClientId: typeof parsed.googleClientId === "string" ? parsed.googleClientId : "",
@@ -77,6 +79,7 @@ export function getSettings() {
 
 export function saveSettings(next) {
   const merged = {
+    language: next.language === "fi" ? "fi" : "sv",
     apiKey: typeof next.apiKey === "string" ? next.apiKey.trim() : "",
     model: next.model || DEFAULT_SETTINGS.model,
     googleClientId: typeof next.googleClientId === "string" ? next.googleClientId.trim() : "",

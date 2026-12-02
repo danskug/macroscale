@@ -56,10 +56,6 @@
     box-shadow: none;
   }
 
-  .bucket-card {
-    background: #f2f2f7;
-  }
-
   .today-fab {
     box-shadow: 0 8px 22px rgba(36, 138, 61, 0.3);
   }
@@ -821,19 +817,25 @@ code {
 .alert-banner strong { font-size: 14px; color: var(--amber); }
 .alert-banner p { margin: 2px 0 0; font-size: 12px; color: var(--text); }
 
+.log-builder {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
 .meal-type-pills {
   display: grid;
   grid-template-columns: repeat(5, 1fr);
   gap: 6px;
-  margin-bottom: 12px;
+  margin-bottom: 0;
 }
 
 .type-pill {
-  border: 1px solid transparent;
-  background: var(--surface-2);
+  border: 0;
+  background: var(--surface);
   color: var(--muted);
-  border-radius: 12px;
-  padding: 8px 2px;
+  border-radius: 14px;
+  padding: 9px 2px;
   font-size: 11px;
   font-weight: 600;
   display: flex;
@@ -841,6 +843,7 @@ code {
   align-items: center;
   justify-content: center;
   gap: 4px;
+  box-shadow: var(--card-shadow);
   cursor: pointer;
 }
 
@@ -851,7 +854,6 @@ code {
 
 .type-pill.active {
   background: var(--emerald-dim);
-  border-color: rgba(48, 209, 88, 0.45);
   color: var(--emerald);
 }
 
@@ -1086,16 +1088,18 @@ code {
 .review-items {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 0;
+  border-top: 1px solid var(--border);
 }
 
 .item-editor {
-  background: var(--surface-2);
-  border-radius: 12px;
-  padding: 10px;
+  background: var(--surface);
+  border-radius: 0;
+  padding: 12px 2px;
+  border-bottom: 1px solid var(--border);
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
 }
 
 .item-compact-row {
@@ -1124,8 +1128,8 @@ code {
   display: flex;
   align-items: center;
   gap: 3px;
-  background: var(--surface);
-  border-radius: 8px;
+  background: var(--surface-2);
+  border-radius: 9px;
   padding: 4px 8px;
   flex-shrink: 0;
 }
@@ -1182,7 +1186,7 @@ code {
 
 .mini-macro-input {
   width: 100%;
-  background: var(--surface);
+  background: var(--surface-2);
   border: 0;
   border-radius: 8px;
   color: var(--text);
@@ -1924,18 +1928,19 @@ code {
   border-radius: 12px;
 }
 
-/* Multi-Round Weighing Buckets */
+/* Multi-Round Weighing Buckets (1 flat card per round + internal hairlines) */
 .buckets-list {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 14px;
 }
 
 .bucket-card {
-  background: var(--surface-2);
+  background: var(--surface);
   border: 0;
-  border-radius: 18px;
-  padding: 14px;
+  border-radius: var(--radius);
+  padding: 18px;
+  box-shadow: var(--card-shadow);
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -1944,7 +1949,7 @@ code {
 .bucket-card .input-field,
 .bucket-card .unit-num-input,
 .bucket-card .unit-select {
-  background: var(--surface);
+  background: var(--surface-2);
 }
 
 .bucket-head {
@@ -1962,7 +1967,7 @@ code {
 }
 
 .bucket-title {
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 700;
   color: var(--text);
 }
@@ -1971,9 +1976,9 @@ code {
   font-size: 11px;
   font-weight: 600;
   color: var(--muted);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  padding: 2px 8px;
+  background: var(--surface-2);
+  border: 0;
+  padding: 3px 9px;
   border-radius: 999px;
   white-space: nowrap;
   overflow: hidden;
@@ -1985,15 +1990,19 @@ code {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  background: var(--surface);
+  background: transparent;
   border: 0;
-  border-radius: 13px;
-  padding: 9px 12px;
+  border-radius: 0;
+  border-bottom: 1px solid var(--border);
+  padding: 6px 0 10px;
   cursor: pointer;
 }
 
 .tare-row.is-untared {
-  background: rgba(255, 159, 10, 0.14);
+  background: rgba(255, 159, 10, 0.13);
+  border-radius: 12px;
+  border-bottom: 0;
+  padding: 8px 10px;
 }
 
 .tare-left {
@@ -2044,12 +2053,22 @@ code {
 
 .bucket-card .scanned-list {
   margin-bottom: 0;
+  gap: 0;
+  border-top: 1px solid var(--border);
+}
+
+.bucket-card .scanned-item {
+  background: var(--surface);
+  border-radius: 0;
+  padding: 10px 2px;
+  border-bottom: 1px solid var(--border);
 }
 
 .weighed-list {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 0;
+  border-top: 1px solid var(--border);
 }
 
 .weighed-row {
@@ -2058,8 +2077,9 @@ code {
   gap: 8px;
   background: var(--surface);
   border: 0;
-  border-radius: 13px;
-  padding: 8px 10px;
+  border-radius: 0;
+  padding: 10px 2px;
+  border-bottom: 1px solid var(--border);
 }
 
 .weighed-name {
@@ -2102,8 +2122,10 @@ code {
 }
 
 .add-bucket-btn {
-  margin-top: 10px;
-  border-style: dashed;
+  margin-top: 0;
+  background: var(--surface);
+  color: var(--sky);
+  box-shadow: var(--card-shadow);
 }
 
 /* Package (pkt) / Piece (st) / Gram (g) Unit Selectors in Buckets */
@@ -2162,6 +2184,8 @@ code {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
 }
 
 .weighed-add-box .input-field {
@@ -2212,7 +2236,7 @@ code {
 
 /* Recipes Strip & Staged Recipe Portions in Logga */
 .log-recipe-strip-block {
-  margin-bottom: 12px;
+  margin-bottom: 0;
 }
 
 .log-recipe-strip-head {
@@ -2233,13 +2257,14 @@ code {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  background: var(--surface-2);
+  background: var(--surface);
   border: 0;
   border-radius: 999px;
-  padding: 7px 12px;
+  padding: 8px 13px;
   font-size: 12px;
   font-weight: 600;
   color: var(--text);
+  box-shadow: var(--card-shadow);
   cursor: pointer;
 }
 
@@ -2252,13 +2277,17 @@ code {
 }
 
 .staged-recipes {
-  margin-bottom: 12px;
+  margin-bottom: 0;
 }
 
 .staged-recipes-list {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 0;
+  background: var(--surface);
+  border-radius: var(--radius);
+  overflow: hidden;
+  box-shadow: var(--card-shadow);
 }
 
 .staged-recipe-row {
@@ -2266,9 +2295,14 @@ code {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  background: var(--emerald-dim);
-  border-radius: 13px;
-  padding: 9px 12px;
+  background: var(--surface);
+  border-radius: 0;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.staged-recipes-list .swipe-wrap:last-child .staged-recipe-row {
+  border-bottom: 0;
 }
 
 .staged-recipe-info {
@@ -2327,20 +2361,37 @@ code {
   color: var(--muted);
 }
 
-/* Swipe-to-Delete Container */
+/* Settings Language Card */
+.lang-card {
+  padding: 14px 18px;
+}
+
+.lang-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.lang-row .mode-switch {
+  background: var(--surface-2);
+}
+
+/* Swipe-to-Delete (Pull & Hold, Zero Red Bleed, Inline Undo Slot) */
 .swipe-wrap {
   position: relative;
   overflow: hidden;
-  border-radius: 18px;
+  border-radius: var(--radius);
 }
 
 .swipe-wrap-sm {
-  border-radius: 13px;
+  border-radius: 0;
 }
 
 .swipe-bg {
   position: absolute;
-  inset: 0;
+  inset: 1px;
+  border-radius: inherit;
   background: var(--rose);
   color: #ffffff;
   display: flex;
@@ -2350,6 +2401,41 @@ code {
   font-size: 13px;
   font-weight: 700;
   pointer-events: none;
+  overflow: hidden;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.12s ease;
+}
+
+.swipe-wrap.is-swiping .swipe-bg,
+.swipe-wrap.is-removing .swipe-bg {
+  opacity: 1;
+  visibility: visible;
+}
+
+.swipe-wrap.is-undoing .swipe-bg {
+  opacity: 0;
+  visibility: hidden;
+}
+
+.swipe-hold-bar {
+  position: absolute;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  width: 0%;
+  background: rgba(0, 0, 0, 0.24);
+  transition: none;
+}
+
+.swipe-wrap.is-holding .swipe-hold-bar {
+  width: 100%;
+  transition: width 480ms linear;
+}
+
+.swipe-bg-label {
+  position: relative;
+  z-index: 1;
 }
 
 .swipe-fg {
@@ -2361,4 +2447,69 @@ code {
 
 .swipe-wrap.is-swiping .swipe-fg {
   transition: none;
+}
+
+.swipe-undo-slot {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: var(--surface-2);
+  color: var(--muted);
+  border-radius: inherit;
+  padding: 12px 14px;
+  min-height: 52px;
+  animation: swipe-fade-in 0.16s ease;
+}
+
+.swipe-undo-text {
+  font-size: 13px;
+  font-weight: 500;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.swipe-undo-btn {
+  border: 0;
+  background: var(--emerald-dim);
+  color: var(--emerald);
+  font-size: 13px;
+  font-weight: 700;
+  padding: 6px 14px;
+  border-radius: 999px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.swipe-undo-progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2.5px;
+  background: var(--emerald);
+  transform-origin: left center;
+  animation: swipe-countdown 3.5s linear forwards;
+}
+
+@keyframes swipe-countdown {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
+}
+
+@keyframes swipe-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.swipe-wrap.is-collapsing {
+  max-height: 0 !important;
+  opacity: 0;
+  margin-top: 0 !important;
+  margin-bottom: 0 !important;
+  transition: max-height 0.2s ease, opacity 0.18s ease;
 }
