@@ -104,10 +104,8 @@ code {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: calc(10px + env(safe-area-inset-top)) 16px 10px;
-  background: rgba(11, 15, 23, 0.88);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  padding: calc(16px + env(safe-area-inset-top, 0px)) 16px 12px;
+  background: var(--bg);
   border-bottom: 1px solid var(--border);
 }
 
@@ -1091,7 +1089,7 @@ code {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   padding: 6px 8px calc(8px + env(safe-area-inset-bottom));
-  background: rgba(11, 15, 23, 0.94);
+  background: rgba(11, 15, 23, 0.97);
   backdrop-filter: blur(18px);
   -webkit-backdrop-filter: blur(18px);
   border-top: 1px solid var(--border);
