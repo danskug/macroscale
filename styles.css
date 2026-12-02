@@ -1,11 +1,11 @@
 :root {
   color-scheme: light dark;
-  --bg: #000000;
-  --surface: #1c1c1e;
-  --surface-2: #2c2c2e;
+  --bg: #11161f;
+  --surface: #1a212e;
+  --surface-2: #242e3f;
   --border: rgba(255, 255, 255, 0.08);
-  --text: #ffffff;
-  --muted: #8e8e93;
+  --text: #f1f5f9;
+  --muted: #94a3b8;
   --emerald: #30d158;
   --emerald-dim: rgba(48, 209, 88, 0.16);
   --on-emerald: #03220d;
@@ -13,11 +13,21 @@
   --amber: #ff9f0a;
   --violet: #bf5af2;
   --rose: #ff453a;
-  --nav-bg: rgba(18, 18, 20, 0.92);
-  --card-shadow: none;
-  --toast-bg: #1c1c1e;
-  --chart-grid: #48484a;
-  --chart-val: #d1d1d6;
+  --mt-frukost: #fbbf24;
+  --mt-frukost-bg: rgba(251, 191, 36, 0.16);
+  --mt-lunch: #34d399;
+  --mt-lunch-bg: rgba(52, 211, 153, 0.16);
+  --mt-mellanmal: #38bdf8;
+  --mt-mellanmal-bg: rgba(56, 189, 248, 0.16);
+  --mt-middag: #fb923c;
+  --mt-middag-bg: rgba(251, 146, 60, 0.16);
+  --mt-kvallsmal: #a78bfa;
+  --mt-kvallsmal-bg: rgba(167, 139, 250, 0.16);
+  --nav-bg: rgba(22, 28, 39, 0.94);
+  --card-shadow: 0 2px 12px rgba(0, 0, 0, 0.18);
+  --toast-bg: #242e3f;
+  --chart-grid: #475569;
+  --chart-val: #cbd5e1;
   --radius: 22px;
 }
 
@@ -36,6 +46,16 @@
   --amber: #d97706;
   --violet: #9333ea;
   --rose: #ff3b30;
+  --mt-frukost: #b45309;
+  --mt-frukost-bg: rgba(245, 158, 11, 0.15);
+  --mt-lunch: #15803d;
+  --mt-lunch-bg: rgba(34, 197, 94, 0.14);
+  --mt-mellanmal: #0369a1;
+  --mt-mellanmal-bg: rgba(14, 165, 233, 0.14);
+  --mt-middag: #c2410c;
+  --mt-middag-bg: rgba(249, 115, 22, 0.14);
+  --mt-kvallsmal: #6d28d9;
+  --mt-kvallsmal-bg: rgba(139, 92, 246, 0.14);
   --nav-bg: rgba(250, 250, 252, 0.94);
   --card-shadow: 0 2px 12px rgba(15, 23, 42, 0.05);
   --toast-bg: #1c1c1e;
@@ -75,6 +95,16 @@
     --amber: #d97706;
     --violet: #9333ea;
     --rose: #ff3b30;
+    --mt-frukost: #b45309;
+    --mt-frukost-bg: rgba(245, 158, 11, 0.15);
+    --mt-lunch: #15803d;
+    --mt-lunch-bg: rgba(34, 197, 94, 0.14);
+    --mt-mellanmal: #0369a1;
+    --mt-mellanmal-bg: rgba(14, 165, 233, 0.14);
+    --mt-middag: #c2410c;
+    --mt-middag-bg: rgba(249, 115, 22, 0.14);
+    --mt-kvallsmal: #6d28d9;
+    --mt-kvallsmal-bg: rgba(139, 92, 246, 0.14);
     --nav-bg: rgba(250, 250, 252, 0.94);
     --card-shadow: 0 2px 12px rgba(15, 23, 42, 0.05);
     --toast-bg: #1c1c1e;
@@ -710,6 +740,17 @@ code {
   flex-shrink: 0;
 }
 
+.meal-type-badge[data-meal-type="Frukost"] { background: var(--mt-frukost-bg); color: var(--mt-frukost); }
+.meal-type-badge[data-meal-type="Frukost"] svg { color: var(--mt-frukost); }
+.meal-type-badge[data-meal-type="Lunch"] { background: var(--mt-lunch-bg); color: var(--mt-lunch); }
+.meal-type-badge[data-meal-type="Lunch"] svg { color: var(--mt-lunch); }
+.meal-type-badge[data-meal-type="Mellanmål"] { background: var(--mt-mellanmal-bg); color: var(--mt-mellanmal); }
+.meal-type-badge[data-meal-type="Mellanmål"] svg { color: var(--mt-mellanmal); }
+.meal-type-badge[data-meal-type="Middag"] { background: var(--mt-middag-bg); color: var(--mt-middag); }
+.meal-type-badge[data-meal-type="Middag"] svg { color: var(--mt-middag); }
+.meal-type-badge[data-meal-type="Kvällsmål"] { background: var(--mt-kvallsmal-bg); color: var(--mt-kvallsmal); }
+.meal-type-badge[data-meal-type="Kvällsmål"] svg { color: var(--mt-kvallsmal); }
+
 .meal-time-str {
   font-size: 12px;
   color: var(--muted);
@@ -749,6 +790,38 @@ code {
   color: var(--muted);
   line-height: 1.45;
   margin-bottom: 10px;
+}
+
+.meal-ing-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-bottom: 8px;
+}
+
+.meal-ing-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text);
+}
+
+.meal-ing-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.meal-ing-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 11px;
+  flex-shrink: 0;
 }
 
 .meal-actions-row {
@@ -792,7 +865,8 @@ code {
   border: 0;
   border-radius: 13px;
   color: var(--text);
-  padding: 12px 13px;
+  padding: 10px 13px;
+  min-height: 44px;
   font-size: 16px;
   font-family: inherit;
 }
@@ -803,12 +877,27 @@ code {
 }
 
 .input-compact {
-  margin-top: 12px;
+  margin-top: 0;
+  padding: 10px 12px;
+  min-height: 44px;
 }
 
 .input-with-btn {
   display: flex;
-  gap: 8px;
+  align-items: stretch;
+  gap: 10px;
+}
+
+.input-with-btn .input-field {
+  flex: 1;
+  min-width: 0;
+}
+
+.input-with-btn .btn {
+  min-height: 44px;
+  padding: 0 15px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .helper-text {
@@ -933,6 +1022,12 @@ code {
   background: var(--emerald-dim);
   color: var(--emerald);
 }
+
+.type-pill[data-type="Frukost"].active { background: var(--mt-frukost-bg); color: var(--mt-frukost); }
+.type-pill[data-type="Lunch"].active { background: var(--mt-lunch-bg); color: var(--mt-lunch); }
+.type-pill[data-type="Mellanmål"].active { background: var(--mt-mellanmal-bg); color: var(--mt-mellanmal); }
+.type-pill[data-type="Middag"].active { background: var(--mt-middag-bg); color: var(--mt-middag); }
+.type-pill[data-type="Kvällsmål"].active { background: var(--mt-kvallsmal-bg); color: var(--mt-kvallsmal); }
 
 .photo-actions {
   display: grid;
@@ -1293,10 +1388,22 @@ code {
 
 .recalc-row {
   display: flex;
-  gap: 8px;
+  align-items: stretch;
+  gap: 10px;
 }
 
-.recalc-row .input-field { flex: 1; }
+.recalc-row .input-field {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+}
+
+.recalc-row .btn {
+  min-height: 44px;
+  padding: 0 15px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
 
 .checkbox-row {
   display: flex;
@@ -2131,6 +2238,12 @@ code {
   color: var(--emerald);
 }
 
+.chip-pill[data-rl-type="Frukost"].active { background: var(--mt-frukost-bg); color: var(--mt-frukost); }
+.chip-pill[data-rl-type="Lunch"].active { background: var(--mt-lunch-bg); color: var(--mt-lunch); }
+.chip-pill[data-rl-type="Mellanmål"].active { background: var(--mt-mellanmal-bg); color: var(--mt-mellanmal); }
+.chip-pill[data-rl-type="Middag"].active { background: var(--mt-middag-bg); color: var(--mt-middag); }
+.chip-pill[data-rl-type="Kvällsmål"].active { background: var(--mt-kvallsmal-bg); color: var(--mt-kvallsmal); }
+
 .recipe-mode-switch {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -2154,10 +2267,13 @@ code {
 }
 
 .recipe-amount-input {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
   font-size: 20px;
   font-weight: 700;
   text-align: center;
-  padding: 12px;
+  padding: 8px 12px;
 }
 
 .recipe-unit-lbl {
@@ -2501,15 +2617,18 @@ code {
 
 .weighed-add-row {
   display: grid;
-  grid-template-columns: 76px 1fr auto;
-  gap: 6px;
-  align-items: center;
+  grid-template-columns: 78px 1fr auto;
+  gap: 8px;
+  align-items: stretch;
 }
 
-.weighed-add-row .input-field {
+.weighed-add-row .input-field,
+.weighed-add-row .unit-select,
+.weighed-add-row .btn {
   margin-top: 0;
-  padding: 8px 10px;
-  font-size: 16px;
+  min-height: 44px;
+  padding: 0 12px;
+  font-size: 15px;
 }
 
 /* Recipes Strip & Staged Recipe Portions in Logga */
@@ -2701,18 +2820,7 @@ code {
 }
 
 .swipe-hold-bar {
-  position: absolute;
-  right: 0;
-  top: 0;
-  bottom: 0;
-  width: 0%;
-  background: rgba(0, 0, 0, 0.24);
-  transition: none;
-}
-
-.swipe-wrap.is-holding .swipe-hold-bar {
-  width: 100%;
-  transition: width 550ms linear;
+  display: none;
 }
 
 .swipe-bg-label {
@@ -2776,7 +2884,7 @@ code {
   height: 2.5px;
   background: var(--emerald);
   transform-origin: left center;
-  animation: swipe-countdown 3.5s linear forwards;
+  animation: swipe-countdown 4.5s linear forwards;
 }
 
 @keyframes swipe-countdown {
@@ -2930,16 +3038,31 @@ code {
   margin-top: 4px;
 }
 
+.ai-instruction-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
 .ai-instruction-bar {
   display: flex;
-  gap: 8px;
-  align-items: center;
-  margin-top: 8px;
+  gap: 10px;
+  align-items: stretch;
+  margin-top: 2px;
 }
 
 .ai-instruction-bar .input-field {
   flex: 1;
   min-width: 0;
+  min-height: 44px;
+  margin-top: 0;
+}
+
+.ai-instruction-bar .btn {
+  min-height: 44px;
+  padding: 0 15px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .ai-buckets-section {
@@ -2949,8 +3072,8 @@ code {
 }
 
 .stepper-btn {
-  width: 38px;
-  height: 38px;
+  width: 44px;
+  height: 44px;
   border-radius: 999px;
   border: 0.5px solid var(--border);
   background: var(--surface-2);
@@ -2990,14 +3113,23 @@ code {
 
 .feedback-input-row {
   display: flex;
-  gap: 8px;
-  align-items: center;
-  margin-top: 10px;
+  gap: 10px;
+  align-items: stretch;
+  margin-top: 12px;
 }
 
 .feedback-input-row .input-field {
   flex: 1;
   min-width: 0;
+  min-height: 44px;
+  margin-top: 0;
+}
+
+.feedback-input-row .btn {
+  min-height: 44px;
+  padding: 0 16px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .feedback-list,

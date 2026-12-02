@@ -205,7 +205,7 @@ function applyTheme(theme = getSettings().theme) {
     mode === "dark" ||
     (mode === "auto" && window.matchMedia?.("(prefers-color-scheme: dark)").matches);
   document.querySelectorAll('meta[name="theme-color"]').forEach((m) => {
-    m.setAttribute("content", isDark ? "#000000" : "#F5F6F8");
+    m.setAttribute("content", isDark ? "#11161F" : "#F5F6F8");
   });
 }
 
@@ -381,11 +381,8 @@ async function renderToday() {
     Middag: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2v0a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/></svg>`,
     Kvällsmål: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>`,
   };
-  const copySvg = `<svg class="svg-ico-sm" style="opacity:1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`;
-  const starSvg = `<svg class="svg-ico-sm" style="opacity:1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`;
   const editSvg = `<svg class="svg-ico-sm" style="opacity:1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>`;
   const trashSvg = `<svg class="svg-ico-sm" style="opacity:1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>`;
-  const isTodaySelected = state.selectedDate === toDateKey(new Date());
 
   listEl.innerHTML = meals
     .map((m) => {
@@ -395,9 +392,18 @@ async function renderToday() {
           : `<div class="meal-thumb-placeholder">${plateIconSvg}</div>`;
       const timeStr = m.timeStr || "";
       const typeIcon = mealTypeIcons[m.mealType] || mealTypeIcons.Middag;
-      const itemsText = (m.items || [])
-        .map((it) => `${escapeHtml(it.name)} (${Math.round(it.grams)} g · ${Math.round(it.kcal)} kcal)`)
-        .join(" · ");
+      const itemsHtml = (m.items || [])
+        .map(
+          (it) => `
+          <div class="meal-ing-row">
+            <span class="meal-ing-name">${escapeHtml(it.name)}</span>
+            <span class="meal-ing-right">
+              <span>${Math.round(it.grams)} g · ${Math.round(it.kcal)} kcal</span>
+              ${renderNutriscoreBadge(it.nutriscore, true)}
+            </span>
+          </div>`
+        )
+        .join("");
 
       const cardHtml = `
       <article class="meal-card" data-meal-id="${escapeHtml(m.id)}">
@@ -406,7 +412,7 @@ async function renderToday() {
           <div class="meal-info">
             <h3 class="meal-title">${escapeHtml(m.title)}</h3>
             <div class="meal-meta">
-              <span class="meal-type-badge">${typeIcon}<span>${escapeHtml(displayMealType(m.mealType))}</span></span>
+              <span class="meal-type-badge" data-meal-type="${escapeHtml(m.mealType || "")}">${typeIcon}<span>${escapeHtml(displayMealType(m.mealType))}</span></span>
               ${timeStr ? `<span class="meal-time-str">· ${escapeHtml(timeStr)}</span>` : ""}
             </div>
           </div>
@@ -416,11 +422,9 @@ async function renderToday() {
           </div>
         </div>
         <div class="meal-drawer">
-          ${itemsText ? `<div class="meal-items-preview">${itemsText}</div>` : ""}
+          ${itemsHtml ? `<div class="meal-ing-list">${itemsHtml}</div>` : ""}
           <div class="meal-items-preview">K ${round1(m.totals.carbs)}g · F ${round1(m.totals.fat)}g · Fib ${round1(m.totals.fiber)}g</div>
           <div class="meal-actions-row">
-            <button type="button" class="icon-action-btn" data-action="copy" data-id="${escapeHtml(m.id)}">${copySvg}<span>${escapeHtml(isTodaySelected ? t("copyBtn") : t("copyToTodayBtn"))}</span></button>
-            <button type="button" class="icon-action-btn" data-action="fav" data-id="${escapeHtml(m.id)}">${starSvg}<span>${escapeHtml(t("favBtn"))}</span></button>
             <button type="button" class="icon-action-btn" data-action="edit" data-id="${escapeHtml(m.id)}">${editSvg}<span>${escapeHtml(t("editBtn"))}</span></button>
             <button type="button" class="icon-action-btn" style="color:var(--rose)" data-action="del" data-id="${escapeHtml(m.id)}">${trashSvg}<span>${escapeHtml(t("deleteBtn"))}</span></button>
           </div>
@@ -661,9 +665,19 @@ function updateLogActionsVisibility() {
   const wrap = document.getElementById("analyzeActionsWrap");
   const analyzeBtn = document.getElementById("analyzeBtn");
   const label = document.getElementById("analyzeBtnLabel");
+  const instrInp = document.getElementById("aiInstructionInput");
+  const quickBtn = document.getElementById("aiQuickTextBtn");
+  const modeHint = document.getElementById("aiInstrModeHint");
   const nonEmpty = (state.buckets || []).filter((b) => isBucketNonEmpty(b));
+  const hasBuckets = nonEmpty.length > 0;
 
-  if (nonEmpty.length === 0) {
+  if (instrInp) {
+    instrInp.placeholder = hasBuckets ? t("aiPhotoNotePlaceholder") : t("aiTextFoodPlaceholder");
+  }
+  if (quickBtn) quickBtn.classList.toggle("hidden", hasBuckets);
+  if (modeHint) modeHint.classList.toggle("hidden", !hasBuckets);
+
+  if (!hasBuckets) {
     wrap.classList.add("hidden");
     analyzeBtn.className = "btn btn-primary btn-full";
     return;
@@ -969,6 +983,7 @@ function renderReviewCard() {
   }
 
   document.getElementById("recalcBox").classList.toggle("hidden", !state.reviewItems || state.reviewItems.length === 0);
+  document.getElementById("copyEditingMealBtn")?.classList.toggle("hidden", !state.editingMealId);
 
   const list = document.getElementById("reviewItemsList");
   list.innerHTML = state.reviewItems
@@ -2756,22 +2771,12 @@ async function triggerInlineUndoDelete(wrapEl) {
 
   undoTimer = setTimeout(() => {
     entry.commitNow();
-  }, 3500);
+  }, 4500);
 }
 
 let swipeSuppressUntil = 0;
 function initSwipeToDelete() {
   let drag = null;
-  const HOLD_MS = 550;
-
-  const clearHold = (cur) => {
-    if (!cur) return;
-    clearTimeout(cur.holdTimer);
-    cur.holdTimer = null;
-    cur.wrap.classList.remove("is-holding");
-    const lbl = cur.wrap.querySelector(":scope > .swipe-bg .swipe-bg-label");
-    if (lbl) lbl.textContent = t("swipePullHold");
-  };
 
   document.addEventListener("touchstart", (e) => {
     if (e.touches.length !== 1) return;
@@ -2788,8 +2793,7 @@ function initSwipeToDelete() {
       startY: e.touches[0].clientY,
       dx: 0,
       locked: null, // null | "h" | "v"
-      holdTimer: null,
-      triggered: false,
+      readyToDelete: false,
     };
   }, { passive: true });
 
@@ -2812,50 +2816,48 @@ function initSwipeToDelete() {
 
     if (drag && drag.locked === "h") {
       const w = drag.wrap.offsetWidth || 300;
-      const clamped = Math.min(0, Math.max(-Math.round(w * 0.85), dx));
+      const clamped = Math.min(0, Math.max(-Math.round(w * 0.92), dx));
       drag.dx = clamped;
       drag.fg.style.transform = `translateX(${clamped}px)`;
-      const threshold = Math.min(Math.round(w * 0.60), Math.max(150, Math.round(w * 0.58)));
+      const threshold = Math.round(w * 0.60);
+      const isReady = -clamped >= threshold;
 
-      if (-clamped >= threshold) {
-        if (!drag.holdTimer && !drag.triggered) {
-          const curDrag = drag;
-          curDrag.wrap.classList.add("is-holding");
-          const lbl = curDrag.wrap.querySelector(":scope > .swipe-bg .swipe-bg-label");
-          if (lbl) lbl.textContent = t("swipeHoldStill");
-          curDrag.holdTimer = setTimeout(() => {
-            if (drag !== curDrag || curDrag.triggered) return;
-            curDrag.triggered = true;
-            drag = null;
-            swipeSuppressUntil = Date.now() + 300;
-            try { navigator.vibrate?.(18); } catch {}
-            triggerInlineUndoDelete(curDrag.wrap);
-          }, HOLD_MS);
+      if (isReady !== drag.readyToDelete) {
+        drag.readyToDelete = isReady;
+        drag.wrap.classList.toggle("is-holding", isReady);
+        const lbl = drag.wrap.querySelector(":scope > .swipe-bg .swipe-bg-label");
+        if (lbl) lbl.textContent = isReady ? t("swipeReleaseDelete") : t("swipePullHold");
+        if (isReady) {
+          try { navigator.vibrate?.(12); } catch {}
         }
-      } else if (drag.holdTimer) {
-        clearHold(drag);
       }
 
       e.preventDefault();
     }
   }, { passive: false });
 
-  const endSwipe = () => {
+  const endSwipe = (cancelled = false) => {
     if (!drag) return;
     const cur = drag;
     drag = null;
-    clearHold(cur);
-    cur.wrap.classList.remove("is-swiping");
-    if (cur.locked === "h" && !cur.triggered) {
-      swipeSuppressUntil = Date.now() + 220;
+    cur.wrap.classList.remove("is-swiping", "is-holding");
+    const lbl = cur.wrap.querySelector(":scope > .swipe-bg .swipe-bg-label");
+    if (lbl) lbl.textContent = t("swipePullHold");
+
+    if (!cancelled && cur.locked === "h" && cur.readyToDelete) {
+      swipeSuppressUntil = Date.now() + 300;
+      triggerInlineUndoDelete(cur.wrap);
+      return;
     }
-    if (!cur.triggered) {
-      cur.fg.style.transform = "";
+
+    if (cur.locked === "h") {
+      swipeSuppressUntil = Date.now() + 200;
     }
+    cur.fg.style.transform = "";
   };
 
-  document.addEventListener("touchend", endSwipe, { passive: true });
-  document.addEventListener("touchcancel", endSwipe, { passive: true });
+  document.addEventListener("touchend", () => endSwipe(false), { passive: true });
+  document.addEventListener("touchcancel", () => endSwipe(true), { passive: true });
 
   document.addEventListener("click", (e) => {
     if (Date.now() < swipeSuppressUntil) {
@@ -3024,7 +3026,13 @@ function initEvents() {
 
     const summaryRow = e.target.closest("[data-toggle-meal]");
     if (summaryRow) {
-      summaryRow.closest(".meal-card")?.classList.toggle("is-expanded");
+      const clickedCard = summaryRow.closest(".meal-card");
+      if (!clickedCard) return;
+      const willOpen = !clickedCard.classList.contains("is-expanded");
+      document.querySelectorAll("#todayMealsList .meal-card.is-expanded").forEach((el) => {
+        if (el !== clickedCard) el.classList.remove("is-expanded");
+      });
+      clickedCard.classList.toggle("is-expanded", willOpen);
     }
   });
 
@@ -3096,7 +3104,12 @@ function initEvents() {
       return;
     }
     const btn = document.getElementById("aiQuickTextBtn");
+    const btnLbl = document.getElementById("aiQuickBtnLabel");
+    const btnIco = document.getElementById("aiQuickBtnIco");
     btn.disabled = true;
+    inp.disabled = true;
+    btnIco?.classList.add("spin");
+    if (btnLbl) btnLbl.textContent = t("aiWorkingBtn");
     try {
       const items = await analyzeRecipeIngredients({
         apiKey: settings.apiKey,
@@ -3121,6 +3134,9 @@ function initEvents() {
       showToast(err.message || t("aiFailed"));
     } finally {
       btn.disabled = false;
+      inp.disabled = false;
+      btnIco?.classList.remove("spin");
+      if (btnLbl) btnLbl.textContent = t("aiQuickAddBtn");
     }
   }
 
@@ -3792,6 +3808,44 @@ function initEvents() {
     resetLogDraft();
     switchTab("today");
     showToast(t("savedMealToast", { title }));
+  });
+
+  document.getElementById("copyEditingMealBtn").addEventListener("click", async () => {
+    await flushPendingInlineDeletes();
+    if (!state.reviewItems || state.reviewItems.length === 0) {
+      showToast(t("needIngredientToast"));
+      return;
+    }
+    const cleanItems = state.reviewItems.map(({ _base, ...rest }) => rest);
+    const totals = computeTotalsFromItems(cleanItems);
+    const title =
+      document.getElementById("reviewMealTitle").value.trim() ||
+      buildShortMealTitle(cleanItems) ||
+      displayMealType(state.mealType);
+    const now = new Date();
+    const todayKey = toDateKey(now);
+    const copy = {
+      id: uid(),
+      dateKey: todayKey,
+      createdAt: Date.now(),
+      timeStr: now.toLocaleTimeString(getLocale(), { hour: "2-digit", minute: "2-digit" }),
+      mealType: state.mealType,
+      title,
+      items: cleanItems,
+      totals: {
+        kcal: Math.round(totals.kcal),
+        protein: round1(totals.protein),
+        carbs: round1(totals.carbs),
+        fat: round1(totals.fat),
+        fiber: round1(totals.fiber),
+      },
+      thumbnails: getAllLogThumbnails(),
+    };
+    await saveMeal(copy);
+    state.selectedDate = todayKey;
+    resetLogDraft();
+    switchTab("today");
+    showToast(t("copiedToTodayToast", { title }));
   });
 
   // Week Sync & Export

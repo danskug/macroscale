@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#F2F2F7">
-  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#000000">
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#F5F6F8">
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#11161F">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="MacroScale">
@@ -191,10 +191,16 @@
             </button>
           </div>
 
-          <!-- Always-visible Upfront AI Instruction / Quick Food Text Input -->
-          <div class="ai-instruction-bar" id="aiInstructionBar">
-            <input type="text" id="aiInstructionInput" class="input-field input-compact" data-i18n-placeholder="aiInstructionPlaceholder" placeholder="Instruktion till AI eller skriv mat (t.ex. 2 ägg, 1 msk olja)...">
-            <button type="button" class="btn btn-secondary btn-sm" id="aiQuickTextBtn" data-i18n="aiQuickBtn">AI +</button>
+          <!-- Always-visible Dynamic AI Food Text / Photo Instruction Bar -->
+          <div class="ai-instruction-wrap" id="aiInstructionWrap">
+            <div class="ai-instruction-bar" id="aiInstructionBar">
+              <input type="text" id="aiInstructionInput" class="input-field" data-i18n-placeholder="aiTextFoodPlaceholder" placeholder="Skriv vad du åt (t.ex. 200 g kyckling, 1 banan)...">
+              <button type="button" class="btn btn-primary" id="aiQuickTextBtn">
+                <svg class="svg-ico" id="aiQuickBtnIco" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.8L19.5 10l-5.6 1.2L12 17l-1.9-5.8L4.5 10l5.6-1.2L12 3z"/></svg>
+                <span id="aiQuickBtnLabel" data-i18n="aiQuickAddBtn">Lägg till</span>
+              </button>
+            </div>
+            <p class="helper-text hidden" id="aiInstrModeHint" data-i18n="aiPhotoNoteHint">Skickas automatiskt med när du trycker Analysera nedan.</p>
           </div>
 
           <!-- Shared Gallery Input for Weighing Buckets -->
@@ -264,6 +270,7 @@
             <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
             <span data-i18n="saveMealBtn">Spara måltid</span>
           </button>
+          <button type="button" class="btn btn-secondary btn-full hidden" id="copyEditingMealBtn" style="margin-top:8px" data-i18n="copyAsNewTodayBtn">Kopiera som ny till idag</button>
         </div>
       </section>
 
@@ -479,7 +486,7 @@
       <section class="tab-panel" id="tabSettings" data-tab="settings">
         <header class="view-header">
           <h1 class="view-title" data-i18n="settingsTitle">Inställningar</h1>
-          <span class="version-pill">v3.1</span>
+          <span class="version-pill">v3.2</span>
         </header>
 
         <!-- Language Switcher -->
@@ -659,6 +666,10 @@
         <svg class="nav-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg>
         <span class="nav-label" data-i18n="navToday">Idag</span>
       </button>
+      <button type="button" class="nav-btn" data-nav="week">
+        <svg class="nav-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+        <span class="nav-label" data-i18n="navWeek">Vecka</span>
+      </button>
       <button type="button" class="nav-btn nav-btn-center" data-nav="log">
         <span class="nav-add-circle" aria-hidden="true">
           <svg class="nav-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
@@ -668,10 +679,6 @@
       <button type="button" class="nav-btn" data-nav="recipes">
         <svg class="nav-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
         <span class="nav-label" data-i18n="navRecipes">Recept</span>
-      </button>
-      <button type="button" class="nav-btn" data-nav="week">
-        <svg class="nav-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
-        <span class="nav-label" data-i18n="navWeek">Vecka</span>
       </button>
       <button type="button" class="nav-btn" data-nav="settings">
         <svg class="nav-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
