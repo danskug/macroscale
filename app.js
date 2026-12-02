@@ -267,7 +267,7 @@ function updateTodayHeader(dateKey) {
     else if (h >= 17 && h <= 22) heading = t("greetEvening");
     else heading = t("greetNight");
     const name = (getSettings().userName || "").trim();
-    if (name) heading = `${heading}, ${name}`;
+    if (name) heading = `${heading} ${name}`;
   } else if (dateKey === yestKey) {
     heading = t("yesterdayLabel");
   }
