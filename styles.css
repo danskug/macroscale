@@ -1850,3 +1850,31 @@ code {
   border-color: var(--emerald);
   color: var(--on-emerald);
 }
+
+/* Thumb-friendly Date Bar under Hero Card */
+.date-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 6px 8px;
+  box-shadow: var(--card-shadow);
+}
+
+.date-bar .date-pill-btn {
+  flex: 1;
+  justify-content: center;
+  background: transparent;
+  border: 0;
+  padding: 8px 10px;
+  font-size: 14px;
+}
+
+.date-bar .nav-chevron-btn {
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+}

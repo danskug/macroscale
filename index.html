@@ -20,19 +20,7 @@
       <!-- TAB 1: IDAG -->
       <section class="tab-panel active" id="tabToday" data-tab="today">
         <header class="view-header">
-          <div class="date-cluster">
-            <button type="button" class="nav-chevron-btn" id="prevDayBtn" aria-label="Föregående dag">
-              <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
-            </button>
-            <button type="button" class="date-pill-btn" id="todayDateLabel" aria-label="Öppna kalender">
-              <svg class="svg-ico svg-cal" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-              <span id="todayDateText">Idag</span>
-              <svg class="svg-ico-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
-            </button>
-            <button type="button" class="nav-chevron-btn" id="nextDayBtn" aria-label="Nästa dag">
-              <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
-            </button>
-          </div>
+          <h1 class="view-title">Idag</h1>
 
           <div class="mode-switch" role="group" aria-label="Dagstyp">
             <button type="button" class="mode-btn" id="modeRestBtn" data-mode="rest">Vila</button>
@@ -93,6 +81,21 @@
               <div class="bar-track bar-track-sm"><div class="bar-fill bar-fiber" id="fiberBar"></div></div>
             </div>
           </div>
+        </div>
+
+        <!-- Thumb-friendly Date & Calendar Picker below Hero Card -->
+        <div class="date-bar" aria-label="Datumväljare">
+          <button type="button" class="nav-chevron-btn" id="prevDayBtn" aria-label="Föregående dag">
+            <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+          </button>
+          <button type="button" class="date-pill-btn" id="todayDateLabel" aria-label="Öppna kalender">
+            <svg class="svg-ico svg-cal" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+            <span id="todayDateText">Idag</span>
+            <svg class="svg-ico-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+          </button>
+          <button type="button" class="nav-chevron-btn" id="nextDayBtn" aria-label="Nästa dag">
+            <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+          </button>
         </div>
 
         <!-- Quick Favorites Strip -->
@@ -441,7 +444,7 @@
       <section class="tab-panel" id="tabSettings" data-tab="settings">
         <header class="view-header">
           <h1 class="view-title">Inställningar</h1>
-          <span class="version-pill">v2.2</span>
+          <span class="version-pill">v2.3</span>
         </header>
 
         <!-- Accordion 1: Gemini AI -->
