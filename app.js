@@ -24,6 +24,12 @@ import {
   importBackup,
   getSyncSnapshot,
   applySyncedState,
+  logAppError,
+  getErrorLog,
+  clearErrorLog,
+  getFeedbackItems,
+  saveFeedbackItem,
+  deleteFeedbackItem,
 } from "./db.js";
 import {
   compressImage,
@@ -140,7 +146,7 @@ const state = {
   barcodeTarget: "bucket", // "bucket" | "review" | "recipe"
   editingMealId: null,
   editingMealCreatedAt: null,
-  stagedRecipeItems: [], // { id, recipeId, name, grams, kcal, protein, carbs, fat, fiber, basis }
+  mealThumbnails: [],
   recipePickerTarget: "log", // "log" | "review"
   reviewItems: null,
   reviewScaleSummary: "",
@@ -149,6 +155,7 @@ const state = {
   recipeDraft: null,
   recipeLogContext: null,
   barcodeAmountContext: null,
+  feedbackKind: "idea",
   isAnalyzing: false,
 };
 
@@ -187,6 +194,57 @@ function getLocalizedRecipeField(recipe, baseKey) {
   return recipe[baseKey] || "";
 }
 
+function applyTheme(theme = getSettings().theme) {
+  const mode = ["auto", "light", "dark"].includes(theme) ? theme : "auto";
+  if (mode === "auto") {
+    document.documentElement.removeAttribute("data-theme");
+  } else {
+    document.documentElement.setAttribute("data-theme", mode);
+  }
+  const isDark =
+    mode === "dark" ||
+    (mode === "auto" && window.matchMedia?.("(prefers-color-scheme: dark)").matches);
+  document.querySelectorAll('meta[name="theme-color"]').forEach((m) => {
+    m.setAttribute("content", isDark ? "#000000" : "#F5F6F8");
+  });
+}
+
+let scanAudioCtx = null;
+function unlockScanAudio() {
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    if (!scanAudioCtx) scanAudioCtx = new AC();
+    if (scanAudioCtx.state === "suspended") scanAudioCtx.resume().catch(() => {});
+  } catch {
+    // ignore Web Audio restriction
+  }
+}
+
+function playScanBlip() {
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    if (!scanAudioCtx) scanAudioCtx = new AC();
+    if (scanAudioCtx.state === "suspended") scanAudioCtx.resume().catch(() => {});
+    const now = scanAudioCtx.currentTime;
+    const osc = scanAudioCtx.createOscillator();
+    const gain = scanAudioCtx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(1320, now);
+    osc.frequency.exponentialRampToValueAtTime(1760, now + 0.045);
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.14, now + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.085);
+    osc.connect(gain);
+    gain.connect(scanAudioCtx.destination);
+    osc.start(now);
+    osc.stop(now + 0.09);
+  } catch {
+    // ignore audio errors
+  }
+}
+
 function updateTodayHeader(dateKey) {
   const todayKey = toDateKey(new Date());
   const yestKey = addDays(todayKey, -1);
@@ -222,6 +280,7 @@ async function switchTab(tabName) {
   document.querySelectorAll(".nav-btn").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.nav === tabName);
   });
+  window.scrollTo({ top: 0, behavior: "instant" });
 
   if (tabName === "today") renderToday();
   if (tabName === "log") renderLogTab();
@@ -389,21 +448,20 @@ function hasAnyBucketContent() {
 }
 
 function hasAnyLogInput() {
-  return hasAnyBucketContent() || (state.stagedRecipeItems && state.stagedRecipeItems.length > 0);
+  return hasAnyBucketContent() || Boolean(state.reviewItems?.length);
 }
 
 function getAllLogThumbnails() {
-  const photos = (state.buckets || [])
-    .flatMap((b) => b.images || [])
-    .map((img) => img.thumbUrl || img.dataUrl)
-    .filter(Boolean)
-    .slice(0, 2);
-  if (photos.length > 0) return photos;
-  return (state.buckets || [])
-    .flatMap((b) => b.scannedProducts || [])
-    .map((p) => p.imageUrl)
-    .filter(Boolean)
-    .slice(0, 2);
+  const candidates = [
+    ...(state.mealThumbnails || []),
+    ...(state.buckets || [])
+      .flatMap((b) => b.images || [])
+      .map((img) => img.thumbUrl || img.dataUrl),
+    ...(state.buckets || [])
+      .flatMap((b) => b.scannedProducts || [])
+      .map((p) => p.imageUrl),
+  ].filter(Boolean);
+  return [...new Set(candidates)].slice(0, 2);
 }
 
 function sortRecipesRecent(recipes) {
@@ -435,29 +493,49 @@ async function renderLogRecipeStrip() {
     .join("");
 }
 
-function renderStagedRecipes() {
-  const wrap = document.getElementById("stagedRecipesWrap");
-  const list = document.getElementById("stagedRecipesList");
-  const items = state.stagedRecipeItems || [];
-  if (items.length === 0) {
-    wrap.classList.add("hidden");
-    list.innerHTML = "";
-    return;
+function addItemsToLiveMeal(
+  newItems,
+  { titleHint = "", scaleSummary = "", confidence = "", thumbUrl = "" } = {}
+) {
+  if (!Array.isArray(newItems) || newItems.length === 0) return;
+  if (!state.reviewItems) state.reviewItems = [];
+  const prevFirstName = state.reviewItems[0]?.name || "";
+  state.reviewItems.push(...attachBase(newItems));
+
+  if (thumbUrl && !state.mealThumbnails.includes(thumbUrl) && state.mealThumbnails.length < 2) {
+    state.mealThumbnails.push(thumbUrl);
   }
-  wrap.classList.remove("hidden");
-  list.innerHTML = items
-    .map((it, idx) => {
-      const rowHtml = `
-      <div class="staged-recipe-row">
-        <div class="staged-recipe-info">
-          <div class="staged-recipe-name">${escapeHtml(it.name)} (${Math.round(it.grams)} g)</div>
-          <div class="staged-recipe-meta">${Math.round(it.kcal)} kcal · ${round1(it.protein)} g P · recept</div>
-        </div>
-        <button type="button" class="text-btn" style="color:var(--rose)" data-remove-staged="${idx}" aria-label="Ta bort">×</button>
-      </div>`;
-      return wrapSwipe(rowHtml, `data-swipe-type="staged" data-swipe-idx="${idx}"`, true);
-    })
-    .join("");
+
+  const titleEl = document.getElementById("reviewMealTitle");
+  const curTitle = titleEl.value.trim();
+  if (!curTitle) {
+    titleEl.value =
+      titleHint ||
+      (state.reviewItems.length === 1
+        ? state.reviewItems[0].name
+        : `${displayMealType(state.mealType)} (${state.reviewItems
+            .slice(0, 2)
+            .map((it) => it.name.split(" (")[0])
+            .join(" + ")}${state.reviewItems.length > 2 ? "…" : ""})`);
+  } else if (state.reviewItems.length > 1 && prevFirstName && curTitle === prevFirstName) {
+    titleEl.value = `${displayMealType(state.mealType)} (${state.reviewItems
+      .slice(0, 2)
+      .map((it) => it.name.split(" (")[0])
+      .join(" + ")}${state.reviewItems.length > 2 ? "…" : ""})`;
+  }
+
+  if (scaleSummary) {
+    state.reviewScaleSummary = scaleSummary;
+  } else if (!state.reviewScaleSummary) {
+    state.reviewScaleSummary = t("barcodeComputed");
+  }
+  if (confidence) {
+    state.reviewConfidence = confidence;
+  } else if (!state.reviewConfidence) {
+    state.reviewConfidence = t("confidenceHigh");
+  }
+
+  renderReviewCard();
 }
 
 // ---------- Log & Review View ----------
@@ -526,7 +604,6 @@ function renderLogTab() {
 
   renderLogScannedStrip();
   renderLogRecipeStrip();
-  renderStagedRecipes();
   renderBuckets();
   renderReviewCard();
 }
@@ -570,127 +647,32 @@ function formatScannedHint(sp) {
   return `${baseStr} · ${t("hintFromScale")}`;
 }
 
-function buildDirectLogItems() {
-  const staged = (state.stagedRecipeItems || []).map(({ id, recipeId, ...rest }) => rest);
-  const scanItems = (state.buckets || [])
-    .flatMap((b) => b.scannedProducts || [])
-    .map((p) => productToItem(p, resolveScannedGrams(p) || p.defaultGrams));
-  return [...staged, ...scanItems];
-}
-
-async function quickSaveLogDirectly() {
-  await flushPendingInlineDeletes();
-  const cleanItems = buildDirectLogItems();
-  if (cleanItems.length === 0) {
-    showToast(t("needIngredientToast"));
-    return;
-  }
-
-  for (const b of state.buckets || []) {
-    for (const p of b.scannedProducts || []) {
-      recordRecentBarcode(p, {
-        amountMode: p.amountMode || "pkt",
-        amountValue: p.amountValue ?? "1",
-        mealType: state.mealType,
-      });
-    }
-  }
-
-  const totals = computeTotalsFromItems(cleanItems);
-  const title =
-    cleanItems.length === 1
-      ? cleanItems[0].name
-      : `${displayMealType(state.mealType)} (${cleanItems
-          .slice(0, 2)
-          .map((it) => it.name.split(" (")[0].split(" ")[0])
-          .join(" + ")}${cleanItems.length > 2 ? "…" : ""})`;
-
-  const now = new Date();
-  const meal = {
-    id: state.editingMealId || uid(),
-    dateKey: state.selectedDate,
-    createdAt: state.editingMealCreatedAt || Date.now(),
-    timeStr: now.toLocaleTimeString(getLocale(), { hour: "2-digit", minute: "2-digit" }),
-    mealType: state.mealType,
-    title,
-    items: cleanItems,
-    totals: {
-      kcal: Math.round(totals.kcal),
-      protein: round1(totals.protein),
-      carbs: round1(totals.carbs),
-      fat: round1(totals.fat),
-      fiber: round1(totals.fiber),
-    },
-    thumbnails: getAllLogThumbnails(),
-  };
-
-  await saveMeal(meal);
-  resetLogDraft();
-  switchTab("today");
-  showToast(t("savedMealToast", { title }));
-}
-
 function updateLogActionsVisibility() {
   const wrap = document.getElementById("analyzeActionsWrap");
-  const quickSaveBtn = document.getElementById("quickSaveLogBtn");
-  const quickSaveLbl = document.getElementById("quickSaveLogLabel");
   const analyzeBtn = document.getElementById("analyzeBtn");
   const label = document.getElementById("analyzeBtnLabel");
-  const directBtn = document.getElementById("useScannedDirectBtn");
   const nonEmpty = (state.buckets || []).filter((b) => isBucketNonEmpty(b));
-  const stagedCount = (state.stagedRecipeItems || []).length;
 
-  if (nonEmpty.length === 0 && stagedCount === 0) {
+  if (nonEmpty.length === 0) {
     wrap.classList.add("hidden");
-    quickSaveBtn.classList.add("hidden");
-    directBtn.classList.add("hidden");
     analyzeBtn.className = "btn btn-primary btn-full";
     return;
   }
 
   wrap.classList.remove("hidden");
-  const totalScans = nonEmpty.reduce((s, b) => s + (b.scannedProducts?.length || 0), 0);
-  const totalImgs = nonEmpty.reduce((s, b) => s + (b.images?.length || 0), 0);
-  const totalWeighed = nonEmpty.reduce(
-    (s, b) => s + (b.weighedItems?.length || 0) + (b.draftName?.trim() ? 1 : 0),
-    0
-  );
-  const allScansResolved = nonEmpty
-    .flatMap((b) => b.scannedProducts || [])
-    .every((p) => resolveScannedGrams(p) > 0);
-  const needsAi = totalImgs > 0 || totalWeighed > 0 || (totalScans > 0 && !allScansResolved);
-
-  if (!needsAi && (totalScans > 0 || stagedCount > 0)) {
-    const previewTotals = computeTotalsFromItems(buildDirectLogItems());
-    quickSaveLbl.textContent = t("saveMealDirectLabel", {
-      kcal: Math.round(previewTotals.kcal),
-      p: round1(previewTotals.protein),
-    });
-    quickSaveBtn.classList.remove("hidden");
-    analyzeBtn.className = "btn btn-secondary btn-full btn-sm";
-    if (!state.isAnalyzing) label.textContent = t("reviewEditBtn");
-  } else {
-    quickSaveBtn.classList.add("hidden");
-    analyzeBtn.className = "btn btn-primary btn-full";
-    if (!state.isAnalyzing) {
-      if (!needsAi) {
-        label.textContent = t("reviewSaveDirectBtn");
-      } else {
-        label.textContent = nonEmpty.length > 1 ? t("analyzeBucketsBtn", { n: nonEmpty.length }) : t("analyzeAiBtn");
-      }
-    }
+  analyzeBtn.className = "btn btn-primary btn-full";
+  if (!state.isAnalyzing) {
+    label.textContent =
+      nonEmpty.length > 1
+        ? t("analyzeAddRoundsBtn", { n: nonEmpty.length })
+        : t("analyzeAddToMealBtn");
   }
-
-  const allScansFallbackOk = nonEmpty
-    .flatMap((b) => b.scannedProducts || [])
-    .every((p) => resolveScannedGrams(p) > 0 || p.defaultGrams > 0);
-  directBtn.classList.toggle(
-    "hidden",
-    !(totalScans > 0 && totalImgs === 0 && totalWeighed === 0 && stagedCount === 0 && allScansFallbackOk && needsAi)
-  );
 }
 
 function renderBuckets() {
+  const aiSec = document.getElementById("aiBucketsSection");
+  if (aiSec) aiSec.classList.toggle("hidden", !hasAnyBucketContent());
+
   const container = document.getElementById("logBucketsList");
   const multi = state.buckets.length > 1;
   const loc = getLocale();
@@ -976,7 +958,7 @@ function renderReviewCard() {
     scaleEl.classList.add("hidden");
   }
 
-  document.getElementById("recalcBox").classList.toggle("hidden", !hasAnyLogInput());
+  document.getElementById("recalcBox").classList.toggle("hidden", !state.reviewItems || state.reviewItems.length === 0);
 
   const list = document.getElementById("reviewItemsList");
   list.innerHTML = state.reviewItems
@@ -1039,50 +1021,12 @@ async function runAiAnalysis(isRecalc = false) {
   await flushPendingInlineDeletes();
   flushBucketDrafts();
   const nonEmptyBuckets = state.buckets.filter((b) => isBucketNonEmpty(b));
-  const stagedClean = (state.stagedRecipeItems || []).map(({ id, recipeId, ...rest }) => rest);
-  if (nonEmptyBuckets.length === 0 && stagedClean.length === 0) {
+  const aiBuckets = isRecalc
+    ? (nonEmptyBuckets.length > 0 ? nonEmptyBuckets : state.buckets)
+    : nonEmptyBuckets;
+
+  if (!isRecalc && aiBuckets.length === 0) {
     showToast(t("needMealInputToast"));
-    return;
-  }
-
-  const deterministicItems = [];
-  const aiBuckets = [];
-
-  if (isRecalc) {
-    aiBuckets.push(...nonEmptyBuckets);
-  } else {
-    for (const b of nonEmptyBuckets) {
-      const pureBarcode =
-        b.images.length === 0 &&
-        b.weighedItems.length === 0 &&
-        b.scannedProducts.length > 0 &&
-        b.scannedProducts.every((p) => resolveScannedGrams(p) > 0);
-      if (pureBarcode) {
-        for (const p of b.scannedProducts) {
-          deterministicItems.push(productToItem(p, resolveScannedGrams(p)));
-        }
-      } else {
-        aiBuckets.push(b);
-      }
-    }
-  }
-
-  if (aiBuckets.length === 0 && (stagedClean.length > 0 || deterministicItems.length > 0)) {
-    const allDirect = [...stagedClean, ...deterministicItems];
-    const titleSuggestion =
-      allDirect.length === 1
-        ? allDirect[0].name
-        : `${allDirect.map((i) => i.name.split(" (")[0]).slice(0, 2).join(" + ")}`;
-    document.getElementById("reviewMealTitle").value = titleSuggestion;
-    state.reviewScaleSummary = stagedClean.length && deterministicItems.length
-      ? "Receptportion + skannad vara"
-      : stagedClean.length
-        ? "Beräknat från recept"
-        : "Beräknat exakt från skannad kod + våg";
-    state.reviewConfidence = "hög";
-    state.reviewItems = attachBase(allDirect);
-    renderReviewCard();
-    document.getElementById("reviewCard").scrollIntoView({ behavior: "smooth", block: "start" });
     return;
   }
 
@@ -1107,35 +1051,66 @@ async function runAiAnalysis(isRecalc = false) {
       : t("analyzingSingle");
 
   try {
-    const correctionNote = isRecalc ? document.getElementById("recalcInput").value : "";
-    const previousItems = isRecalc && state.reviewItems
-      ? state.reviewItems.map(({ _base, ...rest }) => rest)
-      : null;
+    const upfrontNote = document.getElementById("aiInstructionInput")?.value.trim() || "";
+    const correctionNote = isRecalc
+      ? document.getElementById("recalcInput").value
+      : upfrontNote;
+    const previousItems =
+      isRecalc && state.reviewItems
+        ? state.reviewItems.map(({ _base, ...rest }) => rest)
+        : null;
 
     const result = await analyzeMealImages({
       apiKey: settings.apiKey,
       model: settings.model,
       buckets: aiBuckets,
-      stagedRecipeNames: isRecalc ? [] : stagedClean.map((r) => r.name),
+      stagedRecipeNames: isRecalc ? [] : (state.reviewItems || []).map((r) => r.name),
       lang: getActiveLang(),
       mealType: state.mealType,
       previousItems,
       correctionNote,
     });
 
-    const combinedItems = isRecalc
-      ? (result.items || [])
-      : [...stagedClean, ...deterministicItems, ...(result.items || [])];
-    document.getElementById("reviewMealTitle").value = result.mealTitle || state.mealType;
-    state.reviewScaleSummary = result.scaleSummary || "";
-    state.reviewConfidence = result.confidence || "medel";
-    state.reviewItems = attachBase(combinedItems);
+    const returnedItems = result.items || [];
     if (isRecalc) {
+      document.getElementById("reviewMealTitle").value =
+        result.mealTitle || document.getElementById("reviewMealTitle").value || displayMealType(state.mealType);
+      state.reviewScaleSummary = result.scaleSummary || state.reviewScaleSummary;
+      state.reviewConfidence = result.confidence || "medel";
+      state.reviewItems = attachBase(returnedItems);
       document.getElementById("recalcInput").value = "";
+      renderReviewCard();
+    } else {
+      const bucketThumbs = aiBuckets
+        .flatMap((b) => [
+          ...(b.images || []).map((img) => img.thumbUrl || img.dataUrl),
+          ...(b.scannedProducts || []).map((p) => p.imageUrl),
+        ])
+        .filter(Boolean);
+      bucketThumbs.forEach((th) => {
+        if (!state.mealThumbnails.includes(th) && state.mealThumbnails.length < 2) {
+          state.mealThumbnails.push(th);
+        }
+      });
+
+      addItemsToLiveMeal(returnedItems, {
+        titleHint: result.mealTitle || "",
+        scaleSummary: result.scaleSummary || "",
+        confidence: result.confidence || "medel",
+      });
+
+      const nb = createBucket(1);
+      state.buckets = [nb];
+      state.activeBucketId = nb.id;
+      const instrEl = document.getElementById("aiInstructionInput");
+      if (instrEl) instrEl.value = "";
+      renderBuckets();
+      showToast(t("aiAddedItemsToast", { n: returnedItems.length }));
     }
-    renderReviewCard();
+
     document.getElementById("reviewCard").scrollIntoView({ behavior: "smooth", block: "start" });
   } catch (err) {
+    logAppError("ai", err, { context: isRecalc ? "recalc" : "analyzeMealImages" });
     errBox.textContent = err.message || "Okänt fel vid AI-analys.";
     errBox.classList.remove("hidden");
   } finally {
@@ -1151,7 +1126,7 @@ function resetLogDraft() {
   const b = createBucket(1);
   state.buckets = [b];
   state.activeBucketId = b.id;
-  state.stagedRecipeItems = [];
+  state.mealThumbnails = [];
   state.editingMealId = null;
   state.editingMealCreatedAt = null;
   state.reviewItems = null;
@@ -1160,6 +1135,8 @@ function resetLogDraft() {
   state.mealType = guessMealTypeByHour();
   document.getElementById("reviewMealTitle").value = "";
   document.getElementById("recalcInput").value = "";
+  const instrEl = document.getElementById("aiInstructionInput");
+  if (instrEl) instrEl.value = "";
   document.getElementById("saveAsFavCheck").checked = false;
   document.getElementById("analyzeErrorBox").classList.add("hidden");
 }
@@ -1331,6 +1308,12 @@ async function renderSettingsTab() {
   document.getElementById("langSvBtn").classList.toggle("active", lang === "sv");
   document.getElementById("langFiBtn").classList.toggle("active", lang === "fi");
 
+  const theme = s.theme || "auto";
+  applyTheme(theme);
+  document.getElementById("themeAutoBtn").classList.toggle("active", theme === "auto");
+  document.getElementById("themeLightBtn").classList.toggle("active", theme === "light");
+  document.getElementById("themeDarkBtn").classList.toggle("active", theme === "dark");
+
   document.getElementById("apiKeyInput").value = s.apiKey || "";
   document.getElementById("modelSelect").value = s.model || "gemini-3.5-flash-lite";
   document.getElementById("googleClientIdInput").value = s.googleClientId || "";
@@ -1377,6 +1360,73 @@ async function renderSettingsTab() {
       )
       .join("");
   }
+
+  renderFeedbackList();
+  renderErrorLogList();
+}
+
+function renderFeedbackList() {
+  const listEl = document.getElementById("feedbackList");
+  if (!listEl) return;
+  const items = getFeedbackItems();
+  if (items.length === 0) {
+    listEl.innerHTML = `<p class="helper-text">${escapeHtml(t("feedbackEmpty"))}</p>`;
+    return;
+  }
+  const loc = getLocale();
+  listEl.innerHTML = items
+    .map((item) => {
+      const kind = item.kind === "bug" ? "bug" : "idea";
+      const badgeLbl = kind === "bug" ? t("feedbackKindBug") : t("feedbackKindIdea");
+      const dtStr = item.createdAt
+        ? new Date(item.createdAt).toLocaleDateString(loc, { month: "short", day: "numeric" })
+        : "";
+      return `
+      <div class="feedback-item">
+        <div class="feedback-item-main">
+          <span class="feedback-badge is-${kind}">${escapeHtml(badgeLbl)}</span>
+          <span class="feedback-text">${escapeHtml(item.text)}</span>
+          ${dtStr ? `<span class="feedback-date">${escapeHtml(dtStr)}</span>` : ""}
+        </div>
+        <button type="button" class="text-btn" style="color:var(--rose)" data-del-feedback="${escapeHtml(item.id)}" aria-label="×">×</button>
+      </div>`;
+    })
+    .join("");
+}
+
+function renderErrorLogList() {
+  const listEl = document.getElementById("errorLogList");
+  const statusEl = document.getElementById("accErrorStatus");
+  if (!listEl) return;
+  const logs = getErrorLog();
+  if (statusEl) statusEl.textContent = `${logs.length} st`;
+  if (logs.length === 0) {
+    listEl.innerHTML = `<p class="helper-text">${escapeHtml(t("noErrorsLogged"))}</p>`;
+    return;
+  }
+  const loc = getLocale();
+  listEl.innerHTML = logs
+    .slice(0, 40)
+    .map((entry) => {
+      const ts = entry.createdAt
+        ? new Date(entry.createdAt).toLocaleString(loc, {
+            month: "short",
+            day: "numeric",
+            hour: "2-digit",
+            minute: "2-digit",
+          })
+        : "";
+      return `
+      <div class="error-log-row">
+        <div class="error-log-head">
+          <span class="error-log-source">${escapeHtml(entry.source || "app")}</span>
+          <span class="error-log-time">${escapeHtml(ts)}</span>
+        </div>
+        <div class="error-log-msg">${escapeHtml(entry.message)}</div>
+        ${entry.context ? `<div class="error-log-ctx">${escapeHtml(entry.context)}</div>` : ""}
+      </div>`;
+    })
+    .join("");
 }
 
 // ---------- Recipes & Storkok ----------
@@ -1716,6 +1766,7 @@ async function addRecipeIngredientsFromAi({ text = "", images = [] }) {
     showToast(t("addedIngredientsCount", { n: newItems.length }));
     return true;
   } catch (err) {
+    logAppError("recipe-ai", err, { context: "addRecipeIngredientsFromAi" });
     errBox.textContent = err.message || t("aiFailed");
     errBox.classList.remove("hidden");
     return false;
@@ -2081,6 +2132,7 @@ function renderBarcodeAmountModal() {
         ? t("addToListBtn")
         : t("addToListBtn");
   document.getElementById("confirmBarcodeLogNowBtn").classList.toggle("hidden", target !== "bucket");
+  document.getElementById("confirmBarcodeWeighAiBtn").classList.toggle("hidden", target !== "bucket");
 
   updateBarcodeAmountPreview();
 }
@@ -2165,13 +2217,24 @@ async function commitBarcodeAmount(actionMode = "add") {
     renderRecipeItemsList();
     closeBarcodeAmountModal();
     showToast(t("addedItemToast", { name: prod.name }));
-  } else {
+  } else if (actionMode === "weigh-ai") {
     const b = getBucketById(bucketId);
-    b.scannedProducts.push({ ...prod, amountMode: mode, amountValue: valStr });
+    b.scannedProducts.push({ ...prod, amountMode: "g", amountValue: "" });
     renderBuckets();
     renderLogScannedStrip();
     closeBarcodeAmountModal();
-    showToast(t("scannedInRound", { name: prod.name, round: b.label }));
+    showToast(t("addedToAiWeighToast", { name: prod.name }));
+  } else {
+    const item = productToItem(prod, grams);
+    addItemsToLiveMeal([item], {
+      titleHint: prod.name,
+      scaleSummary: t("barcodeComputed"),
+      confidence: t("confidenceHigh"),
+      thumbUrl: prod.imageUrl || "",
+    });
+    renderLogScannedStrip();
+    closeBarcodeAmountModal();
+    showToast(t("addedItemToast", { name: prod.name }));
   }
 
   if (actionMode === "scan-more") {
@@ -2182,6 +2245,7 @@ async function commitBarcodeAmount(actionMode = "add") {
 async function handleEanDetected(rawCode) {
   const statusEl = document.getElementById("barcodeStatus");
   statusEl.textContent = t("searchingProduct", { code: rawCode });
+  playScanBlip();
   await stopLiveScanner();
 
   try {
@@ -2189,6 +2253,7 @@ async function handleEanDetected(rawCode) {
     await closeBarcodeModal();
     openBarcodeAmountModal(prod);
   } catch (err) {
+    logAppError("barcode", err, { context: rawCode });
     statusEl.textContent = err.message || t("barcodeNotFound");
   }
 }
@@ -2222,6 +2287,7 @@ async function snapBarcodeWithAi() {
     }
     await handleEanDetected(ean);
   } catch (err) {
+    logAppError("barcode-ai", err, { context: "snapBarcodeWithAi" });
     statusEl.textContent = err.message || t("aiFailed");
   } finally {
     btn.disabled = false;
@@ -2315,6 +2381,7 @@ async function openCameraModal(target = "bucket", bucketId = null) {
     requestAnimationFrame(() => requestAnimationFrame(() => vid.classList.add("is-ready")));
     statusEl.textContent = t("camReady");
   } catch (err) {
+    logAppError("camera", err, { context: "openCameraModal" });
     stage.classList.add("is-error");
     shutterBtn.classList.add("hidden");
     fallbackBtn.className = "btn btn-primary btn-sm";
@@ -2405,6 +2472,7 @@ async function runDriveSync() {
     const recNote = res.recipeCount ? t("syncRecSuffix", { n: res.recipeCount }) : "";
     showToast(t("syncDone", { meals: res.mealCount, rec: recNote }));
   } catch (err) {
+    logAppError("drive-sync", err, { context: "runDriveSync" });
     showToast(err.message || t("syncFailed"));
   } finally {
     if (weekBtn) weekBtn.disabled = false;
@@ -2546,22 +2614,6 @@ async function resolveSwipeTarget(wrapEl) {
       },
       rerender: () => {
         renderBuckets();
-      },
-    };
-  }
-
-  if (type === "staged") {
-    const item = state.stagedRecipeItems[idx];
-    if (!item) return null;
-    return {
-      label: item.name,
-      commitData: () => {
-        const curIdx = state.stagedRecipeItems.indexOf(item);
-        if (curIdx !== -1) state.stagedRecipeItems.splice(curIdx, 1);
-      },
-      rerender: () => {
-        renderStagedRecipes();
-        updateLogActionsVisibility();
       },
     };
   }
@@ -2949,8 +3001,8 @@ function initEvents() {
         state.editingMealId = meal.id;
         state.editingMealCreatedAt = meal.createdAt;
         state.mealType = meal.mealType || guessMealTypeByHour();
+        state.mealThumbnails = [...(meal.thumbnails || [])];
         const b = createBucket(1);
-        b.images = (meal.thumbnails || []).map((th) => ({ thumbUrl: th, dataUrl: th }));
         state.buckets = [b];
         state.activeBucketId = b.id;
         state.reviewItems = attachBase(structuredClone(meal.items || []));
@@ -3006,11 +3058,70 @@ function initEvents() {
     if (rec) openRecipeLogModal(rec, "log");
   });
 
-  document.getElementById("stagedRecipesList").addEventListener("click", async (e) => {
-    const rm = e.target.closest("[data-remove-staged]");
-    if (!rm) return;
-    const wrap = rm.closest(".swipe-wrap");
-    if (wrap) await triggerInlineUndoDelete(wrap);
+  // Top primary quick actions in Logga
+  document.getElementById("logScanBtn").addEventListener("click", () => {
+    unlockScanAudio();
+    openBarcodeModal("bucket");
+  });
+  document.getElementById("logCameraBtn").addEventListener("click", () => {
+    openCameraModal("bucket");
+  });
+  document.getElementById("logGalleryBtn").addEventListener("click", () => {
+    document.getElementById("logGalleryInput").click();
+  });
+
+  async function handleQuickAiTextOrAnalyze() {
+    if (hasAnyBucketContent()) {
+      await runAiAnalysis(false);
+      return;
+    }
+    const inp = document.getElementById("aiInstructionInput");
+    const text = inp?.value.trim() || "";
+    if (!text) {
+      showToast(t("needMealInputToast"));
+      return;
+    }
+    const settings = getSettings();
+    if (!settings.apiKey) {
+      switchTab("settings");
+      showToast(t("addApiKeyToast"));
+      return;
+    }
+    const btn = document.getElementById("aiQuickTextBtn");
+    btn.disabled = true;
+    try {
+      const items = await analyzeRecipeIngredients({
+        apiKey: settings.apiKey,
+        model: settings.model,
+        text,
+        images: [],
+        lang: getActiveLang(),
+      });
+      if (!items || items.length === 0) {
+        showToast(t("noIngredientsFound"));
+        return;
+      }
+      addItemsToLiveMeal(items, {
+        scaleSummary: t("aiAddedItemsToast", { n: items.length }),
+        confidence: "medel",
+      });
+      inp.value = "";
+      showToast(t("aiAddedItemsToast", { n: items.length }));
+      document.getElementById("reviewCard").scrollIntoView({ behavior: "smooth", block: "start" });
+    } catch (err) {
+      logAppError("ai-quick-text", err, { context: text });
+      showToast(err.message || t("aiFailed"));
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  document.getElementById("aiQuickTextBtn").addEventListener("click", handleQuickAiTextOrAnalyze);
+  document.getElementById("aiInstructionInput").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      handleQuickAiTextOrAnalyze();
+    }
   });
 
   document.getElementById("camCloseBtn").addEventListener("click", () => closeCameraModal(false));
@@ -3173,6 +3284,7 @@ function initEvents() {
     if (action === "camera") {
       openCameraModal("bucket", b.id);
     } else if (action === "barcode") {
+      unlockScanAudio();
       openBarcodeModal("bucket", b.id);
     } else if (action === "gallery") {
       document.getElementById("logGalleryInput").click();
@@ -3204,7 +3316,10 @@ function initEvents() {
   });
 
   // Barcode scanner controls
-  document.getElementById("reviewScanBarcodeBtn").addEventListener("click", () => openBarcodeModal("review"));
+  document.getElementById("reviewScanBarcodeBtn").addEventListener("click", () => {
+    unlockScanAudio();
+    openBarcodeModal("review");
+  });
   document.getElementById("barcodeCloseBtn").addEventListener("click", closeBarcodeModal);
   document.getElementById("barcodeSnapAiBtn").addEventListener("click", snapBarcodeWithAi);
   document.getElementById("barcodeModal").addEventListener("click", (e) => {
@@ -3228,7 +3343,7 @@ function initEvents() {
     openBarcodeAmountModal(prod);
   });
 
-  // 1-tap quick add from Meal-Type Scanned Strip at top of Logga
+  // 1-tap quick add from Meal-Type Scanned Strip directly into Din måltid
   document.getElementById("logScannedStrip").addEventListener("click", (e) => {
     const chip = e.target.closest("[data-quick-scan-ean]");
     if (!chip) return;
@@ -3236,19 +3351,41 @@ function initEvents() {
     if (!prod) return;
     const amountMode = prod.lastAmountMode || "pkt";
     const amountValue = prod.lastAmountValue || "1";
-    const b = getActiveBucket();
-    b.scannedProducts.push({ ...prod, amountMode, amountValue });
+    const grams =
+      computeBarcodeAmountGrams({ prod, mode: amountMode, amount: amountValue }) ||
+      prod.defaultGrams ||
+      100;
+    const item = productToItem(prod, grams);
+    addItemsToLiveMeal([item], {
+      titleHint: prod.name,
+      scaleSummary: t("barcodeComputed"),
+      confidence: t("confidenceHigh"),
+      thumbUrl: prod.imageUrl || "",
+    });
     recordRecentBarcode(prod, { amountMode, amountValue, mealType: state.mealType });
-    renderBuckets();
     renderLogScannedStrip();
-    showToast(t("scannedInRound", { name: prod.name, round: b.label }));
+    showToast(t("addedItemToast", { name: prod.name }));
   });
 
   // Post-scan Product Amount Picker Modal events
+  function stepBarcodeAmount(deltaSign) {
+    const ctx = state.barcodeAmountContext;
+    if (!ctx) return;
+    const step = ctx.mode === "g" ? 25 : ctx.mode === "pkt" ? 0.5 : 1;
+    const min = ctx.mode === "g" ? 5 : ctx.mode === "pkt" ? 0.25 : 0.5;
+    const cur = Number(ctx.amount) || 0;
+    const next = Math.max(min, Math.round((cur + deltaSign * step) * 100) / 100);
+    ctx.amount = String(next);
+    document.getElementById("baAmountInput").value = ctx.amount;
+    updateBarcodeAmountPreview();
+  }
+
   document.getElementById("baCloseBtn").addEventListener("click", closeBarcodeAmountModal);
   document.getElementById("barcodeAmountModal").addEventListener("click", (e) => {
     if (e.target.id === "barcodeAmountModal") closeBarcodeAmountModal();
   });
+  document.getElementById("baMinusBtn").addEventListener("click", () => stepBarcodeAmount(-1));
+  document.getElementById("baPlusBtn").addEventListener("click", () => stepBarcodeAmount(1));
   document.getElementById("baModeSwitch").addEventListener("click", (e) => {
     const btn = e.target.closest("[data-bamode]");
     const ctx = state.barcodeAmountContext;
@@ -3283,25 +3420,7 @@ function initEvents() {
   document.getElementById("confirmBarcodeAddBtn").addEventListener("click", () => commitBarcodeAmount("add"));
   document.getElementById("confirmBarcodeScanMoreBtn").addEventListener("click", () => commitBarcodeAmount("scan-more"));
   document.getElementById("confirmBarcodeLogNowBtn").addEventListener("click", () => commitBarcodeAmount("log-now"));
-
-  document.getElementById("quickSaveLogBtn").addEventListener("click", quickSaveLogDirectly);
-
-  document.getElementById("useScannedDirectBtn").addEventListener("click", async () => {
-    await flushPendingInlineDeletes();
-    const allScans = state.buckets.flatMap((b) => b.scannedProducts || []);
-    if (allScans.length === 0) return;
-    const items = allScans.map((p) => productToItem(p, resolveScannedGrams(p) || p.defaultGrams));
-    const titleSuggestion =
-      allScans.length === 1
-        ? allScans[0].name
-        : `${displayMealType(state.mealType)} (${allScans.map((p) => p.name.split(" ")[0]).join(" + ")})`;
-    document.getElementById("reviewMealTitle").value = titleSuggestion;
-    state.reviewScaleSummary = t("barcodeComputed");
-    state.reviewConfidence = t("confidenceHigh");
-    state.reviewItems = attachBase(items);
-    renderReviewCard();
-    document.getElementById("reviewCard").scrollIntoView({ behavior: "smooth", block: "start" });
-  });
+  document.getElementById("confirmBarcodeWeighAiBtn").addEventListener("click", () => commitBarcodeAmount("weigh-ai"));
 
   document.getElementById("analyzeBtn").addEventListener("click", () => runAiAnalysis(false));
   document.getElementById("recalcBtn").addEventListener("click", () => runAiAnalysis(true));
@@ -3415,7 +3534,10 @@ function initEvents() {
   });
 
   document.getElementById("recipeCameraBtn").addEventListener("click", () => openCameraModal("recipe"));
-  document.getElementById("recipeScanBtn").addEventListener("click", () => openBarcodeModal("recipe"));
+  document.getElementById("recipeScanBtn").addEventListener("click", () => {
+    unlockScanAudio();
+    openBarcodeModal("recipe");
+  });
   document.getElementById("recipeAddRowBtn").addEventListener("click", () => {
     if (!state.recipeDraft) openRecipeEditor();
     state.recipeDraft.items.push(
@@ -3537,11 +3659,14 @@ function initEvents() {
     );
 
     if (target === "log") {
-      state.stagedRecipeItems.push({ id: uid(), recipeId: recipe.id, ...item });
+      addItemsToLiveMeal([item], {
+        titleHint: item.name,
+        scaleSummary: `${getLocalizedRecipeField(recipe, "title")} (${amountLbl})`,
+        confidence: t("confidenceHigh"),
+        thumbUrl: recipe.imageUrl || "",
+      });
       closeRecipeLogModal();
       renderLogRecipeStrip();
-      renderStagedRecipes();
-      updateLogActionsVisibility();
       showToast(t("addedPortionLogToast", { title: item.name }));
       return;
     }
@@ -3565,7 +3690,7 @@ function initEvents() {
       title: item.name,
       items: [item],
       totals: mealTotals,
-      thumbnails: [],
+      thumbnails: recipe.imageUrl ? [recipe.imageUrl] : [],
     };
 
     await saveMeal(meal);
@@ -3577,7 +3702,7 @@ function initEvents() {
   document.getElementById("stageRecipeToLogBtn").addEventListener("click", async () => {
     const ctx = state.recipeLogContext;
     if (!ctx) return;
-    const { frac, item } = buildPortionItemFromContext(ctx);
+    const { frac, amountLbl, item } = buildPortionItemFromContext(ctx);
     if (frac <= 0) {
       showToast(t("amountGtZero"));
       return;
@@ -3587,8 +3712,13 @@ function initEvents() {
       { ...recipe, useCount: (recipe.useCount || 0) + 1, lastUsedAt: Date.now() },
       { preserveUpdatedAt: true }
     );
-    state.stagedRecipeItems.push({ id: uid(), recipeId: recipe.id, ...item });
     state.mealType = mealType;
+    addItemsToLiveMeal([item], {
+      titleHint: item.name,
+      scaleSummary: `${getLocalizedRecipeField(recipe, "title")} (${amountLbl})`,
+      confidence: t("confidenceHigh"),
+      thumbUrl: recipe.imageUrl || "",
+    });
     closeRecipeLogModal();
     switchTab("log");
     showToast(t("addedRecipeStageToast"));
@@ -3698,11 +3828,83 @@ function initEvents() {
       renderWeekTab();
       renderToday();
     } catch (err) {
+      logAppError("backup-import", err, { context: "importBackup" });
       showToast(err.message || t("importErr"));
     }
   });
 
-  // Settings & Language Switch
+  // Settings Theme, Language Switch, Feedback & Error Log
+  ["themeAutoBtn", "themeLightBtn", "themeDarkBtn"].forEach((id) => {
+    document.getElementById(id).addEventListener("click", (e) => {
+      const theme = e.currentTarget.dataset.themeChoice || "auto";
+      const cur = getSettings();
+      saveSettings({ ...cur, theme });
+      applyTheme(theme);
+      renderSettingsTab();
+    });
+  });
+
+  ["fbKindIdeaBtn", "fbKindBugBtn"].forEach((id) => {
+    document.getElementById(id).addEventListener("click", (e) => {
+      state.feedbackKind = e.currentTarget.dataset.fbKind === "bug" ? "bug" : "idea";
+      document.getElementById("fbKindIdeaBtn").classList.toggle("active", state.feedbackKind === "idea");
+      document.getElementById("fbKindBugBtn").classList.toggle("active", state.feedbackKind === "bug");
+    });
+  });
+
+  document.getElementById("saveFeedbackBtn").addEventListener("click", () => {
+    const inp = document.getElementById("feedbackInput");
+    const text = inp.value.trim();
+    if (!text) {
+      showToast(t("feedbackEmptyInputToast"));
+      return;
+    }
+    saveFeedbackItem({ kind: state.feedbackKind, text });
+    inp.value = "";
+    renderFeedbackList();
+    showToast(t("feedbackSavedToast"));
+  });
+
+  document.getElementById("feedbackInput").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      document.getElementById("saveFeedbackBtn").click();
+    }
+  });
+
+  document.getElementById("feedbackList").addEventListener("click", (e) => {
+    const delBtn = e.target.closest("[data-del-feedback]");
+    if (!delBtn) return;
+    deleteFeedbackItem(delBtn.dataset.delFeedback);
+    renderFeedbackList();
+  });
+
+  document.getElementById("copyErrorLogBtn").addEventListener("click", async () => {
+    const logs = getErrorLog();
+    if (logs.length === 0) {
+      showToast(t("noErrorsLogged"));
+      return;
+    }
+    const text = logs
+      .map(
+        (entry) =>
+          `[${new Date(entry.createdAt).toISOString()}] (${entry.source}) ${entry.message}${entry.context ? ` | ${entry.context}` : ""}`
+      )
+      .join("\n");
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast(t("errorLogCopiedToast"));
+    } catch {
+      showToast(logs[0]?.message || t("noErrorsLogged"));
+    }
+  });
+
+  document.getElementById("clearErrorLogBtn").addEventListener("click", () => {
+    clearErrorLog();
+    renderErrorLogList();
+    showToast(t("errorLogClearedToast"));
+  });
+
   ["langSvBtn", "langFiBtn"].forEach((id) => {
     document.getElementById(id).addEventListener("click", async (e) => {
       const lang = e.currentTarget.dataset.lang === "fi" ? "fi" : "sv";
@@ -3839,15 +4041,39 @@ function initEvents() {
   });
 }
 
+// ---------- Global Error Capture & iOS PWA Viewport Reset ----------
+window.addEventListener("error", (event) => {
+  logAppError("runtime", event?.error || event?.message || "Script error", {
+    context: event?.filename ? `${event.filename.split("/").pop()}:${event.lineno || 0}` : "",
+  });
+});
+
+window.addEventListener("unhandledrejection", (event) => {
+  logAppError("promise", event?.reason || "Unhandled promise rejection", {
+    context: "unhandledrejection",
+  });
+});
+
+window.addEventListener("pageshow", () => {
+  requestAnimationFrame(() => window.scrollTo(0, 0));
+});
+
+window.matchMedia?.("(prefers-color-scheme: dark)")?.addEventListener?.("change", () => {
+  if ((getSettings().theme || "auto") === "auto") applyTheme("auto");
+});
+
 // ---------- Bootstrap ----------
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
+    window.scrollTo(0, 0);
     navigator.serviceWorker.register("./sw.js").catch(() => {});
   });
 }
 
 (async () => {
-  setActiveLang(getSettings().language);
+  const settings = getSettings();
+  applyTheme(settings.theme);
+  setActiveLang(settings.language);
   applyStaticTranslations();
   await ensureExampleRecipe();
   initEvents();

@@ -169,10 +169,21 @@ export async function syncWithGoogleDrive({ clientId, getLocalState, applyMerged
   const deletedMealIds = new Set([...(local.deletedMealIds || []), ...(remote?.deletedMealIds || [])]);
   const deletedFavIds = new Set([...(local.deletedFavIds || []), ...(remote?.deletedFavIds || [])]);
   const deletedRecipeIds = new Set([...(local.deletedRecipeIds || []), ...(remote?.deletedRecipeIds || [])]);
+  const deletedFeedbackIds = new Set([...(local.deletedFeedbackIds || []), ...(remote?.deletedFeedbackIds || [])]);
 
   const mergedMeals = mergeCollections(local.meals, remote?.meals, deletedMealIds);
   const mergedFavorites = mergeCollections(local.favorites, remote?.favorites, deletedFavIds);
   const mergedRecipes = mergeCollections(local.recipes, remote?.recipes, deletedRecipeIds);
+  const mergedFeedbackItems = mergeCollections(local.feedbackItems, remote?.feedbackItems, deletedFeedbackIds);
+
+  const errMap = new Map();
+  for (const e of [...(local.errorLog || []), ...(remote?.errorLog || [])]) {
+    if (e && e.id && !errMap.has(e.id)) errMap.set(e.id, e);
+  }
+  const mergedErrorLog = Array.from(errMap.values())
+    .sort((a, b) => (b.ts || 0) - (a.ts || 0))
+    .slice(0, 120);
+
   const mergedDayModes = { ...(remote?.dayModes || {}), ...(local.dayModes || {}) };
   const mergedTargets = local.targets || remote?.targets;
 
@@ -182,10 +193,13 @@ export async function syncWithGoogleDrive({ clientId, getLocalState, applyMerged
     meals: mergedMeals,
     favorites: mergedFavorites,
     recipes: mergedRecipes,
+    feedbackItems: mergedFeedbackItems,
+    errorLog: mergedErrorLog,
     dayModes: mergedDayModes,
     deletedMealIds: Array.from(deletedMealIds),
     deletedFavIds: Array.from(deletedFavIds),
     deletedRecipeIds: Array.from(deletedRecipeIds),
+    deletedFeedbackIds: Array.from(deletedFeedbackIds),
     targets: mergedTargets,
     syncedAt,
   });
@@ -199,9 +213,12 @@ export async function syncWithGoogleDrive({ clientId, getLocalState, applyMerged
     deletedMealIds: Array.from(deletedMealIds),
     deletedFavIds: Array.from(deletedFavIds),
     deletedRecipeIds: Array.from(deletedRecipeIds),
+    deletedFeedbackIds: Array.from(deletedFeedbackIds),
     meals: mergedMeals.map(({ thumbnails, ...rest }) => rest),
     favorites: mergedFavorites.map(({ thumbnails, ...rest }) => rest),
     recipes: mergedRecipes,
+    feedbackItems: mergedFeedbackItems,
+    errorLog: mergedErrorLog,
   };
 
   const jsonText = JSON.stringify(uploadPayload, null, 2);
