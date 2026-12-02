@@ -1062,6 +1062,25 @@ function initEvents() {
     showToast("Favorit borttagen");
   });
 
+  document.getElementById("forceUpdateAppBtn").addEventListener("click", async () => {
+    showToast("Hämtar senaste versionen...");
+    try {
+      if ("caches" in window) {
+        const keys = await caches.keys();
+        await Promise.all(keys.map((k) => caches.delete(k)));
+      }
+      if ("serviceWorker" in navigator) {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.map((r) => r.unregister()));
+      }
+    } catch {
+      // ignore cache cleanup errors
+    }
+    setTimeout(() => {
+      window.location.reload();
+    }, 350);
+  });
+
   document.getElementById("clearAllDataBtn").addEventListener("click", async () => {
     if (!confirm("Är du säker? Alla loggade måltider och favoriter på enheten raderas.")) return;
     await clearAllData();
