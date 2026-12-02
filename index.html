@@ -146,22 +146,36 @@
             <button type="button" class="text-btn hidden" id="cancelEditBtn">Avbryt redigering</button>
           </div>
 
-          <!-- Meal Type Selector -->
+          <!-- Meal Type Selector (5 icon buttons on one row) -->
           <div class="meal-type-pills" id="mealTypePills">
-            <button type="button" class="type-pill" data-type="Frukost">Frukost</button>
-            <button type="button" class="type-pill" data-type="Lunch">Lunch</button>
-            <button type="button" class="type-pill" data-type="Mellanmål">Mellanmål</button>
-            <button type="button" class="type-pill" data-type="Middag">Middag</button>
-            <button type="button" class="type-pill" data-type="Kvällsmål">Kvällsmål</button>
+            <button type="button" class="type-pill" data-type="Frukost">
+              <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v4"/><path d="M4.93 10.93l1.41 1.41"/><path d="M2 18h2"/><path d="M20 18h2"/><path d="M19.07 10.93l-1.41 1.41"/><path d="M22 22H2"/><path d="M16 18a4 4 0 0 0-8 0"/></svg>
+              <span>Frukost</span>
+            </button>
+            <button type="button" class="type-pill" data-type="Lunch">
+              <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="M4.93 4.93l1.41 1.41"/><path d="M17.66 17.66l1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="M6.34 17.66l-1.41 1.41"/><path d="M19.07 4.93l-1.41 1.41"/></svg>
+              <span>Lunch</span>
+            </button>
+            <button type="button" class="type-pill" data-type="Mellanmål">
+              <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M17 8h1a4 4 0 1 1 0 8h-1"/><path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z"/><line x1="6" y1="2" x2="6" y2="4"/><line x1="10" y1="2" x2="10" y2="4"/><line x1="14" y1="2" x2="14" y2="4"/></svg>
+              <span>Mellanmål</span>
+            </button>
+            <button type="button" class="type-pill" data-type="Middag">
+              <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2v0a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/></svg>
+              <span>Middag</span>
+            </button>
+            <button type="button" class="type-pill" data-type="Kvällsmål">
+              <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+              <span>Kvällsmål</span>
+            </button>
           </div>
 
           <!-- Camera / Barcode / Gallery Upload -->
           <div class="photo-actions">
-            <label class="photo-btn photo-btn-primary">
-              <input type="file" accept="image/*" capture="environment" id="cameraInput" class="sr-only">
+            <button type="button" class="photo-btn photo-btn-primary" id="openCameraBtn">
               <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
               <span>Ta foto</span>
-            </label>
+            </button>
             <button type="button" class="photo-btn photo-btn-accent" id="openBarcodeBtn">
               <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5v14"/><path d="M8 5v14"/><path d="M12 5v14"/><path d="M17 5v14"/><path d="M21 5v14"/></svg>
               <span>Skanna kod</span>
@@ -305,7 +319,12 @@
             <span>Inkludera små miniatyrfoton i JSON-export</span>
           </label>
           <div class="export-btns">
-            <button type="button" class="btn btn-primary btn-full" id="export7JsonBtn">
+            <button type="button" class="btn btn-primary btn-full" id="weekDriveSyncBtn">
+              <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L2 19h7l3-5 3 5h7L12 2z"/></svg>
+              <span>Synka med Google Drive</span>
+            </button>
+            <p class="helper-text" id="driveSyncStatusWeek" style="margin-top:0"></p>
+            <button type="button" class="btn btn-secondary btn-full" id="export7JsonBtn">
               <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>
               <span>Dela / Exportera 7 dagar (JSON)</span>
             </button>
@@ -385,9 +404,21 @@
         </div>
 
         <div class="card">
+          <h2>Google Drive-synk</h2>
+          <p class="helper-text">Synkar matlogg och favoriter till filen <code>macroscale_sync.json</code> på din Google Drive (behörighet endast till appens egen fil).</p>
+          <label class="field-label" for="googleClientIdInput">Google OAuth Client ID (Web application)</label>
+          <input type="text" id="googleClientIdInput" class="input-field" placeholder="...apps.googleusercontent.com" autocomplete="off" spellcheck="false">
+          <div class="btn-pair">
+            <button type="button" class="btn btn-secondary" id="saveDriveConfigBtn">Spara ID</button>
+            <button type="button" class="btn btn-primary" id="settingsDriveSyncBtn">Synka nu</button>
+          </div>
+          <p class="helper-text" id="driveSyncStatusSettings"></p>
+        </div>
+
+        <div class="card">
           <div class="card-title-row">
             <h2>App-uppdatering</h2>
-            <span class="muted-hint">Version 1.4</span>
+            <span class="muted-hint">Version 1.5</span>
           </div>
           <p class="helper-text" style="margin-bottom:10px">Hämtar senaste koden direkt utan att rensa din API-nyckel eller matlogg.</p>
           <button type="button" class="btn btn-secondary btn-full" id="forceUpdateAppBtn">
@@ -472,6 +503,32 @@
       <div class="recalc-row" style="margin-top:12px">
         <input type="text" inputmode="numeric" id="manualEanInput" class="input-field" placeholder="Eller skriv EAN-kod manuellt...">
         <button type="button" class="btn btn-secondary" id="manualEanBtn">Hämta</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- In-App Multi-Shot Camera Modal -->
+  <div class="modal-backdrop hidden" id="cameraModal" role="dialog" aria-modal="true" aria-label="Seriekamera">
+    <div class="modal-sheet camera-sheet">
+      <div class="card-title-row">
+        <h3 class="cal-month-title">Ta bilder i följd</h3>
+        <button type="button" class="icon-circle-btn" id="camCloseBtn" aria-label="Stäng kamera">
+          <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="camera-stage">
+        <video id="cameraVideo" playsinline autoplay muted></video>
+        <div class="camera-flash hidden" id="cameraFlash"></div>
+      </div>
+      <div class="cam-strip hidden" id="camStrip"></div>
+      <p class="helper-text" id="camStatusText">Knäpp våg-steg eller tallrik i följd utan att stänga kameran.</p>
+      <div class="cam-controls">
+        <label class="btn btn-secondary btn-sm">
+          <input type="file" accept="image/*" capture="environment" id="cameraInput" class="sr-only">
+          <span>Systemkamera</span>
+        </label>
+        <button type="button" class="shutter-btn" id="camShutterBtn" aria-label="Ta bild"></button>
+        <button type="button" class="btn btn-primary btn-sm" id="camDoneBtn">Klar (0)</button>
       </div>
     </div>
   </div>

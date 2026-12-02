@@ -43,6 +43,130 @@ export async function createThumbnail(file, maxDim = 240, quality = 0.65) {
   return dataUrl;
 }
 
+export function captureVideoFrame(videoEl, maxDim = 1280, quality = 0.84) {
+  const vw = videoEl.videoWidth || 1280;
+  const vh = videoEl.videoHeight || 960;
+  let w = vw;
+  let h = vh;
+  if (w > maxDim || h > maxDim) {
+    if (w >= h) {
+      h = Math.round((h * maxDim) / w);
+      w = maxDim;
+    } else {
+      w = Math.round((w * maxDim) / h);
+      h = maxDim;
+    }
+  }
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext("2d");
+  ctx.drawImage(videoEl, 0, 0, w, h);
+  const dataUrl = canvas.toDataURL("image/jpeg", quality);
+  const base64 = dataUrl.split(",")[1];
+
+  // Lightweight thumbnail from same frame
+  const tw = w >= h ? 220 : Math.round((w * 220) / h);
+  const th = h > w ? 220 : Math.round((h * 220) / w);
+  const tCan = document.createElement("canvas");
+  tCan.width = tw;
+  tCan.height = th;
+  tCan.getContext("2d").drawImage(canvas, 0, 0, tw, th);
+  const thumbUrl = tCan.toDataURL("image/jpeg", 0.65);
+
+  return { base64, mimeType: "image/jpeg", dataUrl, thumbUrl, width: w, height: h, capturedAt: Date.now() };
+}
+
+function parseExifDateString(str) {
+  const m = String(str || "").match(/^(\d{4}):(\d{2}):(\d{2}) (\d{2}):(\d{2}):(\d{2})/);
+  if (!m) return null;
+  const dt = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5]), Number(m[6]));
+  const ts = dt.getTime();
+  return Number.isNaN(ts) ? null : ts;
+}
+
+function readAscii(view, offset, len) {
+  let out = "";
+  for (let i = 0; i < len && offset + i < view.byteLength; i++) {
+    const c = view.getUint8(offset + i);
+    if (c === 0) break;
+    out += String.fromCharCode(c);
+  }
+  return out;
+}
+
+export async function extractPhotoTimestamp(file) {
+  const fallback = file?.lastModified || Date.now();
+  try {
+    const buf = await file.slice(0, 131072).arrayBuffer();
+    const view = new DataView(buf);
+    if (view.byteLength < 12 || view.getUint16(0, false) !== 0xffd8) {
+      return fallback;
+    }
+
+    let offset = 2;
+    while (offset + 4 < view.byteLength) {
+      const marker = view.getUint16(offset, false);
+      offset += 2;
+      if (marker === 0xffe1) {
+        const segLen = view.getUint16(offset, false);
+        if (readAscii(view, offset + 2, 4) !== "Exif") {
+          offset += segLen;
+          continue;
+        }
+        const tiffStart = offset + 8;
+        if (tiffStart + 8 > view.byteLength) break;
+        const little = view.getUint16(tiffStart, false) === 0x4949;
+        const firstIfdOffset = view.getUint32(tiffStart + 4, little);
+        const ifd0 = tiffStart + firstIfdOffset;
+        if (ifd0 + 2 > view.byteLength) break;
+
+        const entries = view.getUint16(ifd0, little);
+        let exifIfdPtr = 0;
+        let dateTimeIfd0 = null;
+
+        for (let i = 0; i < entries; i++) {
+          const e = ifd0 + 2 + i * 12;
+          if (e + 12 > view.byteLength) break;
+          const tag = view.getUint16(e, little);
+          if (tag === 0x8769) {
+            exifIfdPtr = view.getUint32(e + 8, little);
+          } else if (tag === 0x0132) {
+            const valOff = tiffStart + view.getUint32(e + 8, little);
+            dateTimeIfd0 = parseExifDateString(readAscii(view, valOff, 19));
+          }
+        }
+
+        if (exifIfdPtr > 0) {
+          const exifIfd = tiffStart + exifIfdPtr;
+          if (exifIfd + 2 <= view.byteLength) {
+            const exEntries = view.getUint16(exifIfd, little);
+            for (let i = 0; i < exEntries; i++) {
+              const e = exifIfd + 2 + i * 12;
+              if (e + 12 > view.byteLength) break;
+              const tag = view.getUint16(e, little);
+              if (tag === 0x9003 || tag === 0x9004) {
+                const valOff = tiffStart + view.getUint32(e + 8, little);
+                const parsed = parseExifDateString(readAscii(view, valOff, 19));
+                if (parsed) return parsed;
+              }
+            }
+          }
+        }
+        if (dateTimeIfd0) return dateTimeIfd0;
+        break;
+      } else if ((marker & 0xff00) !== 0xff00 || marker === 0xffda) {
+        break;
+      } else {
+        offset += view.getUint16(offset, false);
+      }
+    }
+  } catch {
+    // ignore malformed EXIF
+  }
+  return fallback;
+}
+
 const RESPONSE_SCHEMA = {
   type: "OBJECT",
   properties: {

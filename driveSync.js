@@ -1,0 +1,213 @@
+// Google Drive sync module for MacroScale (drive.file scope via Google Identity Services)
+
+const GIS_URL = "https://accounts.google.com/gsi/client";
+const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file";
+const SYNC_FILENAME = "macroscale_sync.json";
+
+let gisPromise = null;
+let cachedToken = null;
+let tokenExpiresAt = 0;
+
+function loadGisScript() {
+  if (window.google?.accounts?.oauth2) return Promise.resolve();
+  if (gisPromise) return gisPromise;
+
+  gisPromise = new Promise((resolve, reject) => {
+    const s = document.createElement("script");
+    s.src = GIS_URL;
+    s.async = true;
+    s.onload = () => {
+      if (window.google?.accounts?.oauth2) {
+        resolve();
+      } else {
+        gisPromise = null;
+        reject(new Error("Google-inloggningen kunde inte laddas."));
+      }
+    };
+    s.onerror = () => {
+      gisPromise = null;
+      reject(new Error("Kunde inte ansluta till Google Identity Services."));
+    };
+    document.head.appendChild(s);
+  });
+  return gisPromise;
+}
+
+export async function requestDriveToken(clientId) {
+  const cleanId = String(clientId || "").trim();
+  if (!cleanId) {
+    throw new Error("Lägg in ditt Google OAuth Client ID i Inställningar först.");
+  }
+
+  if (cachedToken && Date.now() < tokenExpiresAt - 60000) {
+    return cachedToken;
+  }
+
+  await loadGisScript();
+
+  return new Promise((resolve, reject) => {
+    const client = window.google.accounts.oauth2.initTokenClient({
+      client_id: cleanId,
+      scope: DRIVE_SCOPE,
+      callback: (resp) => {
+        if (resp.error || !resp.access_token) {
+          reject(new Error(resp.error_description || resp.error || "Google-inloggningen avbröts."));
+          return;
+        }
+        cachedToken = resp.access_token;
+        const expiresSec = Number(resp.expires_in) || 3600;
+        tokenExpiresAt = Date.now() + expiresSec * 1000;
+        resolve(cachedToken);
+      },
+      error_callback: (err) => {
+        reject(new Error(err?.message || "Kunde inte öppna Google-inloggningen."));
+      },
+    });
+    client.requestAccessToken({ prompt: "" });
+  });
+}
+
+function mergeCollections(localArr, remoteArr, deletedSet) {
+  const map = new Map();
+  for (const item of [...(localArr || []), ...(remoteArr || [])]) {
+    if (!item || !item.id || deletedSet.has(item.id)) continue;
+    const prev = map.get(item.id);
+    if (!prev) {
+      map.set(item.id, item);
+    } else {
+      const prevT = prev.updatedAt || prev.createdAt || 0;
+      const curT = item.updatedAt || item.createdAt || 0;
+      if (curT >= prevT) {
+        // Keep local thumbnail if remote lacks it (sync payload omits photos by default)
+        const merged = { ...item };
+        if ((!merged.thumbnails || merged.thumbnails.length === 0) && prev.thumbnails?.length) {
+          merged.thumbnails = prev.thumbnails;
+        }
+        map.set(item.id, merged);
+      }
+    }
+  }
+  return Array.from(map.values()).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+}
+
+async function findSyncFile(token) {
+  const q = encodeURIComponent(`name='${SYNC_FILENAME}' and trashed=false`);
+  const url = `https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name,modifiedTime)&spaces=drive`;
+  const res = await fetch(url, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!res.ok) {
+    throw new Error(`Drive-sökning misslyckades (HTTP ${res.status}).`);
+  }
+  const data = await res.json();
+  return data.files?.[0] || null;
+}
+
+async function createSyncFile(token, jsonText) {
+  const boundary = `macroscale_${Date.now()}`;
+  const metadata = JSON.stringify({
+    name: SYNC_FILENAME,
+    mimeType: "application/json",
+  });
+  const body =
+    `--${boundary}\r\n` +
+    `Content-Type: application/json; charset=UTF-8\r\n\r\n` +
+    `${metadata}\r\n` +
+    `--${boundary}\r\n` +
+    `Content-Type: application/json; charset=UTF-8\r\n\r\n` +
+    `${jsonText}\r\n` +
+    `--${boundary}--`;
+
+  const res = await fetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": `multipart/related; boundary=${boundary}`,
+    },
+    body,
+  });
+  if (!res.ok) {
+    throw new Error(`Kunde inte skapa ${SYNC_FILENAME} på Drive (HTTP ${res.status}).`);
+  }
+  return res.json();
+}
+
+async function updateSyncFile(token, fileId, jsonText) {
+  const res = await fetch(`https://www.googleapis.com/upload/drive/v3/files/${encodeURIComponent(fileId)}?uploadType=media`, {
+    method: "PATCH",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json; charset=UTF-8",
+    },
+    body: jsonText,
+  });
+  if (!res.ok) {
+    throw new Error(`Kunde inte uppdatera ${SYNC_FILENAME} på Drive (HTTP ${res.status}).`);
+  }
+  return res.json();
+}
+
+export async function syncWithGoogleDrive({ clientId, getLocalState, applyMergedState }) {
+  const token = await requestDriveToken(clientId);
+  const local = await getLocalState();
+  const existing = await findSyncFile(token);
+
+  let remote = null;
+  if (existing) {
+    const dl = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(existing.id)}?alt=media`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (dl.ok) {
+      try {
+        remote = await dl.json();
+      } catch {
+        remote = null;
+      }
+    }
+  }
+
+  const deletedMealIds = new Set([...(local.deletedMealIds || []), ...(remote?.deletedMealIds || [])]);
+  const deletedFavIds = new Set([...(local.deletedFavIds || []), ...(remote?.deletedFavIds || [])]);
+
+  const mergedMeals = mergeCollections(local.meals, remote?.meals, deletedMealIds);
+  const mergedFavorites = mergeCollections(local.favorites, remote?.favorites, deletedFavIds);
+  const mergedDayModes = { ...(remote?.dayModes || {}), ...(local.dayModes || {}) };
+  const mergedTargets = local.targets || remote?.targets;
+
+  const syncedAt = new Date().toISOString();
+
+  await applyMergedState({
+    meals: mergedMeals,
+    favorites: mergedFavorites,
+    dayModes: mergedDayModes,
+    deletedMealIds: Array.from(deletedMealIds),
+    deletedFavIds: Array.from(deletedFavIds),
+    targets: mergedTargets,
+    syncedAt,
+  });
+
+  // Upload lightweight payload (without thumbnails) to keep Drive file compact
+  const uploadPayload = {
+    app: "MacroScale",
+    syncedAt,
+    targets: mergedTargets,
+    dayModes: mergedDayModes,
+    deletedMealIds: Array.from(deletedMealIds),
+    deletedFavIds: Array.from(deletedFavIds),
+    meals: mergedMeals.map(({ thumbnails, ...rest }) => rest),
+    favorites: mergedFavorites.map(({ thumbnails, ...rest }) => rest),
+  };
+
+  const jsonText = JSON.stringify(uploadPayload, null, 2);
+  if (existing) {
+    await updateSyncFile(token, existing.id, jsonText);
+  } else {
+    await createSyncFile(token, jsonText);
+  }
+
+  return {
+    syncedAt,
+    mealCount: mergedMeals.length,
+    created: !existing,
+  };
+}

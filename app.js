@@ -16,10 +16,14 @@ import {
   clearAllData,
   exportPayload,
   importBackup,
+  getSyncSnapshot,
+  applySyncedState,
 } from "./db.js";
 import {
   compressImage,
   createThumbnail,
+  captureVideoFrame,
+  extractPhotoTimestamp,
   analyzeMealImages,
   testApiKey,
 } from "./gemini.js";
@@ -28,6 +32,7 @@ import {
   startLiveScanner,
   stopLiveScanner,
 } from "./barcode.js";
+import { syncWithGoogleDrive } from "./driveSync.js";
 
 // ---------- Date & formatting helpers ----------
 function toDateKey(d) {
@@ -311,14 +316,18 @@ function renderPhotoQueue() {
   }
   wrap.classList.remove("hidden");
   wrap.innerHTML = state.queuedImages
-    .map(
-      (img, i) => `
+    .map((img, i) => {
+      const tStr = img.capturedAt
+        ? new Date(img.capturedAt).toLocaleTimeString("sv-SE", { hour: "2-digit", minute: "2-digit" })
+        : "";
+      return `
     <div class="queue-item">
       <img src="${img.thumbUrl || img.dataUrl}" alt="Bild ${i + 1}">
       <span class="queue-num">${i + 1}</span>
+      ${tStr ? `<span class="queue-time">${tStr}</span>` : ""}
       <button type="button" class="queue-del" data-remove-img="${i}" aria-label="Ta bort bild">×</button>
-    </div>`
-    )
+    </div>`;
+    })
     .join("");
 }
 
@@ -423,15 +432,18 @@ async function handleImageFiles(fileList) {
 
   for (const file of files.slice(0, remainingSlots)) {
     try {
-      const [compressed, thumbUrl] = await Promise.all([
+      const [compressed, thumbUrl, capturedAt] = await Promise.all([
         compressImage(file, 1280, 0.82),
         createThumbnail(file, 220, 0.65),
+        extractPhotoTimestamp(file),
       ]);
-      state.queuedImages.push({ ...compressed, thumbUrl });
+      state.queuedImages.push({ ...compressed, thumbUrl, capturedAt });
     } catch {
       showToast("Kunde inte läsa en av bilderna.");
     }
   }
+  // Keep photos strictly sorted chronologically (oldest -> newest) for sequential scale weighing
+  state.queuedImages.sort((a, b) => (a.capturedAt || 0) - (b.capturedAt || 0));
   renderPhotoQueue();
 }
 
@@ -519,6 +531,7 @@ function resetLogDraft() {
 // ---------- Week View & Charts ----------
 async function renderWeekTab() {
   const settings = getSettings();
+  updateDriveStatusLabels(settings);
   const endKey = state.selectedDate;
   const dateKeys = [];
   for (let i = 6; i >= 0; i--) {
@@ -706,6 +719,8 @@ async function renderSettingsTab() {
   const s = getSettings();
   document.getElementById("apiKeyInput").value = s.apiKey || "";
   document.getElementById("modelSelect").value = s.model || "gemini-3.5-flash-lite";
+  document.getElementById("googleClientIdInput").value = s.googleClientId || "";
+  updateDriveStatusLabels(s);
 
   document.getElementById("restKcal").value = s.restTargets.kcal;
   document.getElementById("restProtein").value = s.restTargets.protein;
@@ -786,6 +801,127 @@ async function handleEanDetected(rawCode) {
     }
   } catch (err) {
     statusEl.textContent = err.message || "Kunde inte hitta streckkoden.";
+  }
+}
+
+// ---------- Multi-Shot Camera Modal ----------
+let camStream = null;
+
+function renderCamStrip() {
+  const strip = document.getElementById("camStrip");
+  const doneBtn = document.getElementById("camDoneBtn");
+  doneBtn.textContent = `Klar (${state.queuedImages.length})`;
+  if (state.queuedImages.length === 0) {
+    strip.classList.add("hidden");
+    strip.innerHTML = "";
+    return;
+  }
+  strip.classList.remove("hidden");
+  strip.innerHTML = state.queuedImages
+    .map((img, i) => `<img src="${img.thumbUrl || img.dataUrl}" alt="Bild ${i + 1}">`)
+    .join("");
+  strip.scrollLeft = strip.scrollWidth;
+}
+
+async function openCameraModal() {
+  if (state.queuedImages.length >= 6) {
+    showToast("Max 6 bilder per måltid.");
+    return;
+  }
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    document.getElementById("cameraInput").click();
+    return;
+  }
+
+  document.getElementById("cameraModal").classList.remove("hidden");
+  renderCamStrip();
+  const statusEl = document.getElementById("camStatusText");
+  statusEl.textContent = "Startar kamera...";
+
+  try {
+    camStream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+      audio: false,
+    });
+    const vid = document.getElementById("cameraVideo");
+    vid.srcObject = camStream;
+    await vid.play();
+    statusEl.textContent = "Knäpp våg-steg eller tallrik i följd utan att stänga kameran.";
+  } catch {
+    closeCameraModal();
+    document.getElementById("cameraInput").click();
+  }
+}
+
+function closeCameraModal() {
+  if (camStream) {
+    camStream.getTracks().forEach((t) => t.stop());
+    camStream = null;
+  }
+  const vid = document.getElementById("cameraVideo");
+  if (vid) vid.srcObject = null;
+  document.getElementById("cameraModal").classList.add("hidden");
+  renderPhotoQueue();
+}
+
+function takeCameraShot() {
+  if (state.queuedImages.length >= 6) {
+    showToast("Max 6 bilder per måltid.");
+    return;
+  }
+  const vid = document.getElementById("cameraVideo");
+  if (!vid || !vid.videoWidth) return;
+
+  const flash = document.getElementById("cameraFlash");
+  flash.classList.remove("hidden");
+  setTimeout(() => flash.classList.add("hidden"), 110);
+
+  const shot = captureVideoFrame(vid, 1280, 0.84);
+  state.queuedImages.push(shot);
+  renderCamStrip();
+}
+
+// ---------- Google Drive Sync ----------
+function updateDriveStatusLabels(settings = getSettings()) {
+  const txt = settings.lastDriveSync
+    ? `Senast synkad: ${new Date(settings.lastDriveSync).toLocaleString("sv-SE", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}`
+    : settings.googleClientId
+      ? "Redo att synka"
+      : "Lägg in Google Client ID under Inställningar för att synka";
+  const w = document.getElementById("driveSyncStatusWeek");
+  const st = document.getElementById("driveSyncStatusSettings");
+  if (w) w.textContent = txt;
+  if (st) st.textContent = txt;
+}
+
+async function runDriveSync() {
+  const s = getSettings();
+  if (!s.googleClientId) {
+    switchTab("settings");
+    showToast("Lägg in ditt Google Client ID först.");
+    return;
+  }
+  const weekBtn = document.getElementById("weekDriveSyncBtn");
+  const setBtn = document.getElementById("settingsDriveSyncBtn");
+  if (weekBtn) weekBtn.disabled = true;
+  if (setBtn) setBtn.disabled = true;
+  showToast("Synkar med Google Drive...");
+
+  try {
+    const res = await syncWithGoogleDrive({
+      clientId: s.googleClientId,
+      getLocalState: getSyncSnapshot,
+      applyMergedState: applySyncedState,
+    });
+    updateDriveStatusLabels();
+    renderToday();
+    if (state.activeTab === "week") renderWeekTab();
+    showToast(`Synkad (${res.mealCount} måltider)`);
+  } catch (err) {
+    showToast(err.message || "Drive-synk misslyckades.");
+  } finally {
+    if (weekBtn) weekBtn.disabled = false;
+    if (setBtn) setBtn.disabled = false;
   }
 }
 
@@ -994,9 +1130,18 @@ function initEvents() {
     renderLogTab();
   });
 
-  document.getElementById("cameraInput").addEventListener("change", (e) => {
-    handleImageFiles(e.target.files);
+  document.getElementById("openCameraBtn").addEventListener("click", openCameraModal);
+  document.getElementById("camCloseBtn").addEventListener("click", closeCameraModal);
+  document.getElementById("camDoneBtn").addEventListener("click", closeCameraModal);
+  document.getElementById("camShutterBtn").addEventListener("click", takeCameraShot);
+  document.getElementById("cameraModal").addEventListener("click", (e) => {
+    if (e.target.id === "cameraModal") closeCameraModal();
+  });
+
+  document.getElementById("cameraInput").addEventListener("change", async (e) => {
+    await handleImageFiles(e.target.files);
     e.target.value = "";
+    closeCameraModal();
   });
   document.getElementById("galleryInput").addEventListener("change", (e) => {
     handleImageFiles(e.target.files);
@@ -1187,6 +1332,8 @@ function initEvents() {
     return arr;
   };
 
+  document.getElementById("weekDriveSyncBtn").addEventListener("click", runDriveSync);
+
   document.getElementById("export7JsonBtn").addEventListener("click", async () => {
     const keys = getLast7Keys();
     const includePhotos = document.getElementById("exportPhotosCheck").checked;
@@ -1303,6 +1450,18 @@ function initEvents() {
     renderSettingsTab();
     showToast("Favorit borttagen");
   });
+
+  document.getElementById("saveDriveConfigBtn").addEventListener("click", () => {
+    const cur = getSettings();
+    const updated = saveSettings({
+      ...cur,
+      googleClientId: document.getElementById("googleClientIdInput").value.trim(),
+    });
+    updateDriveStatusLabels(updated);
+    showToast("Google Client ID sparat");
+  });
+
+  document.getElementById("settingsDriveSyncBtn").addEventListener("click", runDriveSync);
 
   document.getElementById("forceUpdateAppBtn").addEventListener("click", async () => {
     showToast("Hämtar senaste versionen...");

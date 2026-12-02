@@ -1,10 +1,11 @@
-const CACHE_NAME = "macroscale-v6";
+const CACHE_NAME = "macroscale-v7";
 const APP_SHELL = [
   "./",
   "./index.html",
   "./styles.css",
   "./db.js",
   "./barcode.js",
+  "./driveSync.js",
   "./gemini.js",
   "./app.js",
   "./manifest.json",
@@ -34,11 +35,13 @@ self.addEventListener("activate", (event) => {
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
 
-  // Never intercept or cache external APIs / barcode CDN
+  // Never intercept or cache external APIs / CDNs
   if (
     url.hostname.includes("generativelanguage.googleapis.com") ||
     url.hostname.includes("openfoodfacts.org") ||
-    url.hostname.includes("cdn.jsdelivr.net")
+    url.hostname.includes("cdn.jsdelivr.net") ||
+    url.hostname.includes("accounts.google.com") ||
+    url.hostname.includes("www.googleapis.com")
   ) {
     return;
   }

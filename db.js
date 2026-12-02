@@ -3,11 +3,14 @@
 const DB_NAME = "macroscale_db";
 const DB_VERSION = 1;
 const SETTINGS_KEY = "macroscale_settings_v1";
+const DELETED_KEY = "macroscale_deleted_v1";
 const RETIRED_MODELS = new Set(["gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.0-flash"]);
 
 export const DEFAULT_SETTINGS = {
   apiKey: "",
   model: "gemini-3.5-flash-lite",
+  googleClientId: "",
+  lastDriveSync: "",
   restTargets: {
     kcal: 2300,
     protein: 140,
@@ -35,6 +38,8 @@ export function getSettings() {
     return {
       apiKey: typeof parsed.apiKey === "string" ? parsed.apiKey : "",
       model,
+      googleClientId: typeof parsed.googleClientId === "string" ? parsed.googleClientId : "",
+      lastDriveSync: typeof parsed.lastDriveSync === "string" ? parsed.lastDriveSync : "",
       restTargets: { ...DEFAULT_SETTINGS.restTargets, ...(parsed.restTargets || {}) },
       trainingTargets: { ...DEFAULT_SETTINGS.trainingTargets, ...(parsed.trainingTargets || {}) },
     };
@@ -47,11 +52,51 @@ export function saveSettings(next) {
   const merged = {
     apiKey: typeof next.apiKey === "string" ? next.apiKey.trim() : "",
     model: next.model || DEFAULT_SETTINGS.model,
+    googleClientId: typeof next.googleClientId === "string" ? next.googleClientId.trim() : "",
+    lastDriveSync: typeof next.lastDriveSync === "string" ? next.lastDriveSync : "",
     restTargets: { ...DEFAULT_SETTINGS.restTargets, ...(next.restTargets || {}) },
     trainingTargets: { ...DEFAULT_SETTINGS.trainingTargets, ...(next.trainingTargets || {}) },
   };
   localStorage.setItem(SETTINGS_KEY, JSON.stringify(merged));
   return merged;
+}
+
+export function getDeletedIds() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(DELETED_KEY) || "{}");
+    return {
+      meals: Array.isArray(raw.meals) ? raw.meals : [],
+      favorites: Array.isArray(raw.favorites) ? raw.favorites : [],
+    };
+  } catch {
+    return { meals: [], favorites: [] };
+  }
+}
+
+function saveDeletedIds(obj) {
+  localStorage.setItem(
+    DELETED_KEY,
+    JSON.stringify({
+      meals: (obj.meals || []).slice(-300),
+      favorites: (obj.favorites || []).slice(-100),
+    })
+  );
+}
+
+export function recordDeletedMeal(id) {
+  const d = getDeletedIds();
+  if (!d.meals.includes(id)) {
+    d.meals.push(id);
+    saveDeletedIds(d);
+  }
+}
+
+export function recordDeletedFavorite(id) {
+  const d = getDeletedIds();
+  if (!d.favorites.includes(id)) {
+    d.favorites.push(id);
+    saveDeletedIds(d);
+  }
 }
 
 function openDB() {
@@ -103,13 +148,15 @@ export async function getMealsInRange(startDateKey, endDateKey) {
 }
 
 export async function saveMeal(meal) {
+  const stamped = { ...meal, updatedAt: Date.now() };
   const db = await openDB();
   const tx = db.transaction("meals", "readwrite");
-  await reqPromise(tx.objectStore("meals").put(meal));
-  return meal;
+  await reqPromise(tx.objectStore("meals").put(stamped));
+  return stamped;
 }
 
 export async function deleteMeal(id) {
+  recordDeletedMeal(id);
   const db = await openDB();
   const tx = db.transaction("meals", "readwrite");
   await reqPromise(tx.objectStore("meals").delete(id));
@@ -123,13 +170,15 @@ export async function getFavorites() {
 }
 
 export async function saveFavorite(fav) {
+  const stamped = { ...fav, updatedAt: Date.now() };
   const db = await openDB();
   const tx = db.transaction("favorites", "readwrite");
-  await reqPromise(tx.objectStore("favorites").put(fav));
-  return fav;
+  await reqPromise(tx.objectStore("favorites").put(stamped));
+  return stamped;
 }
 
 export async function deleteFavorite(id) {
+  recordDeletedFavorite(id);
   const db = await openDB();
   const tx = db.transaction("favorites", "readwrite");
   await reqPromise(tx.objectStore("favorites").delete(id));
@@ -249,4 +298,57 @@ export async function importBackup(data) {
       trainingTargets: data.targets.training || cur.trainingTargets,
     });
   }
+}
+
+export async function getSyncSnapshot() {
+  const [meals, favorites, dayModes] = await Promise.all([
+    getAllMeals(),
+    getFavorites(),
+    getAllDayModes(),
+  ]);
+  const settings = getSettings();
+  const del = getDeletedIds();
+  return {
+    meals,
+    favorites,
+    dayModes,
+    deletedMealIds: del.meals,
+    deletedFavIds: del.favorites,
+    targets: {
+      rest: settings.restTargets,
+      training: settings.trainingTargets,
+    },
+  };
+}
+
+export async function applySyncedState({ meals, favorites, dayModes, deletedMealIds, deletedFavIds, targets, syncedAt }) {
+  const db = await openDB();
+  const tx = db.transaction(["meals", "favorites", "dayModes"], "readwrite");
+  tx.objectStore("meals").clear();
+  for (const m of meals || []) {
+    tx.objectStore("meals").put(m);
+  }
+  tx.objectStore("favorites").clear();
+  for (const f of favorites || []) {
+    tx.objectStore("favorites").put(f);
+  }
+  tx.objectStore("dayModes").clear();
+  for (const [dateKey, mode] of Object.entries(dayModes || {})) {
+    tx.objectStore("dayModes").put({ dateKey, mode });
+  }
+
+  await new Promise((resolve, reject) => {
+    tx.oncomplete = resolve;
+    tx.onerror = () => reject(tx.error);
+  });
+
+  saveDeletedIds({ meals: deletedMealIds || [], favorites: deletedFavIds || [] });
+
+  const cur = getSettings();
+  saveSettings({
+    ...cur,
+    lastDriveSync: syncedAt || new Date().toISOString(),
+    restTargets: targets?.rest || cur.restTargets,
+    trainingTargets: targets?.training || cur.trainingTargets,
+  });
 }
