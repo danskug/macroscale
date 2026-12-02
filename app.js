@@ -374,6 +374,13 @@ async function renderToday() {
   }
 
   const plateIconSvg = `<svg class="svg-ico" style="width:20px;height:20px;color:var(--muted)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5"/></svg>`;
+  const mealTypeIcons = {
+    Frukost: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v4"/><path d="M4.93 10.93l1.41 1.41"/><path d="M2 18h2"/><path d="M20 18h2"/><path d="M19.07 10.93l-1.41 1.41"/><path d="M22 22H2"/><path d="M16 18a4 4 0 0 0-8 0"/></svg>`,
+    Lunch: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="M4.93 4.93l1.41 1.41"/><path d="M17.66 17.66l1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="M6.34 17.66l-1.41 1.41"/><path d="M19.07 4.93l-1.41 1.41"/></svg>`,
+    Mellanmål: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 8h1a4 4 0 1 1 0 8h-1"/><path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z"/><line x1="6" y1="2" x2="6" y2="4"/><line x1="10" y1="2" x2="10" y2="4"/><line x1="14" y1="2" x2="14" y2="4"/></svg>`,
+    Middag: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2v0a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/></svg>`,
+    Kvällsmål: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>`,
+  };
   const copySvg = `<svg class="svg-ico-sm" style="opacity:1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`;
   const starSvg = `<svg class="svg-ico-sm" style="opacity:1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`;
   const editSvg = `<svg class="svg-ico-sm" style="opacity:1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>`;
@@ -387,6 +394,7 @@ async function renderToday() {
           ? `<img src="${m.thumbnails[0]}" alt="${escapeHtml(m.title)}" class="meal-thumb" onerror="this.style.display='none'">`
           : `<div class="meal-thumb-placeholder">${plateIconSvg}</div>`;
       const timeStr = m.timeStr || "";
+      const typeIcon = mealTypeIcons[m.mealType] || mealTypeIcons.Middag;
       const itemsText = (m.items || [])
         .map((it) => `${escapeHtml(it.name)} (${Math.round(it.grams)} g · ${Math.round(it.kcal)} kcal)`)
         .join(" · ");
@@ -397,7 +405,10 @@ async function renderToday() {
           ${thumbHtml}
           <div class="meal-info">
             <h3 class="meal-title">${escapeHtml(m.title)}</h3>
-            <div class="meal-meta">${escapeHtml(displayMealType(m.mealType))}${timeStr ? ` · ${escapeHtml(timeStr)}` : ""}</div>
+            <div class="meal-meta">
+              <span class="meal-type-badge">${typeIcon}<span>${escapeHtml(displayMealType(m.mealType))}</span></span>
+              ${timeStr ? `<span class="meal-time-str">· ${escapeHtml(timeStr)}</span>` : ""}
+            </div>
           </div>
           <div class="meal-right-nums">
             <span class="meal-kcal-num">${Math.round(m.totals.kcal)} kcal</span>
@@ -493,6 +504,14 @@ async function renderLogRecipeStrip() {
     .join("");
 }
 
+function buildShortMealTitle(items) {
+  const list = (items || []).filter(Boolean);
+  if (list.length === 0) return "";
+  if (list.length === 1) return list[0].name;
+  const head = list.slice(0, 2).map((it) => it.name.split(" (")[0].trim());
+  return `${head.join(" + ")}${list.length > 2 ? "…" : ""}`;
+}
+
 function addItemsToLiveMeal(
   newItems,
   { titleHint = "", scaleSummary = "", confidence = "", thumbUrl = "" } = {}
@@ -508,20 +527,11 @@ function addItemsToLiveMeal(
 
   const titleEl = document.getElementById("reviewMealTitle");
   const curTitle = titleEl.value.trim();
+  const autoTitle = titleHint || buildShortMealTitle(state.reviewItems);
   if (!curTitle) {
-    titleEl.value =
-      titleHint ||
-      (state.reviewItems.length === 1
-        ? state.reviewItems[0].name
-        : `${displayMealType(state.mealType)} (${state.reviewItems
-            .slice(0, 2)
-            .map((it) => it.name.split(" (")[0])
-            .join(" + ")}${state.reviewItems.length > 2 ? "…" : ""})`);
+    titleEl.value = autoTitle;
   } else if (state.reviewItems.length > 1 && prevFirstName && curTitle === prevFirstName) {
-    titleEl.value = `${displayMealType(state.mealType)} (${state.reviewItems
-      .slice(0, 2)
-      .map((it) => it.name.split(" (")[0])
-      .join(" + ")}${state.reviewItems.length > 2 ? "…" : ""})`;
+    titleEl.value = buildShortMealTitle(state.reviewItems);
   }
 
   if (scaleSummary) {
@@ -1074,7 +1084,7 @@ async function runAiAnalysis(isRecalc = false) {
     const returnedItems = result.items || [];
     if (isRecalc) {
       document.getElementById("reviewMealTitle").value =
-        result.mealTitle || document.getElementById("reviewMealTitle").value || displayMealType(state.mealType);
+        result.mealTitle || document.getElementById("reviewMealTitle").value || buildShortMealTitle(returnedItems);
       state.reviewScaleSummary = result.scaleSummary || state.reviewScaleSummary;
       state.reviewConfidence = result.confidence || "medel";
       state.reviewItems = attachBase(returnedItems);
@@ -1378,13 +1388,14 @@ function renderFeedbackList() {
     .map((item) => {
       const kind = item.kind === "bug" ? "bug" : "idea";
       const badgeLbl = kind === "bug" ? t("feedbackKindBug") : t("feedbackKindIdea");
-      const dtStr = item.createdAt
-        ? new Date(item.createdAt).toLocaleDateString(loc, { month: "short", day: "numeric" })
+      const rawTs = item.createdAt || item.updatedAt;
+      const dtStr = rawTs
+        ? new Date(rawTs).toLocaleDateString(loc, { month: "short", day: "numeric" })
         : "";
       return `
-      <div class="feedback-item">
-        <div class="feedback-item-main">
-          <span class="feedback-badge is-${kind}">${escapeHtml(badgeLbl)}</span>
+      <div class="feedback-row">
+        <div class="feedback-meta">
+          <span class="feedback-kind-tag feedback-kind-${kind}">${escapeHtml(badgeLbl)}</span>
           <span class="feedback-text">${escapeHtml(item.text)}</span>
           ${dtStr ? `<span class="feedback-date">${escapeHtml(dtStr)}</span>` : ""}
         </div>
@@ -1408,22 +1419,24 @@ function renderErrorLogList() {
   listEl.innerHTML = logs
     .slice(0, 40)
     .map((entry) => {
-      const ts = entry.createdAt
-        ? new Date(entry.createdAt).toLocaleString(loc, {
+      const rawTs = entry.ts || entry.createdAt || entry.iso;
+      const ts = rawTs
+        ? new Date(rawTs).toLocaleString(loc, {
             month: "short",
             day: "numeric",
             hour: "2-digit",
             minute: "2-digit",
           })
         : "";
+      const cat = entry.category || entry.source || "app";
+      const codePart = entry.code ? ` · ${entry.code}` : "";
       return `
       <div class="error-log-row">
-        <div class="error-log-head">
-          <span class="error-log-source">${escapeHtml(entry.source || "app")}</span>
-          <span class="error-log-time">${escapeHtml(ts)}</span>
+        <div class="error-log-top">
+          <span>${escapeHtml(cat)}${escapeHtml(codePart)}</span>
+          <span>${escapeHtml(ts)}</span>
         </div>
-        <div class="error-log-msg">${escapeHtml(entry.message)}</div>
-        ${entry.context ? `<div class="error-log-ctx">${escapeHtml(entry.context)}</div>` : ""}
+        <div class="error-log-msg">${escapeHtml(entry.message)}${entry.context ? ` — ${escapeHtml(entry.context)}` : ""}</div>
       </div>`;
     })
     .join("");
@@ -2869,11 +2882,6 @@ function initEvents() {
     }
   });
 
-  document.getElementById("todayAddMealFab").addEventListener("click", () => {
-    if (state.editingMealId) resetLogDraft();
-    switchTab("log");
-  });
-
   document.querySelectorAll(".nav-btn").forEach((btn) => {
     btn.addEventListener("click", () => switchTab(btn.dataset.nav));
   });
@@ -3426,7 +3434,7 @@ function initEvents() {
   document.getElementById("recalcBtn").addEventListener("click", () => runAiAnalysis(true));
 
   document.getElementById("manualEntryBtn").addEventListener("click", () => {
-    document.getElementById("reviewMealTitle").value = displayMealType(state.mealType);
+    document.getElementById("reviewMealTitle").value = t("defaultFoodName");
     state.reviewScaleSummary = t("manualEntryLabel");
     state.reviewConfidence = t("confidenceManual");
     state.reviewItems = attachBase([
@@ -3733,7 +3741,10 @@ function initEvents() {
     }
     const cleanItems = state.reviewItems.map(({ _base, ...rest }) => rest);
     const totals = computeTotalsFromItems(cleanItems);
-    const title = document.getElementById("reviewMealTitle").value.trim() || displayMealType(state.mealType);
+    const title =
+      document.getElementById("reviewMealTitle").value.trim() ||
+      buildShortMealTitle(cleanItems) ||
+      displayMealType(state.mealType);
     const now = new Date();
     const thumbs = getAllLogThumbnails();
 
@@ -3886,10 +3897,13 @@ function initEvents() {
       return;
     }
     const text = logs
-      .map(
-        (entry) =>
-          `[${new Date(entry.createdAt).toISOString()}] (${entry.source}) ${entry.message}${entry.context ? ` | ${entry.context}` : ""}`
-      )
+      .map((entry) => {
+        const rawTs = entry.ts || entry.createdAt;
+        const iso = entry.iso || (rawTs ? new Date(rawTs).toISOString() : "");
+        const cat = entry.category || entry.source || "app";
+        const code = entry.code ? ` ${entry.code}` : "";
+        return `[${iso}] (${cat}${code}) ${entry.message}${entry.context ? ` | ${entry.context}` : ""}`;
+      })
       .join("\n");
     try {
       await navigator.clipboard.writeText(text);

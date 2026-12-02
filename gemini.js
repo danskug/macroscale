@@ -206,8 +206,9 @@ function buildPrompt({ mealType, userNote, imageCount, previousItems, correction
       "",
       "GRUNDREGLER FÖR VÄGOMGÅNGAR (BUCKETS):",
       "- Varje vägomgång nedan är en EGEN tallrik, skål eller uppvägningssekvens. Blanda ALDRIG ihop vågsiffror från en omgång med en annan omgång.",
-      "- Kombinera alla ingredienser från samtliga omgångar till EN samlad lista i 'items' och ge en tydlig helhetstitel i 'mealTitle'.",
+      "- Kombinera alla ingredienser från samtliga omgångar till EN samlad lista i 'items' och ge en kort beskrivande titel i 'mealTitle' (ENDAST matens namn, upprepa INTE måltidstypen som Frukost/Lunch/Middag i titeln).",
       "- I 'scaleSummary': sammanfatta kort vad vågen visade per omgång.",
+      "- BUTIKSVÅG & SALLADSBAR (t.ex. Prisma Bizerba / Picadeli): Om en vågdisplay visar kilogram med decimal (t.ex. '0,104 kg' = 104 g), räkna om till gram. Om bilden visar en salladsbar-skål i kartong/plast på en butiksvåg där Taara är tom/0, dra endast av ca 25 g för pappskålen (inte 250-600 g som för porslinstallrik).",
       "- Om en bild visar näringsdeklaration/förpackning: använd exakt värdena per 100 g och sätt basis = 'etikett'.",
       "- Avrunda makron rimligt (kcal som heltal, övriga med max 1 decimal).",
       outLangLine,
@@ -290,6 +291,12 @@ function buildPrompt({ mealType, userNote, imageCount, previousItems, correction
         `Tidigare lista var: ${JSON.stringify(previousItems)}`,
         `Användarens rättelse: "${correctionNote.trim()}"`,
         "Uppdatera och räkna om listan utifrån omgångarna och denna rättelse."
+      );
+    } else if (correctionNote && correctionNote.trim()) {
+      lines.push(
+        "",
+        "ANVÄNDARENS INSTRUKTION / KONTEXT TILL ANALYSEN:",
+        `"${correctionNote.trim()}"`
       );
     }
 
