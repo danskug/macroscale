@@ -3,11 +3,11 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-  <meta name="theme-color" content="#0B0F17">
+  <meta name="theme-color" content="#000000">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <meta name="apple-mobile-web-app-title" content="MacroScale">
-  <title>MacroScale – Kost &amp; Våg</title>
+  <title>MacroScale</title>
   <link rel="manifest" href="./manifest.json">
   <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
   <link rel="icon" type="image/png" href="./icons/icon-192.png">
@@ -15,157 +15,138 @@
 </head>
 <body>
   <div class="app-shell">
-    <!-- Top Header -->
-    <header class="topbar">
-      <div class="topbar-brand">
-        <img src="./icons/icon-192.png" alt="MacroScale" class="brand-logo">
-        <div>
-          <h1 class="brand-title">MacroScale</h1>
-          <p class="brand-sub" id="topbarSubtitle">Kost &amp; Våg</p>
-        </div>
-      </div>
-      <div class="topbar-actions" id="dayModeWrap">
-        <div class="mode-switch" role="group" aria-label="Dagstyp">
-          <button type="button" class="mode-btn" id="modeRestBtn" data-mode="rest">Vilodag</button>
-          <button type="button" class="mode-btn" id="modeTrainBtn" data-mode="training">Träningsdag</button>
-        </div>
-      </div>
-    </header>
-
-    <!-- Main Scroll Area -->
     <main class="main-content">
       <!-- TAB 1: IDAG -->
       <section class="tab-panel active" id="tabToday" data-tab="today">
-        <div class="date-nav">
-          <button type="button" class="icon-circle-btn" id="prevDayBtn" aria-label="Föregående dag">
-            <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
-          </button>
-          <button type="button" class="date-label-btn" id="todayDateLabel" aria-label="Öppna kalender">
-            <svg class="svg-ico svg-cal" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-            <span id="todayDateText">Idag</span>
-            <svg class="svg-ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
-          </button>
-          <button type="button" class="icon-circle-btn" id="nextDayBtn" aria-label="Nästa dag">
-            <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
-          </button>
-        </div>
+        <header class="view-header">
+          <div class="date-cluster">
+            <button type="button" class="nav-chevron-btn" id="prevDayBtn" aria-label="Föregående dag">
+              <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+            </button>
+            <button type="button" class="date-pill-btn" id="todayDateLabel" aria-label="Öppna kalender">
+              <svg class="svg-ico svg-cal" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+              <span id="todayDateText">Idag</span>
+              <svg class="svg-ico-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+            </button>
+            <button type="button" class="nav-chevron-btn" id="nextDayBtn" aria-label="Nästa dag">
+              <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+            </button>
+          </div>
 
-        <!-- Daily Summary Card -->
-        <div class="card summary-card">
-          <div class="ring-row">
+          <div class="mode-switch" role="group" aria-label="Dagstyp">
+            <button type="button" class="mode-btn" id="modeRestBtn" data-mode="rest">Vila</button>
+            <button type="button" class="mode-btn" id="modeTrainBtn" data-mode="training">Träning</button>
+          </div>
+        </header>
+
+        <!-- Hero Calorie & Macro Card -->
+        <div class="card hero-card">
+          <div class="hero-top">
             <div class="ring-wrap">
               <svg viewBox="0 0 120 120" class="kcal-ring">
-                <circle cx="60" cy="60" r="50" class="ring-track"></circle>
-                <circle cx="60" cy="60" r="50" class="ring-fill" id="kcalRingFill"></circle>
+                <circle cx="60" cy="60" r="52" class="ring-track"></circle>
+                <circle cx="60" cy="60" r="52" class="ring-fill" id="kcalRingFill"></circle>
               </svg>
               <div class="ring-center">
                 <span class="ring-value" id="kcalConsumed">0</span>
-                <span class="ring-unit">av <span id="kcalTarget">2300</span> kcal</span>
+                <span class="ring-unit">av <span id="kcalTarget">2300</span></span>
               </div>
             </div>
-            <div class="kcal-stats">
-              <div class="stat-line">
-                <span class="stat-label">Kvar idag</span>
-                <strong class="stat-num" id="kcalRemaining">2300 kcal</strong>
+
+            <div class="hero-right">
+              <div class="kcal-rem-block">
+                <span class="hero-label">Kvar idag</span>
+                <strong class="hero-kcal-rem" id="kcalRemaining">2300 kcal</strong>
               </div>
-              <div class="stat-line">
-                <span class="stat-label">Dagsläge</span>
-                <span class="pill-tag" id="dayModeBadge">Vilodag</span>
-              </div>
-              <div class="stat-line">
-                <span class="stat-label">Måltider</span>
-                <strong id="mealCountLabel">0 st</strong>
+              <div class="protein-hero">
+                <div class="protein-hero-head">
+                  <span class="hero-label" style="color:var(--emerald)">Protein</span>
+                  <span class="macro-val" id="proteinVal">0 / 140 g</span>
+                </div>
+                <div class="bar-track bar-track-lg"><div class="bar-fill bar-protein" id="proteinBar"></div></div>
+                <span class="protein-rem-sub" id="proteinRem">140 g kvar</span>
               </div>
             </div>
           </div>
 
-          <div class="macro-bars">
-            <div class="macro-row">
-              <div class="macro-head">
-                <span class="macro-name protein-dot">Protein</span>
-                <span class="macro-val" id="proteinVal">0 / 140 g</span>
+          <div class="mini-macros-row">
+            <div class="mini-macro">
+              <div class="mini-macro-head">
+                <span>Kolh.</span>
+                <span id="carbsVal">0/245g</span>
               </div>
-              <div class="bar-track"><div class="bar-fill bar-protein" id="proteinBar"></div></div>
+              <div class="bar-track bar-track-sm"><div class="bar-fill bar-carbs" id="carbsBar"></div></div>
             </div>
-            <div class="macro-row">
-              <div class="macro-head">
-                <span class="macro-name carbs-dot">Kolhydrater</span>
-                <span class="macro-val" id="carbsVal">0 / 245 g</span>
+            <div class="mini-macro">
+              <div class="mini-macro-head">
+                <span>Fett</span>
+                <span id="fatVal">0/75g</span>
               </div>
-              <div class="bar-track"><div class="bar-fill bar-carbs" id="carbsBar"></div></div>
+              <div class="bar-track bar-track-sm"><div class="bar-fill bar-fat" id="fatBar"></div></div>
             </div>
-            <div class="macro-row">
-              <div class="macro-head">
-                <span class="macro-name fat-dot">Fett</span>
-                <span class="macro-val" id="fatVal">0 / 75 g</span>
+            <div class="mini-macro">
+              <div class="mini-macro-head">
+                <span>Fiber</span>
+                <span id="fiberVal">0/30g</span>
               </div>
-              <div class="bar-track"><div class="bar-fill bar-fat" id="fatBar"></div></div>
-            </div>
-            <div class="macro-row">
-              <div class="macro-head">
-                <span class="macro-name fiber-dot">Fiber</span>
-                <span class="macro-val" id="fiberVal">0 / 30 g</span>
-              </div>
-              <div class="bar-track"><div class="bar-fill bar-fiber" id="fiberBar"></div></div>
+              <div class="bar-track bar-track-sm"><div class="bar-fill bar-fiber" id="fiberBar"></div></div>
             </div>
           </div>
         </div>
 
         <!-- Quick Favorites Strip -->
         <div class="section-block" id="favoritesStripBlock">
-          <div class="section-head">
-            <h2>Snabbval &amp; Favoriter</h2>
-            <span class="muted-hint">1-klicks loggning</span>
-          </div>
           <div class="chips-scroll" id="favoritesStrip"></div>
         </div>
 
-        <!-- Today's Meals -->
+        <!-- Today's Quiet Meals -->
         <div class="section-block">
           <div class="section-head">
-            <h2>Dagens måltider</h2>
-            <button type="button" class="text-btn" id="quickAddFromTodayBtn">+ Ny måltid</button>
+            <h2>Måltider</h2>
           </div>
           <div id="todayMealsList" class="meals-list"></div>
         </div>
       </section>
 
-      <!-- TAB 2: + LOGGA -->
+      <!-- TAB 2: LOGGA -->
       <section class="tab-panel" id="tabLog" data-tab="log">
+        <header class="view-header">
+          <h1 class="view-title" id="logFormHeading">Logga</h1>
+          <div class="header-right-actions">
+            <button type="button" class="pill-action-btn" id="manualEntryBtn">+ Manuell</button>
+            <button type="button" class="pill-action-btn hidden" id="cancelEditBtn">Avbryt</button>
+          </div>
+        </header>
+
         <div class="alert-banner hidden" id="missingKeyBanner">
           <div>
             <strong>Gemini API-nyckel saknas</strong>
-            <p>Klistra in din nyckel en gång i Inställningar för att aktivera kameraanalysen.</p>
+            <p>Lägg in nyckeln en gång under Inställningar.</p>
           </div>
           <button type="button" class="btn btn-sm btn-primary" id="goSettingsBannerBtn">Öppna</button>
         </div>
 
-        <div class="card">
-          <div class="card-title-row">
-            <h2 id="logFormHeading">Ny måltid</h2>
-            <button type="button" class="text-btn hidden" id="cancelEditBtn">Avbryt redigering</button>
-          </div>
-
-          <!-- Meal Type Selector (5 icon buttons on one row) -->
+        <div class="card log-card">
+          <!-- Meal Type Selector (5 crisp icons on one row) -->
           <div class="meal-type-pills" id="mealTypePills">
             <button type="button" class="type-pill" data-type="Frukost">
-              <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v4"/><path d="M4.93 10.93l1.41 1.41"/><path d="M2 18h2"/><path d="M20 18h2"/><path d="M19.07 10.93l-1.41 1.41"/><path d="M22 22H2"/><path d="M16 18a4 4 0 0 0-8 0"/></svg>
+              <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v4"/><path d="M4.93 10.93l1.41 1.41"/><path d="M2 18h2"/><path d="M20 18h2"/><path d="M19.07 10.93l-1.41 1.41"/><path d="M22 22H2"/><path d="M16 18a4 4 0 0 0-8 0"/></svg>
               <span>Frukost</span>
             </button>
             <button type="button" class="type-pill" data-type="Lunch">
-              <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="M4.93 4.93l1.41 1.41"/><path d="M17.66 17.66l1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="M6.34 17.66l-1.41 1.41"/><path d="M19.07 4.93l-1.41 1.41"/></svg>
+              <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="M4.93 4.93l1.41 1.41"/><path d="M17.66 17.66l1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="M6.34 17.66l-1.41 1.41"/><path d="M19.07 4.93l-1.41 1.41"/></svg>
               <span>Lunch</span>
             </button>
             <button type="button" class="type-pill" data-type="Mellanmål">
-              <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M17 8h1a4 4 0 1 1 0 8h-1"/><path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z"/><line x1="6" y1="2" x2="6" y2="4"/><line x1="10" y1="2" x2="10" y2="4"/><line x1="14" y1="2" x2="14" y2="4"/></svg>
+              <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 8h1a4 4 0 1 1 0 8h-1"/><path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z"/><line x1="6" y1="2" x2="6" y2="4"/><line x1="10" y1="2" x2="10" y2="4"/><line x1="14" y1="2" x2="14" y2="4"/></svg>
               <span>Mellanmål</span>
             </button>
             <button type="button" class="type-pill" data-type="Middag">
-              <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2v0a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/></svg>
+              <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2v0a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/></svg>
               <span>Middag</span>
             </button>
             <button type="button" class="type-pill" data-type="Kvällsmål">
-              <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+              <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
               <span>Kvällsmål</span>
             </button>
           </div>
@@ -177,7 +158,7 @@
               <span>Ta foto</span>
             </button>
             <button type="button" class="photo-btn photo-btn-laser" id="openBarcodeBtn">
-              <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5v14M7 5v14M11 5v14M16 5v14M21 5v14" stroke="currentColor"/><line x1="1" y1="12" x2="23" y2="12" stroke="#ef4444" stroke-width="2.4"/></svg>
+              <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5v14M7 5v14M11 5v14M16 5v14M21 5v14" stroke="currentColor"/><line x1="1" y1="12" x2="23" y2="12" stroke="#ff453a" stroke-width="2.4"/></svg>
               <span>Skanna kod</span>
             </button>
             <label class="photo-btn photo-btn-secondary">
@@ -186,10 +167,10 @@
               <span>Välj bilder</span>
             </label>
           </div>
+
           <div class="native-cam-row">
-            <label for="cameraInput" class="native-cam-link">eller öppna iPhones systemkamera direkt</label>
+            <label for="cameraInput" class="native-cam-link">eller öppna systemkameran</label>
           </div>
-          <p class="helper-text">Tips: Skanna burk/förpackning med streckkod och fota sedan köksvågen (upp till 6 bilder), så räknas exakta makron ut automatiskt.</p>
 
           <!-- Queued Photos Preview -->
           <div class="photo-queue hidden" id="photoQueue"></div>
@@ -197,23 +178,21 @@
           <!-- Scanned Barcode Components -->
           <div class="scanned-wrap hidden" id="scannedProductsWrap">
             <div class="scanned-head">
-              <span>Skannade produkter (till denna måltid)</span>
+              <span>Skannade produkter</span>
             </div>
             <div id="scannedProductsList" class="scanned-list"></div>
-            <button type="button" class="btn btn-secondary btn-full btn-sm" id="useScannedDirectBtn">Lägg skannade direkt i listan (utan foto)</button>
+            <button type="button" class="btn btn-secondary btn-full btn-sm" id="useScannedDirectBtn">Lägg i listan utan foto</button>
           </div>
 
-          <!-- Optional Note -->
-          <label class="field-label" for="mealNoteInput">Kommentar / diktering (valfritt)</label>
-          <textarea id="mealNoteInput" class="input-field" rows="2" placeholder="T.ex. nollställde vågen mellan stegen, stekt i 10 g olivolja, Valio PROfeel..."></textarea>
+          <!-- Compact Note -->
+          <input type="text" id="mealNoteInput" class="input-field input-compact" placeholder="Kommentar (valfritt, t.ex. 10 g olivolja)">
 
-          <!-- Analyze Actions -->
-          <div class="analyze-actions">
+          <!-- Analyze Button (shown once images are queued) -->
+          <div class="analyze-actions hidden" id="analyzeActionsWrap">
             <button type="button" class="btn btn-primary btn-full" id="analyzeBtn">
               <svg class="svg-ico" id="analyzeBtnIco" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.8L19.5 10l-5.6 1.2L12 17l-1.9-5.8L4.5 10l5.6-1.2L12 3z"/><path d="M5 19l1-3 3-1-3-1-1-3-1 3-3 1 3 1 1 3z"/></svg>
               <span id="analyzeBtnLabel">Analysera med AI</span>
             </button>
-            <button type="button" class="btn btn-ghost btn-full" id="manualEntryBtn">Lägg till manuellt utan foto</button>
           </div>
 
           <div class="error-box hidden" id="analyzeErrorBox"></div>
@@ -226,9 +205,7 @@
             <span class="confidence-pill" id="confidenceBadge">Våg</span>
           </div>
 
-          <label class="field-label" for="reviewMealTitle">Måltidsnamn</label>
-          <input type="text" id="reviewMealTitle" class="input-field" placeholder="T.ex. Kyckling med ris och broccoli">
-
+          <input type="text" id="reviewMealTitle" class="input-field" placeholder="Måltidsnamn">
           <p class="scale-summary hidden" id="scaleSummaryText"></p>
 
           <!-- Live Meal Total Strip -->
@@ -240,9 +217,9 @@
             <div><strong id="revFiber">0g</strong><span>fiber</span></div>
           </div>
 
-          <!-- Ingredient Items -->
+          <!-- Compact Ingredient Items -->
           <div class="items-header">
-            <span>Ingredienser (ändra gram → makron skalar automatiskt)</span>
+            <span>Ingredienser</span>
             <div class="items-header-actions">
               <button type="button" class="text-btn" id="reviewScanBarcodeBtn">+ Skanna</button>
               <button type="button" class="text-btn" id="addItemRowBtn">+ Rad</button>
@@ -252,9 +229,8 @@
 
           <!-- AI Re-calculate Box -->
           <div class="recalc-box hidden" id="recalcBox">
-            <label class="field-label" for="recalcInput">Behöver något rättas av AI?</label>
             <div class="recalc-row">
-              <input type="text" id="recalcInput" class="input-field" placeholder="T.ex. lägg till 10 g olivolja eller skålen vägde 300 g">
+              <input type="text" id="recalcInput" class="input-field" placeholder="Rättelse till AI (t.ex. +10 g smör)">
               <button type="button" class="btn btn-secondary" id="recalcBtn">Räkna om</button>
             </div>
           </div>
@@ -273,15 +249,21 @@
 
       <!-- TAB 3: VECKA -->
       <section class="tab-panel" id="tabWeek" data-tab="week">
-        <div class="card">
-          <div class="card-title-row">
-            <h2>Senaste 7 dagarna</h2>
-            <span class="muted-hint" id="weekRangeLabel"></span>
+        <header class="view-header">
+          <div>
+            <h1 class="view-title">Vecka</h1>
+            <p class="view-sub" id="weekRangeLabel"></p>
           </div>
+          <button type="button" class="pill-action-btn pill-sync-btn" id="weekDriveSyncBtn">
+            <svg class="svg-ico-sm" style="opacity:1;color:var(--emerald)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L2 19h7l3-5 3 5h7L12 2z"/></svg>
+            <span>Synka</span>
+          </button>
+        </header>
 
+        <div class="card">
           <div class="kpi-grid">
             <div class="kpi-tile">
-              <span class="kpi-label">Snitt kcal / dag</span>
+              <span class="kpi-label">Snitt kcal</span>
               <strong class="kpi-val" id="weekAvgKcal">0</strong>
             </div>
             <div class="kpi-tile">
@@ -299,13 +281,13 @@
           </div>
 
           <div class="chart-wrap">
-            <p class="chart-caption">Kalorier per dag (streckad linje = snittmål)</p>
-            <svg id="weekKcalChart" viewBox="0 0 360 150" class="week-svg"></svg>
+            <p class="chart-caption">Kalorier per dag</p>
+            <svg id="weekKcalChart" viewBox="0 0 360 142" class="week-svg"></svg>
           </div>
 
           <div class="chart-wrap">
-            <p class="chart-caption">Protein per dag (streckad linje = proteinmål)</p>
-            <svg id="weekProteinChart" viewBox="0 0 360 130" class="week-svg"></svg>
+            <p class="chart-caption">Protein per dag</p>
+            <svg id="weekProteinChart" viewBox="0 0 360 124" class="week-svg"></svg>
           </div>
         </div>
 
@@ -315,31 +297,30 @@
         </div>
 
         <div class="card">
-          <h2>Exportera &amp; Backup</h2>
-          <p class="helper-text">Exportera dina 7 dagar som lätt JSON eller CSV via iPhones Dela-meny (t.ex. till Google Drive eller hit för analys).</p>
-          <label class="checkbox-row">
+          <div class="card-title-row">
+            <h2>Exportera &amp; Backup</h2>
+            <span class="muted-hint" id="driveSyncStatusWeek"></span>
+          </div>
+          <label class="checkbox-row" style="margin-top:4px">
             <input type="checkbox" id="exportPhotosCheck">
-            <span>Inkludera små miniatyrfoton i JSON-export</span>
+            <span>Inkludera små foton i JSON-export</span>
           </label>
           <div class="export-btns">
-            <button type="button" class="btn btn-primary btn-full" id="weekDriveSyncBtn">
-              <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L2 19h7l3-5 3 5h7L12 2z"/></svg>
-              <span>Synka med Google Drive</span>
-            </button>
-            <p class="helper-text" id="driveSyncStatusWeek" style="margin-top:0"></p>
-            <button type="button" class="btn btn-secondary btn-full" id="export7JsonBtn">
-              <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>
-              <span>Dela / Exportera 7 dagar (JSON)</span>
-            </button>
-            <button type="button" class="btn btn-secondary btn-full" id="export7CsvBtn">
-              <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="16" y2="17"/></svg>
-              <span>Dela / Exportera 7 dagar (CSV)</span>
-            </button>
-            <div class="btn-pair">
+            <div class="btn-pair" style="margin-top:0">
+              <button type="button" class="btn btn-secondary" id="export7JsonBtn">
+                <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>
+                <span>7 dagar JSON</span>
+              </button>
+              <button type="button" class="btn btn-secondary" id="export7CsvBtn">
+                <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="16" y2="17"/></svg>
+                <span>7 dagar CSV</span>
+              </button>
+            </div>
+            <div class="btn-pair" style="margin-top:0">
               <button type="button" class="btn btn-ghost" id="exportFullBackupBtn">Full backup</button>
               <label class="btn btn-ghost import-label">
                 <input type="file" accept="application/json,.json" id="importBackupInput" class="sr-only">
-                <span>Importera backup</span>
+                <span>Importera</span>
               </label>
             </div>
           </div>
@@ -348,92 +329,122 @@
 
       <!-- TAB 4: INSTÄLLNINGAR -->
       <section class="tab-panel" id="tabSettings" data-tab="settings">
+        <header class="view-header">
+          <h1 class="view-title">Inställningar</h1>
+          <span class="version-pill">v2.0</span>
+        </header>
+
+        <!-- Accordion 1: Gemini AI -->
+        <details class="card accordion" id="accAi">
+          <summary class="accordion-sum">
+            <span class="acc-title">Gemini AI</span>
+            <span class="acc-meta-wrap">
+              <span class="acc-status" id="accAiStatus">Saknar nyckel</span>
+              <svg class="acc-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+            </span>
+          </summary>
+          <div class="accordion-body">
+            <label class="field-label" for="apiKeyInput">Gemini API-nyckel</label>
+            <div class="input-with-btn">
+              <input type="password" id="apiKeyInput" class="input-field" placeholder="AQ... eller AIza..." autocomplete="off" spellcheck="false">
+              <button type="button" class="btn btn-ghost btn-sm" id="toggleKeyVisBtn">Visa</button>
+            </div>
+
+            <label class="field-label" for="modelSelect">AI-modell</label>
+            <select id="modelSelect" class="input-field">
+              <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (Supersnabb)</option>
+              <option value="gemini-3.5-flash">gemini-3.5-flash (Extra noggrann)</option>
+              <option value="gemini-3.1-flash-lite">gemini-3.1-flash-lite (Reserv)</option>
+              <option value="gemini-3.1-pro-preview">gemini-3.1-pro-preview (Max precision)</option>
+            </select>
+
+            <div class="btn-pair">
+              <button type="button" class="btn btn-primary" id="saveApiBtn">Spara nyckel</button>
+              <button type="button" class="btn btn-secondary" id="testApiBtn">Testa</button>
+            </div>
+            <p class="status-msg hidden" id="apiTestStatus"></p>
+            <p class="helper-text">Nyckel skapas i <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a> och sparas enbart lokalt.</p>
+          </div>
+        </details>
+
+        <!-- Accordion 2: Google Drive Sync -->
+        <details class="card accordion" id="accDrive">
+          <summary class="accordion-sum">
+            <span class="acc-title">Google Drive-synk</span>
+            <span class="acc-meta-wrap">
+              <span class="acc-status" id="accDriveStatus">Ej kopplad</span>
+              <svg class="acc-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+            </span>
+          </summary>
+          <div class="accordion-body">
+            <label class="field-label" for="googleClientIdInput">Google OAuth Client ID</label>
+            <input type="text" id="googleClientIdInput" class="input-field" placeholder="...apps.googleusercontent.com" autocomplete="off" spellcheck="false">
+            <div class="btn-pair">
+              <button type="button" class="btn btn-secondary" id="saveDriveConfigBtn">Spara ID</button>
+              <button type="button" class="btn btn-primary" id="settingsDriveSyncBtn">Synka nu</button>
+            </div>
+            <p class="helper-text" id="driveSyncStatusSettings"></p>
+          </div>
+        </details>
+
+        <!-- Accordion 3: Daily Targets -->
+        <details class="card accordion" id="accTargets">
+          <summary class="accordion-sum">
+            <span class="acc-title">Dagliga mål</span>
+            <span class="acc-meta-wrap">
+              <span class="acc-status" id="accTargetsStatus">2300 / 2550 kcal</span>
+              <svg class="acc-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+            </span>
+          </summary>
+          <div class="accordion-body">
+            <h3 class="subhead" style="margin-top:4px">Vilodag</h3>
+            <div class="target-grid">
+              <div><label class="mini-label" for="restKcal">Kcal</label><input type="number" id="restKcal" class="input-field"></div>
+              <div><label class="mini-label" for="restProtein">Protein</label><input type="number" id="restProtein" class="input-field"></div>
+              <div><label class="mini-label" for="restCarbs">Kolh.</label><input type="number" id="restCarbs" class="input-field"></div>
+              <div><label class="mini-label" for="restFat">Fett</label><input type="number" id="restFat" class="input-field"></div>
+              <div><label class="mini-label" for="restFiber">Fiber</label><input type="number" id="restFiber" class="input-field"></div>
+            </div>
+
+            <h3 class="subhead">Träningsdag</h3>
+            <div class="target-grid">
+              <div><label class="mini-label" for="trainKcal">Kcal</label><input type="number" id="trainKcal" class="input-field"></div>
+              <div><label class="mini-label" for="trainProtein">Protein</label><input type="number" id="trainProtein" class="input-field"></div>
+              <div><label class="mini-label" for="trainCarbs">Kolh.</label><input type="number" id="trainCarbs" class="input-field"></div>
+              <div><label class="mini-label" for="trainFat">Fett</label><input type="number" id="trainFat" class="input-field"></div>
+              <div><label class="mini-label" for="trainFiber">Fiber</label><input type="number" id="trainFiber" class="input-field"></div>
+            </div>
+
+            <div class="btn-pair">
+              <button type="button" class="btn btn-primary" id="saveTargetsBtn">Spara mål</button>
+              <button type="button" class="btn btn-ghost" id="resetTargetsBtn">Återställ Puhti</button>
+            </div>
+          </div>
+        </details>
+
+        <!-- Accordion 4: Favorites -->
+        <details class="card accordion" id="accFavs">
+          <summary class="accordion-sum">
+            <span class="acc-title">Favoriter</span>
+            <span class="acc-meta-wrap">
+              <span class="acc-status" id="accFavsStatus">0 st</span>
+              <svg class="acc-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+            </span>
+          </summary>
+          <div class="accordion-body">
+            <div id="manageFavoritesList" class="fav-manage-list"></div>
+          </div>
+        </details>
+
+        <!-- Compact Utilities -->
         <div class="card">
-          <h2>Gemini AI-koppling</h2>
-          <p class="helper-text">Din nyckel sparas enbart lokalt i den här telefonen (<code>localStorage</code>) och skickas aldrig till GitHub.</p>
-
-          <label class="field-label" for="apiKeyInput">Gemini API-nyckel</label>
-          <div class="input-with-btn">
-            <input type="password" id="apiKeyInput" class="input-field" placeholder="AQ... eller AIza..." autocomplete="off" spellcheck="false">
-            <button type="button" class="btn btn-ghost btn-sm" id="toggleKeyVisBtn">Visa</button>
+          <div class="export-btns">
+            <button type="button" class="btn btn-secondary btn-full" id="forceUpdateAppBtn">
+              <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+              <span>Uppdatera &amp; ladda om appen</span>
+            </button>
+            <button type="button" class="btn btn-danger btn-full" id="clearAllDataBtn">Rensa all lokal matlogg</button>
           </div>
-
-          <label class="field-label" for="modelSelect">AI-modell</label>
-          <select id="modelSelect" class="input-field">
-            <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (Rekommenderad – supersnabb)</option>
-            <option value="gemini-3.5-flash">gemini-3.5-flash (Extra noggrann)</option>
-            <option value="gemini-3.1-flash-lite">gemini-3.1-flash-lite (Reserv)</option>
-            <option value="gemini-3.1-pro-preview">gemini-3.1-pro-preview (Maximal precision)</option>
-          </select>
-
-          <div class="btn-pair">
-            <button type="button" class="btn btn-primary" id="saveApiBtn">Spara nyckel</button>
-            <button type="button" class="btn btn-secondary" id="testApiBtn">Testa koppling</button>
-          </div>
-          <p class="status-msg hidden" id="apiTestStatus"></p>
-          <p class="helper-text">Hämta nyckel gratis i <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a>.</p>
-        </div>
-
-        <div class="card">
-          <div class="card-title-row">
-            <h2>Dagliga mål (Puhti-baslinje)</h2>
-            <button type="button" class="text-btn" id="resetTargetsBtn">Återställ Puhti</button>
-          </div>
-
-          <h3 class="subhead">Vilodag</h3>
-          <div class="target-grid">
-            <div><label class="mini-label" for="restKcal">Kcal</label><input type="number" id="restKcal" class="input-field"></div>
-            <div><label class="mini-label" for="restProtein">Protein (g)</label><input type="number" id="restProtein" class="input-field"></div>
-            <div><label class="mini-label" for="restCarbs">Kolh. (g)</label><input type="number" id="restCarbs" class="input-field"></div>
-            <div><label class="mini-label" for="restFat">Fett (g)</label><input type="number" id="restFat" class="input-field"></div>
-            <div><label class="mini-label" for="restFiber">Fiber (g)</label><input type="number" id="restFiber" class="input-field"></div>
-          </div>
-
-          <h3 class="subhead">Träningsdag</h3>
-          <div class="target-grid">
-            <div><label class="mini-label" for="trainKcal">Kcal</label><input type="number" id="trainKcal" class="input-field"></div>
-            <div><label class="mini-label" for="trainProtein">Protein (g)</label><input type="number" id="trainProtein" class="input-field"></div>
-            <div><label class="mini-label" for="trainCarbs">Kolh. (g)</label><input type="number" id="trainCarbs" class="input-field"></div>
-            <div><label class="mini-label" for="trainFat">Fett (g)</label><input type="number" id="trainFat" class="input-field"></div>
-            <div><label class="mini-label" for="trainFiber">Fiber (g)</label><input type="number" id="trainFiber" class="input-field"></div>
-          </div>
-
-          <button type="button" class="btn btn-primary btn-full" id="saveTargetsBtn">Spara mål</button>
-        </div>
-
-        <div class="card">
-          <h2>Sparade favoriter</h2>
-          <div id="manageFavoritesList" class="fav-manage-list"></div>
-        </div>
-
-        <div class="card">
-          <h2>Google Drive-synk</h2>
-          <p class="helper-text">Synkar matlogg och favoriter till filen <code>macroscale_sync.json</code> på din Google Drive (behörighet endast till appens egen fil).</p>
-          <label class="field-label" for="googleClientIdInput">Google OAuth Client ID (Web application)</label>
-          <input type="text" id="googleClientIdInput" class="input-field" placeholder="...apps.googleusercontent.com" autocomplete="off" spellcheck="false">
-          <div class="btn-pair">
-            <button type="button" class="btn btn-secondary" id="saveDriveConfigBtn">Spara ID</button>
-            <button type="button" class="btn btn-primary" id="settingsDriveSyncBtn">Synka nu</button>
-          </div>
-          <p class="helper-text" id="driveSyncStatusSettings"></p>
-        </div>
-
-        <div class="card">
-          <div class="card-title-row">
-            <h2>App-uppdatering</h2>
-            <span class="muted-hint">Version 1.7</span>
-          </div>
-          <p class="helper-text" style="margin-bottom:10px">Hämtar senaste koden direkt utan att rensa din API-nyckel eller matlogg.</p>
-          <button type="button" class="btn btn-secondary btn-full" id="forceUpdateAppBtn">
-            <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
-            <span>Uppdatera &amp; ladda om appen</span>
-          </button>
-        </div>
-
-        <div class="card danger-card">
-          <h2>Rensa lokal data</h2>
-          <p class="helper-text">Tar bort alla loggade måltider och favoriter på denna enhet (API-nyckeln sparas).</p>
-          <button type="button" class="btn btn-danger btn-full" id="clearAllDataBtn">Rensa all matlogg</button>
         </div>
       </section>
     </main>
@@ -444,7 +455,7 @@
         <svg class="nav-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg>
         <span class="nav-label">Idag</span>
       </button>
-      <button type="button" class="nav-btn nav-btn-accent" data-nav="log">
+      <button type="button" class="nav-btn" data-nav="log">
         <svg class="nav-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
         <span class="nav-label">Logga</span>
       </button>
@@ -484,10 +495,10 @@
 
       <div class="cal-footer">
         <div class="cal-legend">
-          <span><i class="dot dot-logged"></i> Loggad dag</span>
-          <span><i class="dot dot-train"></i> Träningsdag</span>
+          <span><i class="dot dot-logged"></i> Loggad</span>
+          <span><i class="dot dot-train"></i> Träning</span>
         </div>
-        <button type="button" class="btn btn-secondary btn-sm" id="calJumpTodayBtn">Hoppa till idag</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="calJumpTodayBtn">Idag</button>
       </div>
     </div>
   </div>
@@ -506,7 +517,7 @@
         <div class="laser-line" aria-hidden="true"></div>
       </div>
       <p class="helper-text" id="barcodeStatus">Startar kamera...</p>
-      <button type="button" class="btn btn-secondary btn-full btn-sm" id="barcodeSnapAiBtn" style="margin-top:8px">Läs av siffror med AI (om den inte auto-scannar)</button>
+      <button type="button" class="btn btn-secondary btn-full btn-sm" id="barcodeSnapAiBtn" style="margin-top:8px">Läs av siffror med AI</button>
       <div class="recalc-row" style="margin-top:10px">
         <input type="text" inputmode="numeric" id="manualEanInput" class="input-field" placeholder="Eller skriv EAN-kod manuellt...">
         <button type="button" class="btn btn-secondary" id="manualEanBtn">Hämta</button>
@@ -528,7 +539,7 @@
         <div class="camera-flash hidden" id="cameraFlash"></div>
       </div>
       <div class="cam-strip hidden" id="camStrip"></div>
-      <p class="helper-text" id="camStatusText">Knäpp våg-steg eller tallrik i följd utan att stänga kameran.</p>
+      <p class="helper-text" id="camStatusText">Knäpp våg-steg eller tallrik i följd.</p>
       <div class="cam-controls">
         <label id="camNativeFallbackBtn" for="cameraInput" class="btn btn-secondary btn-sm">
           <input type="file" accept="image/*" capture="environment" id="cameraInput" class="sr-only">
