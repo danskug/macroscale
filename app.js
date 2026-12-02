@@ -38,6 +38,7 @@ import {
 import {
   lookupBarcode,
   getRecentBarcodes,
+  getRecentBarcodesForMealType,
   recordRecentBarcode,
   getBarcodeVideoEl,
   startLiveScanner,
@@ -147,6 +148,7 @@ const state = {
   recipeView: "list", // "list" | "editor"
   recipeDraft: null,
   recipeLogContext: null,
+  barcodeAmountContext: null,
   isAnalyzing: false,
 };
 
@@ -459,6 +461,56 @@ function renderStagedRecipes() {
 }
 
 // ---------- Log & Review View ----------
+function renderNutriscoreBadge(grade, compact = false) {
+  const g = String(grade || "").trim().toLowerCase();
+  if (!["a", "b", "c", "d", "e"].includes(g)) return "";
+  return `<span class="nutri-badge${compact ? " nutri-sm" : ""} nutri-${g}" title="Nutri-Score ${g.toUpperCase()}">${g.toUpperCase()}</span>`;
+}
+
+function formatAmountShort(mode, val) {
+  const m = mode || "pkt";
+  const v = val !== undefined && val !== "" ? val : (m === "g" ? "100" : "1");
+  if (m === "pkt") return `${v} ${t("unitPkgShort")}`;
+  if (m === "st") return `${v} ${t("unitPieceShort")}`;
+  return `${v} ${t("unitGramShort")}`;
+}
+
+async function renderLogScannedStrip() {
+  const block = document.getElementById("logScannedStripBlock");
+  const titleEl = document.getElementById("logScannedStripTitle");
+  const strip = document.getElementById("logScannedStrip");
+  if (!block || !strip || !titleEl) return;
+
+  const { items, isMealSpecific } = getRecentBarcodesForMealType(state.mealType, getActiveLang(), 8);
+  if (items.length === 0) {
+    block.classList.add("hidden");
+    strip.innerHTML = "";
+    return;
+  }
+
+  titleEl.textContent = isMealSpecific
+    ? t("quickPickForMeal", { meal: displayMealType(state.mealType) })
+    : t("recentScannedHeading");
+
+  strip.innerHTML = items
+    .map((p) => {
+      const thumbHtml = p.imageUrl
+        ? `<img class="scanned-quick-thumb" src="${escapeHtml(p.imageUrl)}" alt="" loading="lazy" onerror="this.style.display='none'">`
+        : "";
+      const nutriHtml = renderNutriscoreBadge(p.nutriscore, true);
+      const amtLbl = formatAmountShort(p.lastAmountMode || "pkt", p.lastAmountValue || "1");
+      return `
+      <button type="button" class="scanned-quick-chip" data-quick-scan-ean="${escapeHtml(p.ean)}">
+        ${thumbHtml}
+        <span class="scanned-quick-name">${escapeHtml(p.name)}</span>
+        ${nutriHtml}
+        <span class="scanned-quick-amt">${escapeHtml(amtLbl)}</span>
+      </button>`;
+    })
+    .join("");
+  block.classList.remove("hidden");
+}
+
 function renderLogTab() {
   const settings = getSettings();
   document.getElementById("missingKeyBanner").classList.toggle("hidden", Boolean(settings.apiKey));
@@ -472,6 +524,7 @@ function renderLogTab() {
   document.getElementById("cancelEditBtn").classList.toggle("hidden", !isEditing);
   document.getElementById("manualEntryBtn").classList.toggle("hidden", isEditing);
 
+  renderLogScannedStrip();
   renderLogRecipeStrip();
   renderStagedRecipes();
   renderBuckets();
@@ -490,6 +543,7 @@ function productToItem(prod, grams) {
     fat: round1(prod.per100g.fat * ratio),
     fiber: round1(prod.per100g.fiber * ratio),
     basis: "streckkod",
+    nutriscore: prod.nutriscore || "",
   };
 }
 
@@ -516,8 +570,71 @@ function formatScannedHint(sp) {
   return `${baseStr} · ${t("hintFromScale")}`;
 }
 
+function buildDirectLogItems() {
+  const staged = (state.stagedRecipeItems || []).map(({ id, recipeId, ...rest }) => rest);
+  const scanItems = (state.buckets || [])
+    .flatMap((b) => b.scannedProducts || [])
+    .map((p) => productToItem(p, resolveScannedGrams(p) || p.defaultGrams));
+  return [...staged, ...scanItems];
+}
+
+async function quickSaveLogDirectly() {
+  await flushPendingInlineDeletes();
+  const cleanItems = buildDirectLogItems();
+  if (cleanItems.length === 0) {
+    showToast(t("needIngredientToast"));
+    return;
+  }
+
+  for (const b of state.buckets || []) {
+    for (const p of b.scannedProducts || []) {
+      recordRecentBarcode(p, {
+        amountMode: p.amountMode || "pkt",
+        amountValue: p.amountValue ?? "1",
+        mealType: state.mealType,
+      });
+    }
+  }
+
+  const totals = computeTotalsFromItems(cleanItems);
+  const title =
+    cleanItems.length === 1
+      ? cleanItems[0].name
+      : `${displayMealType(state.mealType)} (${cleanItems
+          .slice(0, 2)
+          .map((it) => it.name.split(" (")[0].split(" ")[0])
+          .join(" + ")}${cleanItems.length > 2 ? "…" : ""})`;
+
+  const now = new Date();
+  const meal = {
+    id: state.editingMealId || uid(),
+    dateKey: state.selectedDate,
+    createdAt: state.editingMealCreatedAt || Date.now(),
+    timeStr: now.toLocaleTimeString(getLocale(), { hour: "2-digit", minute: "2-digit" }),
+    mealType: state.mealType,
+    title,
+    items: cleanItems,
+    totals: {
+      kcal: Math.round(totals.kcal),
+      protein: round1(totals.protein),
+      carbs: round1(totals.carbs),
+      fat: round1(totals.fat),
+      fiber: round1(totals.fiber),
+    },
+    thumbnails: getAllLogThumbnails(),
+  };
+
+  await saveMeal(meal);
+  resetLogDraft();
+  switchTab("today");
+  showToast(t("savedMealToast", { title }));
+}
+
 function updateLogActionsVisibility() {
   const wrap = document.getElementById("analyzeActionsWrap");
+  const quickSaveBtn = document.getElementById("quickSaveLogBtn");
+  const quickSaveLbl = document.getElementById("quickSaveLogLabel");
+  const analyzeBtn = document.getElementById("analyzeBtn");
   const label = document.getElementById("analyzeBtnLabel");
   const directBtn = document.getElementById("useScannedDirectBtn");
   const nonEmpty = (state.buckets || []).filter((b) => isBucketNonEmpty(b));
@@ -525,7 +642,9 @@ function updateLogActionsVisibility() {
 
   if (nonEmpty.length === 0 && stagedCount === 0) {
     wrap.classList.add("hidden");
+    quickSaveBtn.classList.add("hidden");
     directBtn.classList.add("hidden");
+    analyzeBtn.className = "btn btn-primary btn-full";
     return;
   }
 
@@ -541,11 +660,24 @@ function updateLogActionsVisibility() {
     .every((p) => resolveScannedGrams(p) > 0);
   const needsAi = totalImgs > 0 || totalWeighed > 0 || (totalScans > 0 && !allScansResolved);
 
-  if (!state.isAnalyzing) {
-    if (!needsAi) {
-      label.textContent = t("reviewSaveDirectBtn");
-    } else {
-      label.textContent = nonEmpty.length > 1 ? t("analyzeBucketsBtn", { n: nonEmpty.length }) : t("analyzeAiBtn");
+  if (!needsAi && (totalScans > 0 || stagedCount > 0)) {
+    const previewTotals = computeTotalsFromItems(buildDirectLogItems());
+    quickSaveLbl.textContent = t("saveMealDirectLabel", {
+      kcal: Math.round(previewTotals.kcal),
+      p: round1(previewTotals.protein),
+    });
+    quickSaveBtn.classList.remove("hidden");
+    analyzeBtn.className = "btn btn-secondary btn-full btn-sm";
+    if (!state.isAnalyzing) label.textContent = t("reviewEditBtn");
+  } else {
+    quickSaveBtn.classList.add("hidden");
+    analyzeBtn.className = "btn btn-primary btn-full";
+    if (!state.isAnalyzing) {
+      if (!needsAi) {
+        label.textContent = t("reviewSaveDirectBtn");
+      } else {
+        label.textContent = nonEmpty.length > 1 ? t("analyzeBucketsBtn", { n: nonEmpty.length }) : t("analyzeAiBtn");
+      }
     }
   }
 
@@ -602,6 +734,7 @@ function renderBuckets() {
                   <div class="scanned-main-row">
                     ${imgHtml}
                     <div class="scanned-name">${escapeHtml(p.name)}</div>
+                    ${renderNutriscoreBadge(p.nutriscore, true)}
                   </div>
                   <button type="button" class="text-btn" style="color:var(--rose)" data-bucket-id="${b.id}" data-remove-scan="${i}" aria-label="×">×</button>
                 </div>
@@ -757,6 +890,7 @@ function renderItemEditorRow(it, idx) {
       </div>
       <div class="item-inline-meta">
         <span class="item-inline-summary" data-summary-idx="${idx}">${Math.round(it.kcal)} kcal · ${round1(it.protein)} g P</span>
+        ${renderNutriscoreBadge(it.nutriscore, true)}
         <button type="button" class="text-btn" data-toggle-adv="${idx}">${escapeHtml(t("editMacrosBtn"))}</button>
       </div>
       <div class="item-adv-drawer">
@@ -1801,6 +1935,7 @@ function renderRecentBarcodes() {
           <span class="recent-barcode-name">${escapeHtml(p.name)}</span>
           <span class="recent-barcode-sub">${pkgText}${kcal100} kcal · ${prot100} g P / 100 g</span>
         </span>
+        ${renderNutriscoreBadge(p.nutriscore, true)}
         <span class="recent-barcode-plus">+</span>
       </button>`;
     })
@@ -1836,27 +1971,211 @@ async function closeBarcodeModal() {
   document.getElementById("barcodeModal").classList.add("hidden");
 }
 
-async function applyScannedProduct(prod) {
-  recordRecentBarcode(prod);
-  if (state.barcodeTarget === "review") {
+function getRememberedProductMeta(ean) {
+  return getRecentBarcodes(getActiveLang()).find((p) => p.ean === ean) || null;
+}
+
+function computeBarcodeAmountGrams(ctx) {
+  if (!ctx) return null;
+  const { prod, mode, amount } = ctx;
+  const val = Number(amount) || 0;
+  if (val <= 0) return null;
+  if (mode === "pkt") {
+    const pkgG = prod.packageGrams || prod.defaultGrams || 0;
+    return pkgG > 0 ? Math.round(val * pkgG) : null;
+  }
+  if (mode === "st") {
+    return prod.pieceGrams > 0 ? Math.round(val * prod.pieceGrams) : null;
+  }
+  return Math.round(val);
+}
+
+function updateBarcodeAmountPreview() {
+  const ctx = state.barcodeAmountContext;
+  if (!ctx) return;
+  const { prod, mode, amount } = ctx;
+  const grams = computeBarcodeAmountGrams(ctx);
+  const ratio = grams ? grams / 100 : 0;
+
+  document.getElementById("baKcal").textContent = grams ? String(Math.round(prod.per100g.kcal * ratio)) : "—";
+  document.getElementById("baProtein").textContent = grams ? `${round1(prod.per100g.protein * ratio)}g` : "—";
+  document.getElementById("baCarbs").textContent = grams ? `${round1(prod.per100g.carbs * ratio)}g` : "—";
+  document.getElementById("baFat").textContent = grams ? `${round1(prod.per100g.fat * ratio)}g` : "—";
+  document.getElementById("baFiber").textContent = grams ? `${round1(prod.per100g.fiber * ratio)}g` : "—";
+
+  const hintEl = document.getElementById("baGramsHint");
+  if (grams) {
+    hintEl.textContent = t("computedGramsHint", { g: grams });
+  } else if (mode === "pkt" && prod.packageGrams) {
+    hintEl.textContent = t("pkgSizeHint", { g: prod.packageGrams });
+  } else if (mode === "st" && prod.pieceGrams) {
+    hintEl.textContent = t("pieceSizeHint", { g: prod.pieceGrams });
+  } else {
+    hintEl.textContent = t("unknownUnitGramsHint");
+  }
+
+  document.querySelectorAll("#baPresets .preset-chip").forEach((ch) => {
+    ch.classList.toggle("active", String(ch.dataset.bapreset) === String(amount));
+  });
+}
+
+function renderBarcodeAmountModal() {
+  const ctx = state.barcodeAmountContext;
+  if (!ctx) return;
+  const { prod, mode, amount, target } = ctx;
+
+  const thumb = document.getElementById("baProductThumb");
+  if (prod.imageUrl) {
+    thumb.src = prod.imageUrl;
+    thumb.classList.remove("hidden");
+  } else {
+    thumb.src = "";
+    thumb.classList.add("hidden");
+  }
+
+  document.getElementById("baProductName").textContent = prod.name;
+  document.getElementById("baNutriSlot").innerHTML = renderNutriscoreBadge(prod.nutriscore, false);
+  const pkgInfo = prod.packageGrams ? ` · ${t("pkgSizeHint", { g: prod.packageGrams })}` : "";
+  document.getElementById("baProductMeta").textContent =
+    `${t("per100g", { kcal: prod.per100g.kcal, p: prod.per100g.protein })}${pkgInfo}`;
+
+  document.querySelectorAll("#baModeSwitch [data-bamode]").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.bamode === mode);
+  });
+
+  document.getElementById("baAmountInput").value = amount;
+  const unitEl = document.getElementById("baUnitLabel");
+  const presetsEl = document.getElementById("baPresets");
+  let presets = [];
+
+  if (mode === "pkt") {
+    const unit = t("unitPkgShort");
+    unitEl.textContent = unit;
+    presets = [0.5, 1, 1.5, 2];
+    presetsEl.innerHTML = presets
+      .map((v) => `<button type="button" class="preset-chip" data-bapreset="${v}">${v} ${unit}</button>`)
+      .join("");
+  } else if (mode === "st") {
+    const unit = t("unitPieceShort");
+    unitEl.textContent = unit;
+    presets = [1, 2, 3, 4];
+    presetsEl.innerHTML = presets
+      .map((v) => `<button type="button" class="preset-chip" data-bapreset="${v}">${v} ${unit}</button>`)
+      .join("");
+  } else {
+    unitEl.textContent = t("unitGramShort");
+    const savedNum = Math.round(Number(ctx.savedGrams) || 0);
+    const set = new Set([50, 100, 150, 200, 250]);
+    if (prod.packageGrams >= 10 && prod.packageGrams <= 2000) set.add(prod.packageGrams);
+    if (savedNum >= 5 && savedNum <= 2000) set.add(savedNum);
+    presets = [...set].sort((a, b) => a - b).slice(0, 6);
+    presetsEl.innerHTML = presets
+      .map((v) => `<button type="button" class="preset-chip" data-bapreset="${v}">${v} g</button>`)
+      .join("");
+  }
+
+  document.getElementById("confirmBarcodeAddLabel").textContent =
+    target === "bucket"
+      ? t("addToMealBtn")
+      : target === "review"
+        ? t("addToListBtn")
+        : t("addToListBtn");
+  document.getElementById("confirmBarcodeLogNowBtn").classList.toggle("hidden", target !== "bucket");
+
+  updateBarcodeAmountPreview();
+}
+
+function openBarcodeAmountModal(prod) {
+  const saved = getRememberedProductMeta(prod.ean);
+  const mode = saved?.lastAmountMode || "pkt";
+  const amount = saved?.lastAmountValue ?? (mode === "g" ? String(prod.defaultGrams || 100) : "1");
+  state.barcodeAmountContext = {
+    prod,
+    target: state.barcodeTarget || "bucket",
+    bucketId: state.activeBucketId,
+    mode,
+    amount,
+    savedGrams: mode === "g" ? Number(amount) || prod.defaultGrams : prod.defaultGrams,
+  };
+  document.getElementById("barcodeAmountModal").classList.remove("hidden");
+  renderBarcodeAmountModal();
+}
+
+function closeBarcodeAmountModal() {
+  state.barcodeAmountContext = null;
+  document.getElementById("barcodeAmountModal").classList.add("hidden");
+}
+
+async function commitBarcodeAmount(actionMode = "add") {
+  const ctx = state.barcodeAmountContext;
+  if (!ctx) return;
+  const { prod, target, bucketId, mode } = ctx;
+  const valNum = Number(ctx.amount);
+  if (!(valNum > 0)) {
+    showToast(t("amountGtZero"));
+    return;
+  }
+
+  const valStr = String(ctx.amount).trim() || "1";
+  const grams = computeBarcodeAmountGrams(ctx) || prod.defaultGrams;
+  recordRecentBarcode(prod, {
+    amountMode: mode,
+    amountValue: valStr,
+    mealType: target === "bucket" ? state.mealType : undefined,
+  });
+
+  if (actionMode === "log-now" && target === "bucket") {
+    const item = productToItem(prod, grams);
+    const now = new Date();
+    const title = `${prod.name} (${mode === "g" ? `${grams} g` : formatAmountShort(mode, valStr)})`;
+    const meal = {
+      id: uid(),
+      dateKey: state.selectedDate,
+      createdAt: Date.now(),
+      timeStr: now.toLocaleTimeString(getLocale(), { hour: "2-digit", minute: "2-digit" }),
+      mealType: state.mealType,
+      title,
+      items: [item],
+      totals: {
+        kcal: item.kcal,
+        protein: item.protein,
+        carbs: item.carbs,
+        fat: item.fat,
+        fiber: item.fiber,
+      },
+      thumbnails: prod.imageUrl ? [prod.imageUrl] : [],
+    };
+    await saveMeal(meal);
+    closeBarcodeAmountModal();
+    switchTab("today");
+    showToast(t("loggedItem", { title }));
+    return;
+  }
+
+  if (target === "review") {
     if (!state.reviewItems) state.reviewItems = [];
-    state.reviewItems.push(...attachBase([productToItem(prod, prod.defaultGrams)]));
+    state.reviewItems.push(...attachBase([productToItem(prod, grams)]));
     renderReviewCard();
-    await closeBarcodeModal();
+    closeBarcodeAmountModal();
     showToast(t("addedItemToast", { name: prod.name }));
-  } else if (state.barcodeTarget === "recipe") {
+  } else if (target === "recipe") {
     if (!state.recipeDraft) openRecipeEditor();
-    state.recipeDraft.items.push(...attachBase([productToItem(prod, prod.defaultGrams)]));
+    state.recipeDraft.items.push(...attachBase([productToItem(prod, grams)]));
     persistRecipeDraft();
     renderRecipeItemsList();
-    await closeBarcodeModal();
+    closeBarcodeAmountModal();
     showToast(t("addedItemToast", { name: prod.name }));
   } else {
-    const b = getActiveBucket();
-    b.scannedProducts.push({ ...prod, amountMode: "pkt", amountValue: "1" });
+    const b = getBucketById(bucketId);
+    b.scannedProducts.push({ ...prod, amountMode: mode, amountValue: valStr });
     renderBuckets();
-    await closeBarcodeModal();
+    renderLogScannedStrip();
+    closeBarcodeAmountModal();
     showToast(t("scannedInRound", { name: prod.name, round: b.label }));
+  }
+
+  if (actionMode === "scan-more") {
+    openBarcodeModal(target, bucketId);
   }
 }
 
@@ -1867,7 +2186,8 @@ async function handleEanDetected(rawCode) {
 
   try {
     const prod = await lookupBarcode(rawCode, getActiveLang());
-    await applyScannedProduct(prod);
+    await closeBarcodeModal();
+    openBarcodeAmountModal(prod);
   } catch (err) {
     statusEl.textContent = err.message || t("barcodeNotFound");
   }
@@ -2739,9 +3059,15 @@ function initEvents() {
       if (sp) {
         const nextUnit = e.target.value;
         sp.amountMode = nextUnit;
-        if (nextUnit === "g" && sp.amountValue === "1") sp.amountValue = "";
+        if (nextUnit === "g" && sp.amountValue === "1") sp.amountValue = String(sp.defaultGrams || 100);
         else if (nextUnit !== "g" && !sp.amountValue) sp.amountValue = "1";
+        recordRecentBarcode(sp, {
+          amountMode: sp.amountMode,
+          amountValue: sp.amountValue || "1",
+          mealType: state.mealType,
+        });
         renderBuckets();
+        renderLogScannedStrip();
       }
       return;
     }
@@ -2771,6 +3097,13 @@ function initEvents() {
       const sp = b.scannedProducts[idx];
       if (sp) {
         sp.amountValue = e.target.value;
+        if (Number(e.target.value) > 0) {
+          recordRecentBarcode(sp, {
+            amountMode: sp.amountMode || "pkt",
+            amountValue: e.target.value,
+            mealType: state.mealType,
+          });
+        }
         const hintEl = bucketsEl.querySelector(`[data-scan-hint="${bid}:${idx}"]`);
         if (hintEl) hintEl.textContent = formatScannedHint(sp);
         updateLogActionsVisibility();
@@ -2891,9 +3224,67 @@ function initEvents() {
     if (!btn) return;
     const prod = getRecentBarcodes(getActiveLang()).find((p) => p.ean === btn.dataset.recentEan);
     if (!prod) return;
-    await stopLiveScanner();
-    await applyScannedProduct(prod);
+    await closeBarcodeModal();
+    openBarcodeAmountModal(prod);
   });
+
+  // 1-tap quick add from Meal-Type Scanned Strip at top of Logga
+  document.getElementById("logScannedStrip").addEventListener("click", (e) => {
+    const chip = e.target.closest("[data-quick-scan-ean]");
+    if (!chip) return;
+    const prod = getRecentBarcodes(getActiveLang()).find((p) => p.ean === chip.dataset.quickScanEan);
+    if (!prod) return;
+    const amountMode = prod.lastAmountMode || "pkt";
+    const amountValue = prod.lastAmountValue || "1";
+    const b = getActiveBucket();
+    b.scannedProducts.push({ ...prod, amountMode, amountValue });
+    recordRecentBarcode(prod, { amountMode, amountValue, mealType: state.mealType });
+    renderBuckets();
+    renderLogScannedStrip();
+    showToast(t("scannedInRound", { name: prod.name, round: b.label }));
+  });
+
+  // Post-scan Product Amount Picker Modal events
+  document.getElementById("baCloseBtn").addEventListener("click", closeBarcodeAmountModal);
+  document.getElementById("barcodeAmountModal").addEventListener("click", (e) => {
+    if (e.target.id === "barcodeAmountModal") closeBarcodeAmountModal();
+  });
+  document.getElementById("baModeSwitch").addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-bamode]");
+    const ctx = state.barcodeAmountContext;
+    if (!btn || !ctx) return;
+    const newMode = btn.dataset.bamode;
+    if (newMode === ctx.mode) return;
+    const prevGrams = computeBarcodeAmountGrams(ctx) || ctx.prod.defaultGrams || 100;
+    ctx.mode = newMode;
+    if (newMode === "g") {
+      ctx.amount = String(Math.max(5, Math.round(prevGrams)));
+    } else if (newMode === "pkt") {
+      const pkg = ctx.prod.packageGrams || ctx.prod.defaultGrams;
+      ctx.amount = pkg > 0 ? String(Math.max(0.25, Math.round((prevGrams / pkg) * 4) / 4)) : "1";
+    } else {
+      const pc = ctx.prod.pieceGrams;
+      ctx.amount = pc > 0 ? String(Math.max(1, Math.round(prevGrams / pc))) : "1";
+    }
+    renderBarcodeAmountModal();
+  });
+  document.getElementById("baAmountInput").addEventListener("input", (e) => {
+    if (!state.barcodeAmountContext) return;
+    state.barcodeAmountContext.amount = e.target.value;
+    updateBarcodeAmountPreview();
+  });
+  document.getElementById("baPresets").addEventListener("click", (e) => {
+    const chip = e.target.closest("[data-bapreset]");
+    if (!chip || !state.barcodeAmountContext) return;
+    state.barcodeAmountContext.amount = chip.dataset.bapreset;
+    document.getElementById("baAmountInput").value = state.barcodeAmountContext.amount;
+    updateBarcodeAmountPreview();
+  });
+  document.getElementById("confirmBarcodeAddBtn").addEventListener("click", () => commitBarcodeAmount("add"));
+  document.getElementById("confirmBarcodeScanMoreBtn").addEventListener("click", () => commitBarcodeAmount("scan-more"));
+  document.getElementById("confirmBarcodeLogNowBtn").addEventListener("click", () => commitBarcodeAmount("log-now"));
+
+  document.getElementById("quickSaveLogBtn").addEventListener("click", quickSaveLogDirectly);
 
   document.getElementById("useScannedDirectBtn").addEventListener("click", async () => {
     await flushPendingInlineDeletes();
@@ -3235,6 +3626,16 @@ function initEvents() {
     };
 
     await saveMeal(meal);
+
+    for (const b of state.buckets || []) {
+      for (const p of b.scannedProducts || []) {
+        recordRecentBarcode(p, {
+          amountMode: p.amountMode || "pkt",
+          amountValue: p.amountValue ?? "1",
+          mealType: state.mealType,
+        });
+      }
+    }
 
     if (document.getElementById("saveAsFavCheck").checked) {
       await saveFavorite({

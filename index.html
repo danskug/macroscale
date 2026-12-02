@@ -162,6 +162,14 @@
             </button>
           </div>
 
+          <!-- Quick Scanned Products per Meal Type -->
+          <div class="log-recipe-strip-block hidden" id="logScannedStripBlock">
+            <div class="log-recipe-strip-head">
+              <span class="mini-section-lbl" id="logScannedStripTitle">Senast skannade</span>
+            </div>
+            <div class="chips-scroll" id="logScannedStrip"></div>
+          </div>
+
           <!-- Quick Recipes Strip (recent/saved recipes to combine with meal) -->
           <div class="log-recipe-strip-block hidden" id="logRecipeStripBlock">
             <div class="log-recipe-strip-head">
@@ -186,6 +194,10 @@
 
           <!-- Analyze Actions (shown once at least one input exists) -->
           <div class="analyze-actions hidden" id="analyzeActionsWrap">
+            <button type="button" class="btn btn-primary btn-full hidden" id="quickSaveLogBtn">
+              <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+              <span id="quickSaveLogLabel">Spara måltid</span>
+            </button>
             <button type="button" class="btn btn-primary btn-full" id="analyzeBtn">
               <svg class="svg-ico" id="analyzeBtnIco" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.8L19.5 10l-5.6 1.2L12 17l-1.9-5.8L4.5 10l5.6-1.2L12 3z"/><path d="M5 19l1-3 3-1-3-1-1-3-1 3-3 1 3 1 1 3z"/></svg>
               <span id="analyzeBtnLabel">Analysera med AI</span>
@@ -458,7 +470,7 @@
       <section class="tab-panel" id="tabSettings" data-tab="settings">
         <header class="view-header">
           <h1 class="view-title" data-i18n="settingsTitle">Inställningar</h1>
-          <span class="version-pill">v2.8</span>
+          <span class="version-pill">v2.9</span>
         </header>
 
         <!-- Language Switcher -->
@@ -667,6 +679,61 @@
       <div id="recentBarcodesSection" class="recent-barcodes-section hidden">
         <div class="recent-barcodes-title" data-i18n="recentScannedHeading">Senast skannade</div>
         <div id="recentBarcodesList" class="recent-barcodes-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Post-Scan Product Amount Picker Modal -->
+  <div class="modal-backdrop hidden" id="barcodeAmountModal" role="dialog" aria-modal="true" aria-labelledby="baModalTitle">
+    <div class="modal-sheet">
+      <div class="card-title-row">
+        <h3 class="cal-month-title" id="baModalTitle" data-i18n="scanAmountTitle">Välj mängd</h3>
+        <button type="button" class="icon-circle-btn" id="baCloseBtn" aria-label="Stäng">
+          <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+
+      <div class="ba-hero">
+        <img id="baProductThumb" class="ba-thumb hidden" alt="" onerror="this.classList.add('hidden')">
+        <div class="ba-hero-info">
+          <div class="ba-name-row">
+            <strong id="baProductName" class="ba-name"></strong>
+            <span id="baNutriSlot"></span>
+          </div>
+          <div id="baProductMeta" class="ba-meta"></div>
+        </div>
+      </div>
+
+      <div class="recipe-mode-switch" id="baModeSwitch" role="group" aria-label="Enhet">
+        <button type="button" class="mode-btn" data-bamode="pkt" data-i18n="unitPkgFull">Helt pkt</button>
+        <button type="button" class="mode-btn" data-bamode="st" data-i18n="unitPieceFull">Styck</button>
+        <button type="button" class="mode-btn" data-bamode="g" data-i18n="unitGramFull">Gram</button>
+      </div>
+
+      <div class="recipe-amount-row">
+        <input type="number" inputmode="decimal" step="any" min="0" id="baAmountInput" class="input-field recipe-amount-input">
+        <span class="recipe-unit-lbl" id="baUnitLabel">pkt</span>
+      </div>
+
+      <div class="recipe-presets" id="baPresets"></div>
+
+      <div class="review-totals" style="margin-top:14px">
+        <div><strong id="baKcal">0</strong><span data-i18n="kcalUnit">kcal</span></div>
+        <div><strong id="baProtein">0g</strong><span data-i18n="proteinUnit">protein</span></div>
+        <div><strong id="baCarbs">0g</strong><span data-i18n="carbsUnit">kolh.</span></div>
+        <div><strong id="baFat">0g</strong><span data-i18n="fatUnit">fett</span></div>
+        <div><strong id="baFiber">0g</strong><span data-i18n="fiberUnit">fiber</span></div>
+      </div>
+
+      <p class="helper-text" id="baGramsHint" style="text-align:center;margin-top:8px"></p>
+
+      <button type="button" class="btn btn-primary btn-full btn-lg" id="confirmBarcodeAddBtn" style="margin-top:14px">
+        <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+        <span id="confirmBarcodeAddLabel">Lägg till i måltiden</span>
+      </button>
+      <div class="ba-secondary-actions">
+        <button type="button" class="btn btn-secondary btn-sm" id="confirmBarcodeScanMoreBtn" data-i18n="scanAnotherBtn">Skanna en till</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="confirmBarcodeLogNowBtn" data-i18n="logDirectBtn">Logga direkt</button>
       </div>
     </div>
   </div>

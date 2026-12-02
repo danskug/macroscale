@@ -1,6 +1,6 @@
 // Barcode scanning (@ericblade/quagga2) + Open Food Facts v2 API lookup for MacroScale
 
-const BARCODE_CACHE_KEY = "macroscale_barcode_cache_v4";
+const BARCODE_CACHE_KEY = "macroscale_barcode_cache_v5";
 const RECENT_BARCODES_KEY = "macroscale_recent_barcodes_v1";
 const QUAGGA_CDN = "https://cdn.jsdelivr.net/npm/@ericblade/quagga2@1.8.4/dist/quagga.min.js";
 
@@ -93,28 +93,44 @@ function resolveCachedProductName(prod, lang = "sv") {
     : (prod.nameSv || prod.nameFi || prod.name);
 }
 
-export function recordRecentBarcode(prod) {
+function normalizeNutriscore(val) {
+  const s = String(val || "").trim().toLowerCase();
+  return ["a", "b", "c", "d", "e"].includes(s) ? s : "";
+}
+
+export function recordRecentBarcode(prod, opts = {}) {
   if (!prod?.ean) return;
   try {
     const raw = JSON.parse(localStorage.getItem(RECENT_BARCODES_KEY) || "[]");
     const list = Array.isArray(raw) ? raw : [];
+    const prev = list.find((x) => x && x.ean === prod.ean) || {};
+    const mealTypes = { ...(prev.mealTypes && typeof prev.mealTypes === "object" ? prev.mealTypes : {}) };
+    if (opts.mealType) {
+      mealTypes[opts.mealType] = Date.now();
+    }
+    const mode = opts.amountMode ?? prod.lastAmountMode ?? prev.lastAmountMode ?? "pkt";
+    const valRaw = opts.amountValue ?? prod.lastAmountValue ?? prev.lastAmountValue ?? "1";
     const entry = {
       ean: prod.ean,
-      name: prod.name || prod.nameSv || prod.nameFi || "",
-      nameSv: prod.nameSv || prod.name || "",
-      nameFi: prod.nameFi || prod.name || "",
-      imageUrl: prod.imageUrl || "",
-      packageGrams: prod.packageGrams ?? null,
-      packageCount: prod.packageCount ?? null,
-      pieceGrams: prod.pieceGrams ?? null,
-      quantityLabel: prod.quantityLabel || "",
-      defaultGrams: prod.defaultGrams || 100,
-      per100g: prod.per100g || { kcal: 0, protein: 0, carbs: 0, fat: 0, fiber: 0 },
+      name: prod.name || prod.nameSv || prod.nameFi || prev.name || "",
+      nameSv: prod.nameSv || prod.name || prev.nameSv || "",
+      nameFi: prod.nameFi || prod.name || prev.nameFi || "",
+      imageUrl: prod.imageUrl || prev.imageUrl || "",
+      nutriscore: normalizeNutriscore(prod.nutriscore) || normalizeNutriscore(prev.nutriscore),
+      packageGrams: prod.packageGrams ?? prev.packageGrams ?? null,
+      packageCount: prod.packageCount ?? prev.packageCount ?? null,
+      pieceGrams: prod.pieceGrams ?? prev.pieceGrams ?? null,
+      quantityLabel: prod.quantityLabel || prev.quantityLabel || "",
+      defaultGrams: prod.defaultGrams || prev.defaultGrams || 100,
+      per100g: prod.per100g || prev.per100g || { kcal: 0, protein: 0, carbs: 0, fat: 0, fiber: 0 },
+      lastAmountMode: mode,
+      lastAmountValue: String(valRaw),
+      mealTypes,
       lastScannedAt: Date.now(),
     };
     const filtered = list.filter((x) => x && x.ean !== entry.ean);
     filtered.unshift(entry);
-    localStorage.setItem(RECENT_BARCODES_KEY, JSON.stringify(filtered.slice(0, 12)));
+    localStorage.setItem(RECENT_BARCODES_KEY, JSON.stringify(filtered.slice(0, 20)));
   } catch {
     // ignore storage error
   }
@@ -126,10 +142,28 @@ export function getRecentBarcodes(lang = "sv") {
     if (!Array.isArray(raw)) return [];
     return raw
       .filter((p) => p && p.ean)
-      .map((p) => ({ ...p, name: resolveCachedProductName(p, lang) }));
+      .map((p) => ({
+        ...p,
+        nutriscore: normalizeNutriscore(p.nutriscore),
+        name: resolveCachedProductName(p, lang),
+      }));
   } catch {
     return [];
   }
+}
+
+export function getRecentBarcodesForMealType(mealType, lang = "sv", limit = 6) {
+  const all = getRecentBarcodes(lang);
+  if (all.length === 0) return { items: [], isMealSpecific: false };
+  const specific = mealType
+    ? all
+        .filter((p) => Number(p.mealTypes?.[mealType]) > 0)
+        .sort((a, b) => (b.mealTypes[mealType] || 0) - (a.mealTypes[mealType] || 0))
+    : [];
+  if (specific.length > 0) {
+    return { items: specific.slice(0, limit), isMealSpecific: true };
+  }
+  return { items: all.slice(0, limit), isMealSpecific: false };
 }
 
 export async function lookupBarcode(rawCode, lang = "sv") {
@@ -144,12 +178,16 @@ export async function lookupBarcode(rawCode, lang = "sv") {
 
   const cache = readCache();
   if (cache[ean]) {
-    const resolved = { ...cache[ean], name: resolveCachedProductName(cache[ean], lang) };
+    const resolved = {
+      ...cache[ean],
+      nutriscore: normalizeNutriscore(cache[ean].nutriscore),
+      name: resolveCachedProductName(cache[ean], lang),
+    };
     recordRecentBarcode(resolved);
     return resolved;
   }
 
-  const fields = "product_name,product_name_sv,product_name_fi,brands,nutriments,quantity,serving_size,product_quantity,serving_quantity,image_front_small_url,image_front_thumb_url,image_small_url";
+  const fields = "product_name,product_name_sv,product_name_fi,brands,nutriments,quantity,serving_size,product_quantity,serving_quantity,image_front_small_url,image_front_thumb_url,image_small_url,nutriscore_grade";
   const url = `https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(ean)}.json?fields=${fields}`;
   const res = await fetch(url);
   if (res.status === 404) {
@@ -204,6 +242,7 @@ export async function lookupBarcode(rawCode, lang = "sv") {
     nameSv,
     nameFi,
     imageUrl: p.image_front_small_url || p.image_front_thumb_url || p.image_small_url || "",
+    nutriscore: normalizeNutriscore(p.nutriscore_grade),
     packageGrams,
     packageCount,
     pieceGrams,
