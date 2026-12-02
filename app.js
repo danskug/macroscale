@@ -594,8 +594,8 @@ async function renderWeekTab() {
   document.getElementById("weekAvgFiber").textContent = `${avgFib} g`;
   document.getElementById("weekLoggedDays").textContent = `${logged.length} / 7`;
 
-  drawWeekBarChart("weekKcalChart", daily, (d) => d.kcal, settings.restTargets.kcal, "#64d2ff", 142);
-  drawWeekBarChart("weekProteinChart", daily, (d) => d.protein, settings.restTargets.protein, "#30d158", 124);
+  drawWeekBarChart("weekKcalChart", daily, (d) => d.kcal, settings.restTargets.kcal, "var(--sky)", 142);
+  drawWeekBarChart("weekProteinChart", daily, (d) => d.protein, settings.restTargets.protein, "var(--emerald)", 124);
 
   const tableEl = document.getElementById("weekDaysTable");
   tableEl.innerHTML = daily
@@ -633,7 +633,7 @@ function drawWeekBarChart(svgId, daily, valueFn, targetVal, color, height) {
   const barW = Math.min(26, slotW * 0.54);
 
   const tgtY = padT + plotH * (1 - targetVal / maxVal);
-  let out = `<line x1="${padL}" y1="${tgtY.toFixed(1)}" x2="${w - padR}" y2="${tgtY.toFixed(1)}" stroke="#48484a" stroke-dasharray="4 4" stroke-width="1.2"/>`;
+  let out = `<line class="chart-target-line" x1="${padL}" y1="${tgtY.toFixed(1)}" x2="${w - padR}" y2="${tgtY.toFixed(1)}"/>`;
 
   daily.forEach((d, i) => {
     const v = valueFn(d);
@@ -643,9 +643,9 @@ function drawWeekBarChart(svgId, daily, valueFn, targetVal, color, height) {
     const dayNum = d.dk.slice(8);
     if (bh > 0.5) {
       out += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW}" height="${bh.toFixed(1)}" rx="6" fill="${color}" opacity="0.9"/>`;
-      out += `<text x="${(x + barW / 2).toFixed(1)}" y="${Math.max(11, y - 4).toFixed(1)}" text-anchor="middle" fill="#d1d1d6" font-size="9" font-family="sans-serif">${Math.round(v)}</text>`;
+      out += `<text class="chart-val-lbl" x="${(x + barW / 2).toFixed(1)}" y="${Math.max(11, y - 4).toFixed(1)}" text-anchor="middle">${Math.round(v)}</text>`;
     }
-    out += `<text x="${(x + barW / 2).toFixed(1)}" y="${height - 7}" text-anchor="middle" fill="#8e8e93" font-size="10" font-family="sans-serif">${dayNum}</text>`;
+    out += `<text class="chart-day-lbl" x="${(x + barW / 2).toFixed(1)}" y="${height - 7}" text-anchor="middle">${dayNum}</text>`;
   });
 
   svg.innerHTML = out;
