@@ -10,6 +10,10 @@ import {
   getFavorites,
   saveFavorite,
   deleteFavorite,
+  getRecipes,
+  saveRecipe,
+  deleteRecipe,
+  ensureExampleRecipe,
   getDayMode,
   getAllDayModes,
   setDayMode,
@@ -25,6 +29,7 @@ import {
   captureVideoFrame,
   extractPhotoTimestamp,
   analyzeMealImages,
+  analyzeRecipeIngredients,
   readBarcodeDigitsFromImage,
   testApiKey,
 } from "./gemini.js";
@@ -88,6 +93,8 @@ function uid() {
   return `${Date.now()}-${Math.random().toString(16).slice(2)}`;
 }
 
+const RECIPE_DRAFT_KEY = "macroscale_recipe_draft_v1";
+
 // ---------- App State ----------
 const state = {
   activeTab: "today",
@@ -97,13 +104,18 @@ const state = {
   dayMode: "rest",
   mealType: guessMealTypeByHour(),
   queuedImages: [], // { base64, mimeType, dataUrl, thumbUrl, capturedAt }
+  recipeQueuedImages: [],
+  cameraTarget: "log", // "log" | "recipe"
   scannedProducts: [], // { ean, name, defaultGrams, userGrams, per100g }
-  barcodeTarget: "builder", // "builder" | "review"
+  barcodeTarget: "builder", // "builder" | "review" | "recipe"
   editingMealId: null,
   editingMealCreatedAt: null,
   reviewItems: null,
   reviewScaleSummary: "",
   reviewConfidence: "medel",
+  recipeView: "list", // "list" | "editor"
+  recipeDraft: null,
+  recipeLogContext: null,
   isAnalyzing: false,
 };
 
@@ -128,6 +140,7 @@ function switchTab(tabName) {
 
   if (tabName === "today") renderToday();
   if (tabName === "log") renderLogTab();
+  if (tabName === "recipes") renderRecipesTab();
   if (tabName === "week") renderWeekTab();
   if (tabName === "settings") renderSettingsTab();
 }
@@ -381,31 +394,8 @@ function updateReviewTotalsOnly() {
   document.getElementById("revFiber").textContent = `${round1(t.fiber)}g`;
 }
 
-function renderReviewCard() {
-  const card = document.getElementById("reviewCard");
-  if (!state.reviewItems) {
-    card.classList.add("hidden");
-    return;
-  }
-  card.classList.remove("hidden");
-
-  const confBadge = document.getElementById("confidenceBadge");
-  confBadge.textContent = state.reviewConfidence ? `Säkerhet: ${state.reviewConfidence}` : "Granska";
-
-  const scaleEl = document.getElementById("scaleSummaryText");
-  if (state.reviewScaleSummary) {
-    scaleEl.textContent = state.reviewScaleSummary;
-    scaleEl.classList.remove("hidden");
-  } else {
-    scaleEl.classList.add("hidden");
-  }
-
-  document.getElementById("recalcBox").classList.toggle("hidden", state.queuedImages.length === 0);
-
-  const list = document.getElementById("reviewItemsList");
-  list.innerHTML = state.reviewItems
-    .map(
-      (it, idx) => `
+function renderItemEditorRow(it, idx) {
+  return `
     <div class="item-editor" data-item-idx="${idx}">
       <div class="item-compact-row">
         <input type="text" class="item-name-input" data-field="name" data-idx="${idx}" value="${escapeHtml(it.name)}">
@@ -431,20 +421,92 @@ function renderReviewCard() {
           <button type="button" class="text-btn" style="color:var(--rose)" data-del-item="${idx}">Ta bort rad</button>
         </div>
       </div>
-    </div>`
-    )
-    .join("");
+    </div>`;
+}
+
+function handleItemEditorInput(items, inp, onAfterChange) {
+  const idx = Number(inp.dataset.idx);
+  const field = inp.dataset.field;
+  if (Number.isNaN(idx) || !field || !items?.[idx]) return;
+  const item = items[idx];
+
+  if (field === "name") {
+    item.name = inp.value;
+    onAfterChange({ nameOnly: true });
+    return;
+  }
+
+  const numVal = Math.max(0, Number(inp.value) || 0);
+  const card = inp.closest(".item-editor");
+  if (field === "grams") {
+    item.grams = numVal;
+    const baseG = item._base?.grams || 0;
+    if (baseG > 0) {
+      const ratio = numVal / baseG;
+      item.kcal = Math.round(item._base.kcal * ratio);
+      item.protein = round1(item._base.protein * ratio);
+      item.carbs = round1(item._base.carbs * ratio);
+      item.fat = round1(item._base.fat * ratio);
+      item.fiber = round1(item._base.fiber * ratio);
+
+      card.querySelector('[data-field="kcal"]').value = item.kcal;
+      card.querySelector('[data-field="protein"]').value = item.protein;
+      card.querySelector('[data-field="carbs"]').value = item.carbs;
+      card.querySelector('[data-field="fat"]').value = item.fat;
+      card.querySelector('[data-field="fiber"]').value = item.fiber;
+    }
+  } else {
+    item[field] = numVal;
+    item._base = {
+      grams: item.grams,
+      kcal: item.kcal,
+      protein: item.protein,
+      carbs: item.carbs,
+      fat: item.fat,
+      fiber: item.fiber,
+    };
+  }
+
+  const sumSpan = card.querySelector(`[data-summary-idx="${idx}"]`);
+  if (sumSpan) sumSpan.textContent = `${Math.round(item.kcal)} kcal · ${round1(item.protein)} g P`;
+  onAfterChange({ nameOnly: false });
+}
+
+function renderReviewCard() {
+  const card = document.getElementById("reviewCard");
+  if (!state.reviewItems) {
+    card.classList.add("hidden");
+    return;
+  }
+  card.classList.remove("hidden");
+
+  const confBadge = document.getElementById("confidenceBadge");
+  confBadge.textContent = state.reviewConfidence ? `Säkerhet: ${state.reviewConfidence}` : "Granska";
+
+  const scaleEl = document.getElementById("scaleSummaryText");
+  if (state.reviewScaleSummary) {
+    scaleEl.textContent = state.reviewScaleSummary;
+    scaleEl.classList.remove("hidden");
+  } else {
+    scaleEl.classList.add("hidden");
+  }
+
+  document.getElementById("recalcBox").classList.toggle("hidden", state.queuedImages.length === 0);
+
+  const list = document.getElementById("reviewItemsList");
+  list.innerHTML = state.reviewItems.map((it, idx) => renderItemEditorRow(it, idx)).join("");
 
   updateReviewTotalsOnly();
 }
 
-async function handleImageFiles(fileList) {
+async function handleImageFiles(fileList, target = "log") {
   const files = Array.from(fileList || []);
   if (files.length === 0) return;
 
-  const remainingSlots = 6 - state.queuedImages.length;
+  const queue = target === "recipe" ? state.recipeQueuedImages : state.queuedImages;
+  const remainingSlots = 6 - queue.length;
   if (remainingSlots <= 0) {
-    showToast("Max 6 bilder per måltid.");
+    showToast("Max 6 bilder åt gången.");
     return;
   }
 
@@ -455,13 +517,13 @@ async function handleImageFiles(fileList) {
         createThumbnail(file, 220, 0.65),
         extractPhotoTimestamp(file),
       ]);
-      state.queuedImages.push({ ...compressed, thumbUrl, capturedAt });
+      queue.push({ ...compressed, thumbUrl, capturedAt });
     } catch {
       showToast("Kunde inte läsa en av bilderna.");
     }
   }
-  state.queuedImages.sort((a, b) => (a.capturedAt || 0) - (b.capturedAt || 0));
-  renderPhotoQueue();
+  queue.sort((a, b) => (a.capturedAt || 0) - (b.capturedAt || 0));
+  if (target === "log") renderPhotoQueue();
 }
 
 async function runAiAnalysis(isRecalc = false) {
@@ -755,6 +817,401 @@ async function renderSettingsTab() {
   }
 }
 
+// ---------- Recipes & Storkok ----------
+function persistRecipeDraft() {
+  if (!state.recipeDraft) return;
+  try {
+    const clean = {
+      ...state.recipeDraft,
+      items: (state.recipeDraft.items || []).map(({ _base, ...rest }) => rest),
+    };
+    localStorage.setItem(RECIPE_DRAFT_KEY, JSON.stringify(clean));
+  } catch {
+    // ignore quota errors
+  }
+}
+
+function loadRecipeDraft() {
+  try {
+    const raw = localStorage.getItem(RECIPE_DRAFT_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function clearRecipeDraft() {
+  localStorage.removeItem(RECIPE_DRAFT_KEY);
+}
+
+function getEffectiveRecipeWeight(recipeOrDraft) {
+  const cooked = Number(recipeOrDraft?.cookedWeightGrams) || 0;
+  if (cooked > 0) return cooked;
+  const raw = (recipeOrDraft?.items || []).reduce((s, it) => s + (Number(it.grams) || 0), 0);
+  return Math.max(0, raw);
+}
+
+function createEmptyRecipeDraft() {
+  return {
+    id: null,
+    title: "",
+    notes: "",
+    cookedWeightGrams: "",
+    servings: 4,
+    items: [],
+    createdAt: null,
+    useCount: 0,
+  };
+}
+
+function openRecipeEditor(recipe = null) {
+  if (recipe) {
+    state.recipeDraft = {
+      id: recipe.id,
+      title: recipe.title || "",
+      notes: recipe.notes || "",
+      cookedWeightGrams: recipe.cookedWeightGrams || "",
+      servings: recipe.servings || 4,
+      items: attachBase(structuredClone(recipe.items || [])),
+      createdAt: recipe.createdAt || Date.now(),
+      useCount: recipe.useCount || 0,
+    };
+  } else {
+    state.recipeDraft = createEmptyRecipeDraft();
+  }
+  state.recipeView = "editor";
+  document.getElementById("recipeAiErrorBox").classList.add("hidden");
+  renderRecipesTab();
+}
+
+function updateRecipeMetrics() {
+  const d = state.recipeDraft;
+  if (!d) return;
+  const items = d.items || [];
+  const t = computeTotalsFromItems(items);
+  const rawG = Math.round(items.reduce((s, it) => s + (Number(it.grams) || 0), 0));
+  const effG = getEffectiveRecipeWeight(d);
+  const serv = Math.max(0.5, Number(d.servings) || 1);
+
+  document.getElementById("recipeRawWeightHint").textContent = `Råvikt ingredienser: ${rawG} g`;
+  document.getElementById("recipeItemCount").textContent = String(items.length);
+
+  document.getElementById("recTotKcal").textContent = `${Math.round(t.kcal)} kcal`;
+  document.getElementById("recTotMacros").textContent = `${round1(t.protein)}g P · ${round1(t.carbs)}g K · ${round1(t.fat)}g F`;
+
+  if (effG > 0) {
+    const r100 = 100 / effG;
+    document.getElementById("rec100Kcal").textContent = `${Math.round(t.kcal * r100)} kcal`;
+    document.getElementById("rec100Macros").textContent = `${round1(t.protein * r100)}g P · ${round1(t.carbs * r100)}g K · ${round1(t.fat * r100)}g F`;
+  } else {
+    document.getElementById("rec100Kcal").textContent = "0 kcal";
+    document.getElementById("rec100Macros").textContent = "0g P · 0g K · 0g F";
+  }
+
+  const rPort = 1 / serv;
+  document.getElementById("recPortKcal").textContent = `${Math.round(t.kcal * rPort)} kcal`;
+  document.getElementById("recPortMacros").textContent = `${round1(t.protein * rPort)}g P · ${round1(t.carbs * rPort)}g K · ${round1(t.fat * rPort)}g F`;
+}
+
+function renderRecipeItemsList() {
+  const listEl = document.getElementById("recipeItemsList");
+  const items = state.recipeDraft?.items || [];
+  if (items.length === 0) {
+    listEl.innerHTML = `<div class="empty-state" style="padding:18px 12px">Inga ingredienser ännu.<br>Fota våg, skanna streckkod eller skriv text ovan medan du lagar mat.</div>`;
+  } else {
+    listEl.innerHTML = items.map((it, idx) => renderItemEditorRow(it, idx)).join("");
+  }
+  updateRecipeMetrics();
+}
+
+async function renderRecipesTab() {
+  const listView = document.getElementById("recipeListView");
+  const editorView = document.getElementById("recipeEditorView");
+
+  if (state.recipeView === "editor" && state.recipeDraft) {
+    listView.classList.add("hidden");
+    editorView.classList.remove("hidden");
+
+    const d = state.recipeDraft;
+    document.getElementById("recipeEditorHeading").textContent = d.id ? "Redigera recept" : "Nytt recept";
+    document.getElementById("recipeTitleInput").value = d.title || "";
+    document.getElementById("recipeCookedWeightInput").value = d.cookedWeightGrams || "";
+    document.getElementById("recipeServingsInput").value = d.servings || 4;
+    document.getElementById("recipeNotesInput").value = d.notes || "";
+    renderRecipeItemsList();
+    return;
+  }
+
+  editorView.classList.add("hidden");
+  listView.classList.remove("hidden");
+
+  const draft = loadRecipeDraft();
+  const banner = document.getElementById("recipeDraftBanner");
+  if (draft && ((draft.items && draft.items.length > 0) || (draft.title && draft.title.trim()))) {
+    document.getElementById("recipeDraftTitle").textContent = draft.title?.trim()
+      ? `Pågående: ${draft.title.trim()}`
+      : `Pågående storkok (${draft.items?.length || 0} ingredienser)`;
+    banner.classList.remove("hidden");
+  } else {
+    banner.classList.add("hidden");
+  }
+
+  const recipes = await getRecipes();
+  const container = document.getElementById("recipesList");
+  if (recipes.length === 0) {
+    container.innerHTML = `<div class="empty-state">Inga recept ännu.<br>Tryck på <strong>+ Nytt</strong> uppe till höger för att samla ingredienser medan du kockar.</div>`;
+    return;
+  }
+
+  const editSvg = `<svg class="svg-ico-sm" style="opacity:1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>`;
+  const trashSvg = `<svg class="svg-ico-sm" style="opacity:1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>`;
+
+  container.innerHTML = recipes
+    .map((r) => {
+      const t = r.totals || computeTotalsFromItems(r.items || []);
+      const effG = getEffectiveRecipeWeight(r);
+      const isRawFallback = !(Number(r.cookedWeightGrams) > 0);
+      const serv = Math.max(0.5, Number(r.servings) || 1);
+      const r100 = effG > 0 ? 100 / effG : 0;
+      const kcal100 = Math.round(t.kcal * r100);
+      const prot100 = round1(t.protein * r100);
+      const kcalPort = Math.round(t.kcal / serv);
+      const protPort = round1(t.protein / serv);
+      const ingCount = (r.items || []).length;
+      const weightLbl = effG > 0 ? `${Math.round(effG)} g${isRawFallback ? " (råvikt)" : ""}` : "okänd vikt";
+
+      const ingRows = (r.items || [])
+        .map(
+          (it) => `<div class="recipe-ing-row"><span>${escapeHtml(it.name)} (${round1(it.grams)} g)</span><span>${Math.round(it.kcal)} kcal · ${round1(it.protein)}g P</span></div>`
+        )
+        .join("");
+
+      return `
+      <article class="recipe-card" data-recipe-id="${escapeHtml(r.id)}">
+        <div class="recipe-card-head">
+          <div>
+            <h3 class="recipe-card-title">${escapeHtml(r.title)}</h3>
+            <p class="recipe-card-sub">${weightLbl} · ${serv} port. · ${ingCount} ingr.</p>
+          </div>
+        </div>
+        ${r.notes ? `<div class="recipe-card-notes">${escapeHtml(r.notes)}</div>` : ""}
+        <div class="recipe-card-badges">
+          <div class="recipe-badge">
+            <span class="recipe-badge-lbl">Per 100 g</span>
+            <span class="recipe-badge-val">${kcal100} kcal · ${prot100} g P</span>
+          </div>
+          <div class="recipe-badge">
+            <span class="recipe-badge-lbl">1 port. (${effG > 0 ? Math.round(effG / serv) : "?"} g)</span>
+            <span class="recipe-badge-val">${kcalPort} kcal · ${protPort} g P</span>
+          </div>
+        </div>
+        <details class="recipe-ingredients-preview">
+          <summary>Visa ingredienser (${ingCount} st) · Hela satsen ${Math.round(t.kcal)} kcal</summary>
+          <div class="recipe-ing-list">${ingRows}</div>
+        </details>
+        <div class="recipe-card-actions">
+          <button type="button" class="btn btn-primary btn-sm" data-recipe-action="log" data-id="${escapeHtml(r.id)}">Logga portion</button>
+          <button type="button" class="icon-action-btn" data-recipe-action="edit" data-id="${escapeHtml(r.id)}">${editSvg}<span>Ändra</span></button>
+          <button type="button" class="icon-action-btn" style="color:var(--rose)" data-recipe-action="del" data-id="${escapeHtml(r.id)}" aria-label="Ta bort">${trashSvg}</button>
+        </div>
+      </article>`;
+    })
+    .join("");
+}
+
+async function saveCurrentRecipe() {
+  const d = state.recipeDraft;
+  if (!d) return;
+  const title = document.getElementById("recipeTitleInput").value.trim() || "Mitt recept";
+  const cookedWeightGrams = Math.max(0, Number(document.getElementById("recipeCookedWeightInput").value) || 0);
+  const servings = Math.max(0.5, Number(document.getElementById("recipeServingsInput").value) || 4);
+  const notes = document.getElementById("recipeNotesInput").value.trim();
+
+  if (!d.items || d.items.length === 0) {
+    showToast("Lägg till minst en ingrediens först.");
+    return;
+  }
+
+  const cleanItems = d.items.map(({ _base, ...rest }) => rest);
+  const totals = computeTotalsFromItems(cleanItems);
+  const recipe = {
+    id: d.id || uid(),
+    title,
+    notes,
+    cookedWeightGrams: cookedWeightGrams || Math.round(cleanItems.reduce((s, it) => s + (Number(it.grams) || 0), 0)),
+    servings,
+    items: cleanItems,
+    totals: {
+      kcal: Math.round(totals.kcal),
+      protein: round1(totals.protein),
+      carbs: round1(totals.carbs),
+      fat: round1(totals.fat),
+      fiber: round1(totals.fiber),
+    },
+    createdAt: d.createdAt || Date.now(),
+    useCount: d.useCount || 0,
+  };
+
+  await saveRecipe(recipe);
+  clearRecipeDraft();
+  state.recipeDraft = null;
+  state.recipeView = "list";
+  await renderRecipesTab();
+  showToast(`Sparade "${title}"`);
+}
+
+async function addRecipeIngredientsFromAi({ text = "", images = [] }) {
+  const settings = getSettings();
+  const errBox = document.getElementById("recipeAiErrorBox");
+  errBox.classList.add("hidden");
+
+  if (!settings.apiKey) {
+    switchTab("settings");
+    showToast("Lägg in din Gemini API-nyckel först.");
+    return false;
+  }
+
+  const aiBtn = document.getElementById("recipeAiAddBtn");
+  aiBtn.disabled = true;
+  aiBtn.textContent = "Analyserar...";
+  if (images.length > 0) showToast(`Analyserar ${images.length} bild(er)...`);
+
+  try {
+    const newItems = await analyzeRecipeIngredients({
+      apiKey: settings.apiKey,
+      model: settings.model,
+      text,
+      images,
+    });
+    if (!newItems || newItems.length === 0) {
+      showToast("Kunde inte hitta några ingredienser.");
+      return false;
+    }
+    if (!state.recipeDraft) openRecipeEditor();
+    state.recipeDraft.items.push(...attachBase(newItems));
+    persistRecipeDraft();
+    renderRecipeItemsList();
+    showToast(`La till ${newItems.length} ingrediens(er)`);
+    return true;
+  } catch (err) {
+    errBox.textContent = err.message || "AI-tolkning misslyckades.";
+    errBox.classList.remove("hidden");
+    return false;
+  } finally {
+    aiBtn.disabled = false;
+    aiBtn.textContent = "AI +";
+  }
+}
+
+// ---------- Recipe Portion Log Modal ----------
+function openRecipeLogModal(recipe) {
+  const effG = getEffectiveRecipeWeight(recipe) || 100;
+  const serv = Math.max(0.5, Number(recipe.servings) || 1);
+  const onePortGrams = Math.max(50, Math.round((effG / serv) / 10) * 10);
+
+  state.recipeLogContext = {
+    recipe,
+    mode: "grams",
+    amount: onePortGrams,
+    mealType: guessMealTypeByHour(),
+  };
+
+  document.getElementById("recipeLogTitle").textContent = recipe.title;
+  document.getElementById("recipeLogModal").classList.remove("hidden");
+  renderRecipeLogModal();
+}
+
+function closeRecipeLogModal() {
+  state.recipeLogContext = null;
+  document.getElementById("recipeLogModal").classList.add("hidden");
+}
+
+function getRecipeLogFraction(ctx) {
+  const { recipe, mode, amount } = ctx;
+  const val = Math.max(0, Number(amount) || 0);
+  if (mode === "grams") {
+    const effG = Math.max(1, getEffectiveRecipeWeight(recipe));
+    return val / effG;
+  }
+  if (mode === "servings") {
+    const serv = Math.max(0.1, Number(recipe.servings) || 1);
+    return val / serv;
+  }
+  return val / 100;
+}
+
+function updateRecipeLogPreview() {
+  const ctx = state.recipeLogContext;
+  if (!ctx) return;
+  const { recipe, mode, amount } = ctx;
+  const frac = getRecipeLogFraction(ctx);
+  const t = recipe.totals || computeTotalsFromItems(recipe.items || []);
+  const effG = getEffectiveRecipeWeight(recipe);
+  const eatenG = Math.round(effG * frac);
+  const pct = round1(frac * 100);
+
+  document.getElementById("rlKcal").textContent = String(Math.round(t.kcal * frac));
+  document.getElementById("rlProtein").textContent = `${round1(t.protein * frac)}g`;
+  document.getElementById("rlCarbs").textContent = `${round1(t.carbs * frac)}g`;
+  document.getElementById("rlFat").textContent = `${round1(t.fat * frac)}g`;
+  document.getElementById("rlFiber").textContent = `${round1(t.fiber * frac)}g`;
+
+  const ratioEl = document.getElementById("recipeLogRatioText");
+  ratioEl.textContent = mode === "grams"
+    ? `${pct}% av hela satsen (${Math.round(effG)} g)`
+    : `${pct}% av hela satsen · ca ${eatenG} g`;
+
+  document.querySelectorAll("#recipeLogPresets .preset-chip").forEach((ch) => {
+    ch.classList.toggle("active", Number(ch.dataset.presetVal) === Number(amount));
+  });
+}
+
+function renderRecipeLogModal() {
+  const ctx = state.recipeLogContext;
+  if (!ctx) return;
+
+  document.querySelectorAll("#recipeLogMealTypes [data-rl-type]").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.rlType === ctx.mealType);
+  });
+
+  document.querySelectorAll("#recipeLogModeSwitch [data-rmode]").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.rmode === ctx.mode);
+  });
+
+  const inp = document.getElementById("recipeLogAmountInput");
+  inp.value = ctx.amount;
+  const unitEl = document.getElementById("recipeLogUnitLabel");
+  const presetsEl = document.getElementById("recipeLogPresets");
+
+  let presets = [];
+  if (ctx.mode === "grams") {
+    unitEl.textContent = "g";
+    const effG = getEffectiveRecipeWeight(ctx.recipe) || 1000;
+    const serv = Math.max(1, Number(ctx.recipe.servings) || 4);
+    const portG = Math.max(50, Math.round((effG / serv) / 10) * 10);
+    presets = Array.from(new Set([
+      Math.max(50, Math.round((portG * 0.6) / 25) * 25),
+      Math.max(50, Math.round((portG * 0.8) / 25) * 25),
+      portG,
+      Math.round((portG * 1.25) / 25) * 25,
+      Math.round((portG * 1.5) / 25) * 25,
+    ])).sort((a, b) => a - b);
+    presetsEl.innerHTML = presets.map((v) => `<button type="button" class="preset-chip" data-preset-val="${v}">${v} g</button>`).join("");
+  } else if (ctx.mode === "servings") {
+    unitEl.textContent = "port.";
+    presets = [0.5, 1, 1.5, 2];
+    presetsEl.innerHTML = presets.map((v) => `<button type="button" class="preset-chip" data-preset-val="${v}">${v} port.</button>`).join("");
+  } else {
+    unitEl.textContent = "%";
+    presets = [10, 12.5, 15, 20, 25];
+    presetsEl.innerHTML = presets.map((v) => `<button type="button" class="preset-chip" data-preset-val="${v}">${v}%</button>`).join("");
+  }
+
+  updateRecipeLogPreview();
+}
+
 // ---------- Barcode Modal ----------
 async function openBarcodeModal(target = "builder") {
   closeCameraModal();
@@ -795,6 +1252,13 @@ async function handleEanDetected(rawCode) {
       renderReviewCard();
       await closeBarcodeModal();
       showToast(`La till ${prod.name}`);
+    } else if (state.barcodeTarget === "recipe") {
+      if (!state.recipeDraft) openRecipeEditor();
+      state.recipeDraft.items.push(...attachBase([productToItem(prod, prod.defaultGrams)]));
+      persistRecipeDraft();
+      renderRecipeItemsList();
+      await closeBarcodeModal();
+      showToast(`La till ${prod.name} i receptet`);
     } else {
       state.scannedProducts.push({ ...prod, userGrams: "" });
       renderScannedProducts();
@@ -847,22 +1311,26 @@ let camStream = null;
 function renderCamStrip() {
   const strip = document.getElementById("camStrip");
   const doneBtn = document.getElementById("camDoneBtn");
-  doneBtn.textContent = `Klar (${state.queuedImages.length})`;
-  if (state.queuedImages.length === 0) {
+  const queue = state.cameraTarget === "recipe" ? state.recipeQueuedImages : state.queuedImages;
+  doneBtn.textContent = `Klar (${queue.length})`;
+  if (queue.length === 0) {
     strip.classList.add("hidden");
     strip.innerHTML = "";
     return;
   }
   strip.classList.remove("hidden");
-  strip.innerHTML = state.queuedImages
+  strip.innerHTML = queue
     .map((img, i) => `<img src="${img.thumbUrl || img.dataUrl}" alt="Bild ${i + 1}">`)
     .join("");
   strip.scrollLeft = strip.scrollWidth;
 }
 
-async function openCameraModal() {
-  if (state.queuedImages.length >= 6) {
-    showToast("Max 6 bilder per måltid.");
+async function openCameraModal(target = "log") {
+  state.cameraTarget = target;
+  if (target === "recipe") state.recipeQueuedImages = [];
+  const queue = target === "recipe" ? state.recipeQueuedImages : state.queuedImages;
+  if (queue.length >= 6) {
+    showToast("Max 6 bilder åt gången.");
     return;
   }
   await stopLiveScanner();
@@ -917,7 +1385,7 @@ async function openCameraModal() {
   }
 }
 
-function closeCameraModal() {
+async function closeCameraModal(commitRecipe = false) {
   if (camStream) {
     camStream.getTracks().forEach((t) => t.stop());
     camStream = null;
@@ -925,12 +1393,22 @@ function closeCameraModal() {
   const vid = document.getElementById("cameraVideo");
   if (vid) vid.srcObject = null;
   document.getElementById("cameraModal").classList.add("hidden");
-  renderPhotoQueue();
+
+  if (state.cameraTarget === "recipe") {
+    const imgs = [...state.recipeQueuedImages];
+    state.recipeQueuedImages = [];
+    if (commitRecipe && imgs.length > 0) {
+      await addRecipeIngredientsFromAi({ images: imgs });
+    }
+  } else {
+    renderPhotoQueue();
+  }
 }
 
 function takeCameraShot() {
-  if (state.queuedImages.length >= 6) {
-    showToast("Max 6 bilder per måltid.");
+  const queue = state.cameraTarget === "recipe" ? state.recipeQueuedImages : state.queuedImages;
+  if (queue.length >= 6) {
+    showToast("Max 6 bilder åt gången.");
     return;
   }
   const vid = document.getElementById("cameraVideo");
@@ -941,7 +1419,7 @@ function takeCameraShot() {
   setTimeout(() => flash.classList.add("hidden"), 110);
 
   const shot = captureVideoFrame(vid, 1280, 0.84);
-  state.queuedImages.push(shot);
+  queue.push(shot);
   renderCamStrip();
 }
 
@@ -980,9 +1458,11 @@ async function runDriveSync() {
     });
     updateDriveStatusLabels();
     renderToday();
+    if (state.activeTab === "recipes") renderRecipesTab();
     if (state.activeTab === "week") renderWeekTab();
     if (state.activeTab === "settings") renderSettingsTab();
-    showToast(`Synkad (${res.mealCount} måltider)`);
+    const recNote = res.recipeCount ? `, ${res.recipeCount} recept` : "";
+    showToast(`Synkad (${res.mealCount} måltider${recNote})`);
   } catch (err) {
     showToast(err.message || "Drive-synk misslyckades.");
   } finally {
@@ -1194,21 +1674,22 @@ function initEvents() {
     renderLogTab();
   });
 
-  document.getElementById("openCameraBtn").addEventListener("click", openCameraModal);
-  document.getElementById("camCloseBtn").addEventListener("click", closeCameraModal);
-  document.getElementById("camDoneBtn").addEventListener("click", closeCameraModal);
+  document.getElementById("openCameraBtn").addEventListener("click", () => openCameraModal("log"));
+  document.getElementById("camCloseBtn").addEventListener("click", () => closeCameraModal(false));
+  document.getElementById("camDoneBtn").addEventListener("click", () => closeCameraModal(true));
   document.getElementById("camShutterBtn").addEventListener("click", takeCameraShot);
   document.getElementById("cameraModal").addEventListener("click", (e) => {
-    if (e.target.id === "cameraModal") closeCameraModal();
+    if (e.target.id === "cameraModal") closeCameraModal(false);
   });
 
   document.getElementById("cameraInput").addEventListener("change", async (e) => {
-    await handleImageFiles(e.target.files);
+    const target = state.cameraTarget || "log";
+    await handleImageFiles(e.target.files, target);
     e.target.value = "";
-    closeCameraModal();
+    await closeCameraModal(target === "recipe");
   });
   document.getElementById("galleryInput").addEventListener("change", (e) => {
-    handleImageFiles(e.target.files);
+    handleImageFiles(e.target.files, "log");
     e.target.value = "";
   });
 
@@ -1291,51 +1772,9 @@ function initEvents() {
   // Compact Ingredient Editor: proportional gram scaling + inline summary + expandable macro drawer
   const reviewList = document.getElementById("reviewItemsList");
   reviewList.addEventListener("input", (e) => {
-    const inp = e.target;
-    const idx = Number(inp.dataset.idx);
-    const field = inp.dataset.field;
-    if (Number.isNaN(idx) || !field || !state.reviewItems?.[idx]) return;
-    const item = state.reviewItems[idx];
-
-    if (field === "name") {
-      item.name = inp.value;
-      return;
-    }
-
-    const numVal = Math.max(0, Number(inp.value) || 0);
-    const card = inp.closest(".item-editor");
-    if (field === "grams") {
-      item.grams = numVal;
-      const baseG = item._base?.grams || 0;
-      if (baseG > 0) {
-        const ratio = numVal / baseG;
-        item.kcal = Math.round(item._base.kcal * ratio);
-        item.protein = round1(item._base.protein * ratio);
-        item.carbs = round1(item._base.carbs * ratio);
-        item.fat = round1(item._base.fat * ratio);
-        item.fiber = round1(item._base.fiber * ratio);
-
-        card.querySelector('[data-field="kcal"]').value = item.kcal;
-        card.querySelector('[data-field="protein"]').value = item.protein;
-        card.querySelector('[data-field="carbs"]').value = item.carbs;
-        card.querySelector('[data-field="fat"]').value = item.fat;
-        card.querySelector('[data-field="fiber"]').value = item.fiber;
-      }
-    } else {
-      item[field] = numVal;
-      item._base = {
-        grams: item.grams,
-        kcal: item.kcal,
-        protein: item.protein,
-        carbs: item.carbs,
-        fat: item.fat,
-        fiber: item.fiber,
-      };
-    }
-
-    const sumSpan = card.querySelector(`[data-summary-idx="${idx}"]`);
-    if (sumSpan) sumSpan.textContent = `${Math.round(item.kcal)} kcal · ${round1(item.protein)} g P`;
-    updateReviewTotalsOnly();
+    handleItemEditorInput(state.reviewItems, e.target, ({ nameOnly }) => {
+      if (!nameOnly) updateReviewTotalsOnly();
+    });
   });
 
   reviewList.addEventListener("click", (e) => {
@@ -1348,6 +1787,211 @@ function initEvents() {
     if (!del || !state.reviewItems) return;
     state.reviewItems.splice(Number(del.dataset.delItem), 1);
     renderReviewCard();
+  });
+
+  // Recipes & Storkok events
+  document.getElementById("newRecipeBtn").addEventListener("click", () => openRecipeEditor());
+  document.getElementById("resumeRecipeDraftBtn").addEventListener("click", () => {
+    const draft = loadRecipeDraft();
+    if (!draft) return;
+    state.recipeDraft = { ...draft, items: attachBase(draft.items || []) };
+    state.recipeView = "editor";
+    renderRecipesTab();
+  });
+  document.getElementById("discardRecipeDraftBtn").addEventListener("click", () => {
+    clearRecipeDraft();
+    renderRecipesTab();
+    showToast("Slängde utkastet");
+  });
+  document.getElementById("recipeBackBtn").addEventListener("click", () => {
+    state.recipeView = "list";
+    renderRecipesTab();
+  });
+  document.getElementById("saveRecipeTopBtn").addEventListener("click", saveCurrentRecipe);
+  document.getElementById("saveRecipeBtn").addEventListener("click", saveCurrentRecipe);
+
+  ["recipeTitleInput", "recipeCookedWeightInput", "recipeServingsInput", "recipeNotesInput"].forEach((id) => {
+    document.getElementById(id).addEventListener("input", () => {
+      if (!state.recipeDraft) return;
+      state.recipeDraft.title = document.getElementById("recipeTitleInput").value;
+      state.recipeDraft.cookedWeightGrams = document.getElementById("recipeCookedWeightInput").value;
+      state.recipeDraft.servings = document.getElementById("recipeServingsInput").value;
+      state.recipeDraft.notes = document.getElementById("recipeNotesInput").value;
+      persistRecipeDraft();
+      updateRecipeMetrics();
+    });
+  });
+
+  document.getElementById("useRawWeightBtn").addEventListener("click", () => {
+    if (!state.recipeDraft) return;
+    const rawG = Math.round((state.recipeDraft.items || []).reduce((s, it) => s + (Number(it.grams) || 0), 0));
+    state.recipeDraft.cookedWeightGrams = rawG;
+    document.getElementById("recipeCookedWeightInput").value = rawG;
+    persistRecipeDraft();
+    updateRecipeMetrics();
+  });
+
+  document.getElementById("recipeCameraBtn").addEventListener("click", () => openCameraModal("recipe"));
+  document.getElementById("recipeScanBtn").addEventListener("click", () => openBarcodeModal("recipe"));
+  document.getElementById("recipeAddRowBtn").addEventListener("click", () => {
+    if (!state.recipeDraft) openRecipeEditor();
+    state.recipeDraft.items.push(
+      ...attachBase([
+        { name: "Ny ingrediens", grams: 100, kcal: 150, protein: 10, carbs: 15, fat: 4, fiber: 1, basis: "uppskattning" },
+      ])
+    );
+    persistRecipeDraft();
+    renderRecipeItemsList();
+  });
+
+  document.getElementById("recipeAiAddBtn").addEventListener("click", async () => {
+    const inp = document.getElementById("recipeAiTextInput");
+    const txt = inp.value.trim();
+    if (!txt) {
+      showToast("Skriv in ingredienser först.");
+      return;
+    }
+    const ok = await addRecipeIngredientsFromAi({ text: txt });
+    if (ok) inp.value = "";
+  });
+
+  document.getElementById("recipeAiTextInput").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      document.getElementById("recipeAiAddBtn").click();
+    }
+  });
+
+  const recipeItemsEl = document.getElementById("recipeItemsList");
+  recipeItemsEl.addEventListener("input", (e) => {
+    if (!state.recipeDraft) return;
+    handleItemEditorInput(state.recipeDraft.items, e.target, () => {
+      persistRecipeDraft();
+      updateRecipeMetrics();
+    });
+  });
+  recipeItemsEl.addEventListener("click", (e) => {
+    const toggleAdv = e.target.closest("[data-toggle-adv]");
+    if (toggleAdv) {
+      toggleAdv.closest(".item-editor")?.classList.toggle("is-open");
+      return;
+    }
+    const del = e.target.closest("[data-del-item]");
+    if (!del || !state.recipeDraft) return;
+    state.recipeDraft.items.splice(Number(del.dataset.delItem), 1);
+    persistRecipeDraft();
+    renderRecipeItemsList();
+  });
+
+  document.getElementById("recipesList").addEventListener("click", async (e) => {
+    const btn = e.target.closest("[data-recipe-action]");
+    if (!btn) return;
+    const action = btn.dataset.recipeAction;
+    const recipes = await getRecipes();
+    const rec = recipes.find((r) => r.id === btn.dataset.id);
+    if (!rec) return;
+
+    if (action === "log") {
+      openRecipeLogModal(rec);
+    } else if (action === "edit") {
+      openRecipeEditor(rec);
+    } else if (action === "del") {
+      if (!confirm(`Ta bort receptet "${rec.title}"?`)) return;
+      await deleteRecipe(rec.id);
+      renderRecipesTab();
+      showToast("Recept borttaget");
+    }
+  });
+
+  // Portion logging modal events
+  document.getElementById("recipeLogCloseBtn").addEventListener("click", closeRecipeLogModal);
+  document.getElementById("recipeLogModal").addEventListener("click", (e) => {
+    if (e.target.id === "recipeLogModal") closeRecipeLogModal();
+  });
+  document.getElementById("recipeLogMealTypes").addEventListener("click", (e) => {
+    const pill = e.target.closest("[data-rl-type]");
+    if (!pill || !state.recipeLogContext) return;
+    state.recipeLogContext.mealType = pill.dataset.rlType;
+    renderRecipeLogModal();
+  });
+  document.getElementById("recipeLogModeSwitch").addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-rmode]");
+    if (!btn || !state.recipeLogContext) return;
+    const newMode = btn.dataset.rmode;
+    if (newMode === state.recipeLogContext.mode) return;
+    const frac = getRecipeLogFraction(state.recipeLogContext);
+    const { recipe } = state.recipeLogContext;
+    const effG = getEffectiveRecipeWeight(recipe) || 1000;
+    const serv = Math.max(0.5, Number(recipe.servings) || 1);
+    state.recipeLogContext.mode = newMode;
+    if (newMode === "grams") state.recipeLogContext.amount = Math.max(10, Math.round(effG * frac));
+    else if (newMode === "servings") state.recipeLogContext.amount = Math.max(0.25, round1(serv * frac));
+    else state.recipeLogContext.amount = Math.max(1, round1(frac * 100));
+    renderRecipeLogModal();
+  });
+  document.getElementById("recipeLogAmountInput").addEventListener("input", (e) => {
+    if (!state.recipeLogContext) return;
+    state.recipeLogContext.amount = e.target.value;
+    updateRecipeLogPreview();
+  });
+  document.getElementById("recipeLogPresets").addEventListener("click", (e) => {
+    const chip = e.target.closest("[data-preset-val]");
+    if (!chip || !state.recipeLogContext) return;
+    state.recipeLogContext.amount = Number(chip.dataset.presetVal);
+    document.getElementById("recipeLogAmountInput").value = state.recipeLogContext.amount;
+    updateRecipeLogPreview();
+  });
+  document.getElementById("confirmRecipeLogBtn").addEventListener("click", async () => {
+    const ctx = state.recipeLogContext;
+    if (!ctx) return;
+    const frac = getRecipeLogFraction(ctx);
+    if (frac <= 0) {
+      showToast("Ange en mängd större än 0.");
+      return;
+    }
+    const { recipe, mode, amount, mealType } = ctx;
+    const t = recipe.totals || computeTotalsFromItems(recipe.items || []);
+    const effG = getEffectiveRecipeWeight(recipe);
+    const eatenG = Math.round(effG * frac);
+    const amountLbl = mode === "grams"
+      ? `${Math.round(Number(amount) || eatenG)} g`
+      : mode === "servings"
+        ? `${round1(amount)} port.`
+        : `${round1(amount)}%`;
+
+    const mealTotals = {
+      kcal: Math.round(t.kcal * frac),
+      protein: round1(t.protein * frac),
+      carbs: round1(t.carbs * frac),
+      fat: round1(t.fat * frac),
+      fiber: round1(t.fiber * frac),
+    };
+
+    const now = new Date();
+    const meal = {
+      id: uid(),
+      dateKey: state.selectedDate,
+      createdAt: Date.now(),
+      timeStr: now.toLocaleTimeString("sv-SE", { hour: "2-digit", minute: "2-digit" }),
+      mealType,
+      title: `${recipe.title} (${amountLbl})`,
+      items: [
+        {
+          name: recipe.title,
+          grams: eatenG,
+          ...mealTotals,
+          basis: mode === "grams" ? "våg" : "uppskattning",
+        },
+      ],
+      totals: mealTotals,
+      thumbnails: [],
+    };
+
+    await saveMeal(meal);
+    await saveRecipe({ ...recipe, useCount: (recipe.useCount || 0) + 1 }, { preserveUpdatedAt: true });
+    closeRecipeLogModal();
+    switchTab("today");
+    showToast(`Loggade ${amountLbl} av "${recipe.title}"`);
   });
 
   // Save meal
@@ -1575,5 +2219,8 @@ if ("serviceWorker" in navigator) {
   });
 }
 
-initEvents();
-renderToday();
+(async () => {
+  await ensureExampleRecipe();
+  initEvents();
+  renderToday();
+})();

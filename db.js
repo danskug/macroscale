@@ -1,10 +1,37 @@
 // IndexedDB + Settings storage for MacroScale (100% local in browser)
 
 const DB_NAME = "macroscale_db";
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const SETTINGS_KEY = "macroscale_settings_v1";
 const DELETED_KEY = "macroscale_deleted_v1";
+const SEED_MAKARONI_KEY = "macroscale_seeded_makaroni_v1";
 const RETIRED_MODELS = new Set(["gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.0-flash"]);
+
+export const EXAMPLE_RECIPE_ID = "recipe_example_makaronilada_20261202";
+
+const EXAMPLE_MAKARONILADA_RECIPE = {
+  id: EXAMPLE_RECIPE_ID,
+  title: "Stor makaronilåda (nöt & kyckling)",
+  notes: "Utan ost · 200 °C i 45–55 min (2 ugnsformar). Ca 4,5 kg färdig mat, 8–10 port.",
+  cookedWeightGrams: 4500,
+  servings: 9,
+  createdAt: 1796210000000,
+  updatedAt: 1796210000000,
+  useCount: 0,
+  items: [
+    { name: "Nötfärs 10 % (Atria)", grams: 400, kcal: 680, protein: 80.0, carbs: 0, fat: 40.0, fiber: 0, basis: "etikett" },
+    { name: "Kycklingfärs 4 % (Kotimaista)", grams: 800, kcal: 928, protein: 156.0, carbs: 0, fat: 32.0, fiber: 0, basis: "etikett" },
+    { name: "Ljusa makaroner (okokta)", grams: 400, kcal: 1400, protein: 50.0, carbs: 276.0, fat: 7.2, fiber: 14.0, basis: "etikett" },
+    { name: "Mörka makaroner (Tumma, okokta)", grams: 400, kcal: 1368, protein: 54.0, carbs: 256.0, fat: 8.8, fiber: 28.0, basis: "etikett" },
+    { name: "Lättmjölk 1,5 % (Kevytmaito)", grams: 1000, kcal: 460, protein: 33.0, carbs: 48.0, fat: 15.0, fiber: 0, basis: "etikett" },
+    { name: "Ägg, 6 st L", grams: 360, kcal: 497, protein: 45.0, carbs: 1.1, fat: 34.9, fiber: 0, basis: "etikett" },
+    { name: "Gul lök (2–3 st)", grams: 390, kcal: 125, protein: 3.9, carbs: 21.5, fat: 0.4, fiber: 7.0, basis: "våg" },
+    { name: "Rypsolja (1,5 msk)", grams: 18, kcal: 162, protein: 0, carbs: 0, fat: 18.0, fiber: 0, basis: "etikett" },
+    { name: "Tomatpuré (2–3 msk)", grams: 40, kcal: 33, protein: 1.7, carbs: 5.6, fat: 0.2, fiber: 1.2, basis: "etikett" },
+    { name: "Köttbuljong (2 tärn.) & sojasås", grams: 40, kcal: 25, protein: 1.0, carbs: 2.0, fat: 0.6, fiber: 0, basis: "uppskattning" },
+  ],
+  totals: { kcal: 5678, protein: 424.6, carbs: 610.2, fat: 157.1, fiber: 50.2 },
+};
 
 export const DEFAULT_SETTINGS = {
   apiKey: "",
@@ -67,9 +94,10 @@ export function getDeletedIds() {
     return {
       meals: Array.isArray(raw.meals) ? raw.meals : [],
       favorites: Array.isArray(raw.favorites) ? raw.favorites : [],
+      recipes: Array.isArray(raw.recipes) ? raw.recipes : [],
     };
   } catch {
-    return { meals: [], favorites: [] };
+    return { meals: [], favorites: [], recipes: [] };
   }
 }
 
@@ -79,6 +107,7 @@ function saveDeletedIds(obj) {
     JSON.stringify({
       meals: (obj.meals || []).slice(-300),
       favorites: (obj.favorites || []).slice(-100),
+      recipes: (obj.recipes || []).slice(-100),
     })
   );
 }
@@ -99,6 +128,14 @@ export function recordDeletedFavorite(id) {
   }
 }
 
+export function recordDeletedRecipe(id) {
+  const d = getDeletedIds();
+  if (!d.recipes.includes(id)) {
+    d.recipes.push(id);
+    saveDeletedIds(d);
+  }
+}
+
 function openDB() {
   return new Promise((resolve, reject) => {
     const req = indexedDB.open(DB_NAME, DB_VERSION);
@@ -113,6 +150,9 @@ function openDB() {
       }
       if (!db.objectStoreNames.contains("dayModes")) {
         db.createObjectStore("dayModes", { keyPath: "dateKey" });
+      }
+      if (!db.objectStoreNames.contains("recipes")) {
+        db.createObjectStore("recipes", { keyPath: "id" });
       }
     };
     req.onsuccess = () => resolve(req.result);
@@ -184,6 +224,44 @@ export async function deleteFavorite(id) {
   await reqPromise(tx.objectStore("favorites").delete(id));
 }
 
+export async function getRecipes() {
+  const db = await openDB();
+  const tx = db.transaction("recipes", "readonly");
+  const rows = await reqPromise(tx.objectStore("recipes").getAll());
+  return (rows || []).sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0));
+}
+
+export async function saveRecipe(recipe, { preserveUpdatedAt = false } = {}) {
+  const stamped = preserveUpdatedAt && recipe.updatedAt
+    ? { ...recipe }
+    : { ...recipe, updatedAt: Date.now() };
+  const db = await openDB();
+  const tx = db.transaction("recipes", "readwrite");
+  await reqPromise(tx.objectStore("recipes").put(stamped));
+  return stamped;
+}
+
+export async function deleteRecipe(id) {
+  recordDeletedRecipe(id);
+  const db = await openDB();
+  const tx = db.transaction("recipes", "readwrite");
+  await reqPromise(tx.objectStore("recipes").delete(id));
+}
+
+export async function ensureExampleRecipe() {
+  if (localStorage.getItem(SEED_MAKARONI_KEY)) return;
+  try {
+    const del = getDeletedIds();
+    const existing = await getRecipes();
+    if (!del.recipes.includes(EXAMPLE_RECIPE_ID) && !existing.some((r) => r.id === EXAMPLE_RECIPE_ID)) {
+      await saveRecipe(EXAMPLE_MAKARONILADA_RECIPE, { preserveUpdatedAt: true });
+    }
+    localStorage.setItem(SEED_MAKARONI_KEY, "1");
+  } catch {
+    // ignore seed errors on restricted storage
+  }
+}
+
 export async function getDayMode(dateKey) {
   const db = await openDB();
   const tx = db.transaction("dayModes", "readonly");
@@ -219,9 +297,10 @@ export async function clearAllData() {
 }
 
 export async function exportPayload({ dateKeys = null, includePhotos = false, fullBackup = false } = {}) {
-  const [meals, favorites, dayModes] = await Promise.all([
+  const [meals, favorites, recipes, dayModes] = await Promise.all([
     getAllMeals(),
     getFavorites(),
+    getRecipes(),
     getAllDayModes(),
   ]);
   const settings = getSettings();
@@ -255,6 +334,7 @@ export async function exportPayload({ dateKeys = null, includePhotos = false, fu
     payload.favorites = includePhotos
       ? favorites
       : favorites.map(({ thumbnails, ...rest }) => rest);
+    payload.recipes = recipes;
   }
 
   return payload;
@@ -265,7 +345,7 @@ export async function importBackup(data) {
     throw new Error("Filen ser inte ut att vara en giltig MacroScale-backup.");
   }
   const db = await openDB();
-  const tx = db.transaction(["meals", "favorites", "dayModes"], "readwrite");
+  const tx = db.transaction(["meals", "favorites", "recipes", "dayModes"], "readwrite");
 
   for (const m of data.meals) {
     if (m && m.id && m.dateKey) {
@@ -276,6 +356,13 @@ export async function importBackup(data) {
     for (const f of data.favorites) {
       if (f && f.id) {
         tx.objectStore("favorites").put(f);
+      }
+    }
+  }
+  if (Array.isArray(data.recipes)) {
+    for (const r of data.recipes) {
+      if (r && r.id) {
+        tx.objectStore("recipes").put(r);
       }
     }
   }
@@ -301,9 +388,10 @@ export async function importBackup(data) {
 }
 
 export async function getSyncSnapshot() {
-  const [meals, favorites, dayModes] = await Promise.all([
+  const [meals, favorites, recipes, dayModes] = await Promise.all([
     getAllMeals(),
     getFavorites(),
+    getRecipes(),
     getAllDayModes(),
   ]);
   const settings = getSettings();
@@ -311,9 +399,11 @@ export async function getSyncSnapshot() {
   return {
     meals,
     favorites,
+    recipes,
     dayModes,
     deletedMealIds: del.meals,
     deletedFavIds: del.favorites,
+    deletedRecipeIds: del.recipes,
     targets: {
       rest: settings.restTargets,
       training: settings.trainingTargets,
@@ -321,9 +411,9 @@ export async function getSyncSnapshot() {
   };
 }
 
-export async function applySyncedState({ meals, favorites, dayModes, deletedMealIds, deletedFavIds, targets, syncedAt }) {
+export async function applySyncedState({ meals, favorites, recipes, dayModes, deletedMealIds, deletedFavIds, deletedRecipeIds, targets, syncedAt }) {
   const db = await openDB();
-  const tx = db.transaction(["meals", "favorites", "dayModes"], "readwrite");
+  const tx = db.transaction(["meals", "favorites", "recipes", "dayModes"], "readwrite");
   tx.objectStore("meals").clear();
   for (const m of meals || []) {
     tx.objectStore("meals").put(m);
@@ -331,6 +421,12 @@ export async function applySyncedState({ meals, favorites, dayModes, deletedMeal
   tx.objectStore("favorites").clear();
   for (const f of favorites || []) {
     tx.objectStore("favorites").put(f);
+  }
+  if (Array.isArray(recipes)) {
+    tx.objectStore("recipes").clear();
+    for (const r of recipes) {
+      tx.objectStore("recipes").put(r);
+    }
   }
   tx.objectStore("dayModes").clear();
   for (const [dateKey, mode] of Object.entries(dayModes || {})) {
@@ -342,7 +438,11 @@ export async function applySyncedState({ meals, favorites, dayModes, deletedMeal
     tx.onerror = () => reject(tx.error);
   });
 
-  saveDeletedIds({ meals: deletedMealIds || [], favorites: deletedFavIds || [] });
+  saveDeletedIds({
+    meals: deletedMealIds || [],
+    favorites: deletedFavIds || [],
+    recipes: deletedRecipeIds || [],
+  });
 
   const cur = getSettings();
   saveSettings({

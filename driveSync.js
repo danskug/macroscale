@@ -168,9 +168,11 @@ export async function syncWithGoogleDrive({ clientId, getLocalState, applyMerged
 
   const deletedMealIds = new Set([...(local.deletedMealIds || []), ...(remote?.deletedMealIds || [])]);
   const deletedFavIds = new Set([...(local.deletedFavIds || []), ...(remote?.deletedFavIds || [])]);
+  const deletedRecipeIds = new Set([...(local.deletedRecipeIds || []), ...(remote?.deletedRecipeIds || [])]);
 
   const mergedMeals = mergeCollections(local.meals, remote?.meals, deletedMealIds);
   const mergedFavorites = mergeCollections(local.favorites, remote?.favorites, deletedFavIds);
+  const mergedRecipes = mergeCollections(local.recipes, remote?.recipes, deletedRecipeIds);
   const mergedDayModes = { ...(remote?.dayModes || {}), ...(local.dayModes || {}) };
   const mergedTargets = local.targets || remote?.targets;
 
@@ -179,9 +181,11 @@ export async function syncWithGoogleDrive({ clientId, getLocalState, applyMerged
   await applyMergedState({
     meals: mergedMeals,
     favorites: mergedFavorites,
+    recipes: mergedRecipes,
     dayModes: mergedDayModes,
     deletedMealIds: Array.from(deletedMealIds),
     deletedFavIds: Array.from(deletedFavIds),
+    deletedRecipeIds: Array.from(deletedRecipeIds),
     targets: mergedTargets,
     syncedAt,
   });
@@ -194,8 +198,10 @@ export async function syncWithGoogleDrive({ clientId, getLocalState, applyMerged
     dayModes: mergedDayModes,
     deletedMealIds: Array.from(deletedMealIds),
     deletedFavIds: Array.from(deletedFavIds),
+    deletedRecipeIds: Array.from(deletedRecipeIds),
     meals: mergedMeals.map(({ thumbnails, ...rest }) => rest),
     favorites: mergedFavorites.map(({ thumbnails, ...rest }) => rest),
+    recipes: mergedRecipes,
   };
 
   const jsonText = JSON.stringify(uploadPayload, null, 2);
@@ -208,6 +214,7 @@ export async function syncWithGoogleDrive({ clientId, getLocalState, applyMerged
   return {
     syncedAt,
     mealCount: mergedMeals.length,
+    recipeCount: mergedRecipes.length,
     created: !existing,
   };
 }

@@ -417,3 +417,90 @@ export async function readBarcodeDigitsFromImage({ apiKey, model = "gemini-3.5-f
   const parsed = JSON.parse(answerPart?.text || "{}");
   return String(parsed.ean || "").replace(/\D/g, "");
 }
+
+const RECIPE_ITEMS_SCHEMA = {
+  type: "OBJECT",
+  properties: {
+    items: RESPONSE_SCHEMA.properties.items,
+  },
+  required: ["items"],
+};
+
+export async function analyzeRecipeIngredients({
+  apiKey,
+  model = "gemini-3.5-flash-lite",
+  text = "",
+  images = [],
+}) {
+  if (!apiKey || !apiKey.trim()) {
+    throw new Error("Ingen Gemini API-nyckel inlagd. Öppna Inställningar för att lägga in din nyckel.");
+  }
+  const cleanText = String(text || "").trim();
+  const imgs = Array.isArray(images) ? images : [];
+  if (!cleanText && imgs.length === 0) {
+    throw new Error("Skriv ingredienser eller lägg till minst en bild först.");
+  }
+
+  const promptLines = [
+    "Du är en noggrann dietist och livsmedelsexpert med specialkunskap om finska och svenska livsmedel (bl.a. Valio, PROfeel, Arla, Kotimaista, Pirkka, Rainbow, Fazer, Vaasan, Atria, HK samt Fineli).",
+    "Användaren lägger till ingredienser till ett recept / storkok (i råvikt eller uppmätt mängd).",
+    "Tolka alla ingredienser från texten och/eller bilderna och returnera deras näringsvärde:",
+    "1. Om en bild visar en digital köksvåg i följd: hantera tare vs ackumulerad vikt utan att dubbelräkna samma vara.",
+    "2. Om en bild visar näringsdeklaration/förpackning: använd exakt värdena på etiketten (basis = 'etikett').",
+    "3. Sätt basis = 'våg' när vikten lästs av från våg eller angivits tydligt med gram/kg/dl/msk/st i texten, annars 'uppskattning'.",
+    "4. Svara på svenska med korta tydliga ingrediensnamn, kcal som heltal och makron med max 1 decimal.",
+  ];
+  if (cleanText) {
+    promptLines.push("", `INGREDIENSER ATT TOLKA: "${cleanText}"`);
+  }
+
+  const parts = [{ text: promptLines.join("\n") }];
+  imgs.forEach((img, idx) => {
+    parts.push({ text: `Bild ${idx + 1} av ${imgs.length}:` });
+    parts.push({
+      inline_data: {
+        mime_type: img.mimeType || "image/jpeg",
+        data: img.base64,
+      },
+    });
+  });
+
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey.trim())}`;
+  const res = await fetch(endpoint, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      contents: [{ role: "user", parts }],
+      generationConfig: {
+        temperature: 0.15,
+        responseMimeType: "application/json",
+        responseSchema: RECIPE_ITEMS_SCHEMA,
+      },
+    }),
+  });
+
+  const rawText = await res.text();
+  if (!res.ok) {
+    throw new Error(parseGeminiError(res.status, rawText));
+  }
+
+  const data = JSON.parse(rawText);
+  const partsOut = data?.candidates?.[0]?.content?.parts || [];
+  const answerPart = partsOut.find((p) => p?.text && !p.thought) || [...partsOut].reverse().find((p) => p?.text);
+  const candidateText = answerPart?.text;
+  if (!candidateText) {
+    throw new Error("Inget användbart svar från Gemini. Försök igen eller lägg till raden manuellt.");
+  }
+
+  const parsed = JSON.parse(candidateText);
+  return (parsed.items || []).map((it) => ({
+    name: String(it.name || "Ingrediens"),
+    grams: Math.max(0, Number(it.grams) || 0),
+    kcal: Math.max(0, Math.round(Number(it.kcal) || 0)),
+    protein: Math.max(0, Math.round((Number(it.protein) || 0) * 10) / 10),
+    carbs: Math.max(0, Math.round((Number(it.carbs) || 0) * 10) / 10),
+    fat: Math.max(0, Math.round((Number(it.fat) || 0) * 10) / 10),
+    fiber: Math.max(0, Math.round((Number(it.fiber) || 0) * 10) / 10),
+    basis: it.basis || "uppskattning",
+  }));
+}

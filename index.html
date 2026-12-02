@@ -248,7 +248,116 @@
         </div>
       </section>
 
-      <!-- TAB 3: VECKA -->
+      <!-- TAB 3: RECEPT & STORKOK -->
+      <section class="tab-panel" id="tabRecipes" data-tab="recipes">
+        <!-- List View -->
+        <div id="recipeListView">
+          <header class="view-header">
+            <h1 class="view-title">Recept</h1>
+            <button type="button" class="pill-action-btn" id="newRecipeBtn">+ Nytt</button>
+          </header>
+
+          <div class="alert-banner hidden" id="recipeDraftBanner">
+            <div>
+              <strong id="recipeDraftTitle">Pågående storkok</strong>
+              <p>Sparat utkast från när du lagade mat.</p>
+            </div>
+            <div class="draft-banner-actions">
+              <button type="button" class="btn btn-sm btn-primary" id="resumeRecipeDraftBtn">Fortsätt</button>
+              <button type="button" class="btn btn-sm btn-ghost" id="discardRecipeDraftBtn">Släng</button>
+            </div>
+          </div>
+
+          <div id="recipesList" class="recipes-list"></div>
+        </div>
+
+        <!-- Editor View (Bygg recept medan du kockar) -->
+        <div id="recipeEditorView" class="hidden">
+          <header class="view-header">
+            <button type="button" class="pill-action-btn" id="recipeBackBtn">← Tillbaka</button>
+            <h1 class="view-title recipe-editor-heading" id="recipeEditorHeading">Nytt recept</h1>
+            <button type="button" class="pill-action-btn pill-sync-btn" id="saveRecipeTopBtn">Spara</button>
+          </header>
+
+          <div class="card">
+            <label class="field-label" for="recipeTitleInput" style="margin-top:0">Receptnamn</label>
+            <input type="text" id="recipeTitleInput" class="input-field" placeholder="T.ex. Stor makaronilåda">
+
+            <div class="recipe-meta-grid">
+              <div>
+                <label class="field-label" for="recipeCookedWeightInput">Färdig vikt (g)</label>
+                <input type="number" inputmode="decimal" step="10" min="0" id="recipeCookedWeightInput" class="input-field" placeholder="T.ex. 4500">
+              </div>
+              <div>
+                <label class="field-label" for="recipeServingsInput">Portioner</label>
+                <input type="number" inputmode="decimal" step="0.5" min="1" id="recipeServingsInput" class="input-field" placeholder="4">
+              </div>
+            </div>
+
+            <div class="recipe-weight-hint-row">
+              <span class="muted-hint" id="recipeRawWeightHint">Råvikt: 0 g</span>
+              <button type="button" class="text-btn" id="useRawWeightBtn">Använd råvikt</button>
+            </div>
+
+            <label class="field-label" for="recipeNotesInput">Anteckning (valfritt)</label>
+            <input type="text" id="recipeNotesInput" class="input-field input-compact" placeholder="T.ex. 200 °C i 50 min, 2 formar">
+
+            <div class="recipe-metrics-grid">
+              <div class="recipe-metric-tile">
+                <span class="kpi-label">Hela satsen</span>
+                <strong id="recTotKcal">0 kcal</strong>
+                <span class="recipe-metric-sub" id="recTotMacros">0g P · 0g K · 0g F</span>
+              </div>
+              <div class="recipe-metric-tile">
+                <span class="kpi-label">Per 100 g</span>
+                <strong id="rec100Kcal">0 kcal</strong>
+                <span class="recipe-metric-sub" id="rec100Macros">0g P · 0g K · 0g F</span>
+              </div>
+              <div class="recipe-metric-tile">
+                <span class="kpi-label">Per portion</span>
+                <strong id="recPortKcal">0 kcal</strong>
+                <span class="recipe-metric-sub" id="recPortMacros">0g P · 0g K · 0g F</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <h2>Samla ingredienser</h2>
+            <div class="photo-actions">
+              <button type="button" class="photo-btn photo-btn-primary" id="recipeCameraBtn">
+                <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+                <span>Fota våg</span>
+              </button>
+              <button type="button" class="photo-btn photo-btn-laser" id="recipeScanBtn">
+                <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5v14M7 5v14M11 5v14M16 5v14M21 5v14" stroke="currentColor"/><line x1="1" y1="12" x2="23" y2="12" stroke="#ff453a" stroke-width="2.4"/></svg>
+                <span>Skanna kod</span>
+              </button>
+              <button type="button" class="photo-btn photo-btn-secondary" id="recipeAddRowBtn">
+                <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                <span>Manuell rad</span>
+              </button>
+            </div>
+
+            <div class="recalc-row" style="margin-top:10px">
+              <input type="text" id="recipeAiTextInput" class="input-field" placeholder="Skriv/diktera t.ex. 400 g nötfärs 10%, 6 ägg">
+              <button type="button" class="btn btn-secondary" id="recipeAiAddBtn">AI +</button>
+            </div>
+            <div class="error-box hidden" id="recipeAiErrorBox"></div>
+
+            <div class="items-header" style="margin-top:14px">
+              <span>Ingredienser (<span id="recipeItemCount">0</span>)</span>
+            </div>
+            <div id="recipeItemsList" class="review-items"></div>
+
+            <button type="button" class="btn btn-primary btn-full btn-lg" id="saveRecipeBtn" style="margin-top:14px">
+              <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+              <span>Spara recept</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 4: VECKA -->
       <section class="tab-panel" id="tabWeek" data-tab="week">
         <header class="view-header">
           <div>
@@ -332,7 +441,7 @@
       <section class="tab-panel" id="tabSettings" data-tab="settings">
         <header class="view-header">
           <h1 class="view-title">Inställningar</h1>
-          <span class="version-pill">v2.1</span>
+          <span class="version-pill">v2.2</span>
         </header>
 
         <!-- Accordion 1: Gemini AI -->
@@ -460,6 +569,10 @@
         <svg class="nav-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
         <span class="nav-label">Logga</span>
       </button>
+      <button type="button" class="nav-btn" data-nav="recipes">
+        <svg class="nav-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+        <span class="nav-label">Recept</span>
+      </button>
       <button type="button" class="nav-btn" data-nav="week">
         <svg class="nav-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
         <span class="nav-label">Vecka</span>
@@ -549,6 +662,54 @@
         <button type="button" class="shutter-btn" id="camShutterBtn" aria-label="Ta bild"></button>
         <button type="button" class="btn btn-primary btn-sm" id="camDoneBtn">Klar (0)</button>
       </div>
+    </div>
+  </div>
+
+  <!-- Recipe Portion Log Modal -->
+  <div class="modal-backdrop hidden" id="recipeLogModal" role="dialog" aria-modal="true" aria-labelledby="recipeLogTitle">
+    <div class="modal-sheet">
+      <div class="card-title-row">
+        <h3 class="cal-month-title" id="recipeLogTitle">Logga portion</h3>
+        <button type="button" class="icon-circle-btn" id="recipeLogCloseBtn" aria-label="Stäng">
+          <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+
+      <div class="recipe-log-types" id="recipeLogMealTypes">
+        <button type="button" class="chip-pill" data-rl-type="Frukost">Frukost</button>
+        <button type="button" class="chip-pill" data-rl-type="Lunch">Lunch</button>
+        <button type="button" class="chip-pill" data-rl-type="Mellanmål">Mellanmål</button>
+        <button type="button" class="chip-pill" data-rl-type="Middag">Middag</button>
+        <button type="button" class="chip-pill" data-rl-type="Kvällsmål">Kvällsmål</button>
+      </div>
+
+      <div class="recipe-mode-switch" id="recipeLogModeSwitch" role="group" aria-label="Måttenhet">
+        <button type="button" class="mode-btn" data-rmode="grams">Gram</button>
+        <button type="button" class="mode-btn" data-rmode="servings">Portioner</button>
+        <button type="button" class="mode-btn" data-rmode="percent">Andel %</button>
+      </div>
+
+      <div class="recipe-amount-row">
+        <input type="number" inputmode="decimal" step="any" min="0" id="recipeLogAmountInput" class="input-field recipe-amount-input">
+        <span class="recipe-unit-lbl" id="recipeLogUnitLabel">g</span>
+      </div>
+
+      <div class="recipe-presets" id="recipeLogPresets"></div>
+
+      <div class="review-totals" style="margin-top:14px">
+        <div><strong id="rlKcal">0</strong><span>kcal</span></div>
+        <div><strong id="rlProtein">0g</strong><span>protein</span></div>
+        <div><strong id="rlCarbs">0g</strong><span>kolh.</span></div>
+        <div><strong id="rlFat">0g</strong><span>fett</span></div>
+        <div><strong id="rlFiber">0g</strong><span>fiber</span></div>
+      </div>
+
+      <p class="helper-text" id="recipeLogRatioText" style="text-align:center;margin-top:8px"></p>
+
+      <button type="button" class="btn btn-primary btn-full btn-lg" id="confirmRecipeLogBtn" style="margin-top:14px">
+        <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+        <span>Logga måltid</span>
+      </button>
     </div>
   </div>
 
