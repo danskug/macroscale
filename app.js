@@ -1,0 +1,1082 @@
+import {
+  DEFAULT_SETTINGS,
+  getSettings,
+  saveSettings,
+  getMealsByDate,
+  getMealsInRange,
+  getAllMeals,
+  saveMeal,
+  deleteMeal,
+  getFavorites,
+  saveFavorite,
+  deleteFavorite,
+  getDayMode,
+  getAllDayModes,
+  setDayMode,
+  clearAllData,
+  exportPayload,
+  importBackup,
+} from "./db.js";
+import {
+  compressImage,
+  createThumbnail,
+  analyzeMealImages,
+  testApiKey,
+} from "./gemini.js";
+
+// ---------- Date & formatting helpers ----------
+function toDateKey(d) {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+function addDays(dateKey, delta) {
+  const [y, m, d] = dateKey.split("-").map(Number);
+  const dt = new Date(y, m - 1, d);
+  dt.setDate(dt.getDate() + delta);
+  return toDateKey(dt);
+}
+
+function formatDateLabel(dateKey) {
+  const todayKey = toDateKey(new Date());
+  const yestKey = addDays(todayKey, -1);
+  const [y, m, d] = dateKey.split("-").map(Number);
+  const dt = new Date(y, m - 1, d);
+  const short = dt.toLocaleDateString("sv-SE", { day: "numeric", month: "short" });
+  if (dateKey === todayKey) return `Idag, ${short}`;
+  if (dateKey === yestKey) return `Igår, ${short}`;
+  return dt.toLocaleDateString("sv-SE", { weekday: "short", day: "numeric", month: "short" });
+}
+
+function guessMealTypeByHour() {
+  const h = new Date().getHours();
+  if (h < 10) return "Frukost";
+  if (h < 14) return "Lunch";
+  if (h < 17) return "Mellanmål";
+  if (h < 21) return "Middag";
+  return "Mellanmål";
+}
+
+function round1(n) {
+  return Math.round((Number(n) || 0) * 10) / 10;
+}
+
+function escapeHtml(str) {
+  return String(str || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function uid() {
+  if (crypto && crypto.randomUUID) return crypto.randomUUID();
+  return `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+}
+
+// ---------- App State ----------
+const state = {
+  activeTab: "today",
+  selectedDate: toDateKey(new Date()),
+  dayMode: "rest",
+  mealType: guessMealTypeByHour(),
+  queuedImages: [], // { base64, mimeType, dataUrl, thumbUrl }
+  editingMealId: null,
+  editingMealCreatedAt: null,
+  reviewItems: null, // array of { name, grams, kcal, protein, carbs, fat, fiber, basis, _base }
+  reviewScaleSummary: "",
+  reviewConfidence: "medel",
+  isAnalyzing: false,
+};
+
+let toastTimer = null;
+function showToast(msg) {
+  const box = document.getElementById("toastBox");
+  box.textContent = msg;
+  box.classList.remove("hidden");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => box.classList.add("hidden"), 2800);
+}
+
+// ---------- Navigation ----------
+function switchTab(tabName) {
+  state.activeTab = tabName;
+  document.querySelectorAll(".tab-panel").forEach((el) => {
+    el.classList.toggle("active", el.dataset.tab === tabName);
+  });
+  document.querySelectorAll(".nav-btn").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.nav === tabName);
+  });
+  document.getElementById("dayModeWrap").classList.toggle("hidden", tabName !== "today" && tabName !== "log");
+
+  if (tabName === "today") renderToday();
+  if (tabName === "log") renderLogTab();
+  if (tabName === "week") renderWeekTab();
+  if (tabName === "settings") renderSettingsTab();
+}
+
+// ---------- Today View ----------
+async function renderToday() {
+  const settings = getSettings();
+  state.dayMode = await getDayMode(state.selectedDate);
+  const targets = state.dayMode === "training" ? settings.trainingTargets : settings.restTargets;
+  const meals = await getMealsByDate(state.selectedDate);
+
+  // Header & Mode buttons
+  document.getElementById("todayDateLabel").textContent = formatDateLabel(state.selectedDate);
+  document.getElementById("modeRestBtn").classList.toggle("active", state.dayMode === "rest");
+  document.getElementById("modeTrainBtn").classList.toggle("active", state.dayMode === "training");
+  document.getElementById("dayModeBadge").textContent = state.dayMode === "training" ? "Träningsdag" : "Vilodag";
+  document.getElementById("topbarSubtitle").textContent =
+    state.dayMode === "training" ? `Mål ${targets.kcal} kcal` : `Mål ${targets.kcal} kcal`;
+
+  // Sum totals
+  const totals = meals.reduce(
+    (acc, m) => {
+      acc.kcal += m.totals?.kcal || 0;
+      acc.protein += m.totals?.protein || 0;
+      acc.carbs += m.totals?.carbs || 0;
+      acc.fat += m.totals?.fat || 0;
+      acc.fiber += m.totals?.fiber || 0;
+      return acc;
+    },
+    { kcal: 0, protein: 0, carbs: 0, fat: 0, fiber: 0 }
+  );
+
+  const kcalDone = Math.round(totals.kcal);
+  const rem = targets.kcal - kcalDone;
+  document.getElementById("kcalConsumed").textContent = String(kcalDone);
+  document.getElementById("kcalTarget").textContent = String(targets.kcal);
+  document.getElementById("kcalRemaining").textContent =
+    rem >= 0 ? `${rem} kcal` : `+${Math.abs(rem)} kcal över`;
+  document.getElementById("mealCountLabel").textContent = `${meals.length} st`;
+
+  const circ = 314.16;
+  const ratio = Math.min(1.15, Math.max(0, kcalDone / Math.max(1, targets.kcal)));
+  const ring = document.getElementById("kcalRingFill");
+  ring.style.strokeDashoffset = String(circ * (1 - Math.min(1, ratio)));
+  ring.style.stroke = kcalDone > targets.kcal * 1.08 ? "var(--amber)" : "var(--emerald)";
+
+  // Macro bars
+  const setBar = (valId, barId, cur, tgt) => {
+    const c = round1(cur);
+    document.getElementById(valId).textContent = `${c} / ${tgt} g`;
+    const pct = Math.min(100, Math.round((c / Math.max(1, tgt)) * 100));
+    document.getElementById(barId).style.width = `${pct}%`;
+  };
+  setBar("proteinVal", "proteinBar", totals.protein, targets.protein);
+  setBar("carbsVal", "carbsBar", totals.carbs, targets.carbs);
+  setBar("fatVal", "fatBar", totals.fat, targets.fat);
+  setBar("fiberVal", "fiberBar", totals.fiber, targets.fiber);
+
+  // Favorites quick strip
+  const favs = await getFavorites();
+  const favBlock = document.getElementById("favoritesStripBlock");
+  const favStrip = document.getElementById("favoritesStrip");
+  if (favs.length === 0) {
+    favBlock.classList.add("hidden");
+  } else {
+    favBlock.classList.remove("hidden");
+    favStrip.innerHTML = favs
+      .map(
+        (f) => `
+      <button type="button" class="fav-chip" data-fav-id="${escapeHtml(f.id)}">
+        <span class="fav-chip-title">+ ${escapeHtml(f.title)}</span>
+        <span class="fav-chip-meta">${Math.round(f.totals.kcal)} kcal · ${round1(f.totals.protein)} g P</span>
+      </button>`
+      )
+      .join("");
+  }
+
+  // Meal cards
+  const listEl = document.getElementById("todayMealsList");
+  if (meals.length === 0) {
+    listEl.innerHTML = `<div class="empty-state">Inga måltider loggade ännu.<br>Tryck på <strong>📷 Logga</strong> för att fota maten eller vågen.</div>`;
+    return;
+  }
+
+  listEl.innerHTML = meals
+    .map((m) => {
+      const thumbHtml =
+        m.thumbnails && m.thumbnails.length > 0
+          ? `<img src="${m.thumbnails[0]}" alt="${escapeHtml(m.title)}" class="meal-thumb">`
+          : `<div class="meal-thumb-placeholder">🍽️</div>`;
+      const timeStr = m.timeStr || "";
+      const itemsText = (m.items || [])
+        .map((it) => `${escapeHtml(it.name)} (${Math.round(it.grams)} g)`)
+        .join(" · ");
+
+      return `
+      <article class="meal-card" data-meal-id="${escapeHtml(m.id)}">
+        <div class="meal-top">
+          ${thumbHtml}
+          <div class="meal-info">
+            <h3 class="meal-title">${escapeHtml(m.title)}</h3>
+            <div class="meal-meta">${escapeHtml(m.mealType)}${timeStr ? ` · ${escapeHtml(timeStr)}` : ""}</div>
+            <div class="meal-badges">
+              <span class="mini-pill">${Math.round(m.totals.kcal)} kcal</span>
+              <span class="mini-pill prot">${round1(m.totals.protein)} g P</span>
+              <span class="mini-pill">${round1(m.totals.carbs)} g K</span>
+              <span class="mini-pill">${round1(m.totals.fat)} g F</span>
+            </div>
+          </div>
+        </div>
+        ${itemsText ? `<div class="meal-items-preview">${itemsText}</div>` : ""}
+        <div class="meal-actions-row">
+          <button type="button" class="text-btn" data-action="fav" data-id="${escapeHtml(m.id)}">★ Favorit</button>
+          <button type="button" class="text-btn" data-action="edit" data-id="${escapeHtml(m.id)}">Redigera</button>
+          <button type="button" class="text-btn" style="color:var(--rose)" data-action="del" data-id="${escapeHtml(m.id)}">Ta bort</button>
+        </div>
+      </article>`;
+    })
+    .join("");
+}
+
+// ---------- Log & Review View ----------
+function renderLogTab() {
+  const settings = getSettings();
+  document.getElementById("missingKeyBanner").classList.toggle("hidden", Boolean(settings.apiKey));
+
+  document.querySelectorAll(".type-pill").forEach((b) => {
+    b.classList.toggle("active", b.dataset.type === state.mealType);
+  });
+
+  document.getElementById("logFormHeading").textContent = state.editingMealId ? "Redigera måltid" : "Ny måltid";
+  document.getElementById("cancelEditBtn").classList.toggle("hidden", !state.editingMealId);
+
+  renderPhotoQueue();
+  renderReviewCard();
+}
+
+function renderPhotoQueue() {
+  const wrap = document.getElementById("photoQueue");
+  if (state.queuedImages.length === 0) {
+    wrap.classList.add("hidden");
+    wrap.innerHTML = "";
+    return;
+  }
+  wrap.classList.remove("hidden");
+  wrap.innerHTML = state.queuedImages
+    .map(
+      (img, i) => `
+    <div class="queue-item">
+      <img src="${img.thumbUrl || img.dataUrl}" alt="Bild ${i + 1}">
+      <span class="queue-num">${i + 1}</span>
+      <button type="button" class="queue-del" data-remove-img="${i}" aria-label="Ta bort bild">×</button>
+    </div>`
+    )
+    .join("");
+}
+
+function attachBase(items) {
+  return (items || []).map((it) => ({
+    ...it,
+    _base: {
+      grams: Number(it.grams) || 0,
+      kcal: Number(it.kcal) || 0,
+      protein: Number(it.protein) || 0,
+      carbs: Number(it.carbs) || 0,
+      fat: Number(it.fat) || 0,
+      fiber: Number(it.fiber) || 0,
+    },
+  }));
+}
+
+function computeTotalsFromItems(items) {
+  return (items || []).reduce(
+    (acc, it) => {
+      acc.kcal += Number(it.kcal) || 0;
+      acc.protein += Number(it.protein) || 0;
+      acc.carbs += Number(it.carbs) || 0;
+      acc.fat += Number(it.fat) || 0;
+      acc.fiber += Number(it.fiber) || 0;
+      return acc;
+    },
+    { kcal: 0, protein: 0, carbs: 0, fat: 0, fiber: 0 }
+  );
+}
+
+function updateReviewTotalsOnly() {
+  if (!state.reviewItems) return;
+  const t = computeTotalsFromItems(state.reviewItems);
+  document.getElementById("revKcal").textContent = String(Math.round(t.kcal));
+  document.getElementById("revProtein").textContent = `${round1(t.protein)}g`;
+  document.getElementById("revCarbs").textContent = `${round1(t.carbs)}g`;
+  document.getElementById("revFat").textContent = `${round1(t.fat)}g`;
+  document.getElementById("revFiber").textContent = `${round1(t.fiber)}g`;
+}
+
+function renderReviewCard() {
+  const card = document.getElementById("reviewCard");
+  if (!state.reviewItems) {
+    card.classList.add("hidden");
+    return;
+  }
+  card.classList.remove("hidden");
+
+  const confBadge = document.getElementById("confidenceBadge");
+  confBadge.textContent = `Säkerhet: ${state.reviewConfidence || "medel"}`;
+
+  const scaleEl = document.getElementById("scaleSummaryText");
+  if (state.reviewScaleSummary) {
+    scaleEl.textContent = state.reviewScaleSummary;
+    scaleEl.classList.remove("hidden");
+  } else {
+    scaleEl.classList.add("hidden");
+  }
+
+  document.getElementById("recalcBox").classList.toggle("hidden", state.queuedImages.length === 0);
+
+  const list = document.getElementById("reviewItemsList");
+  list.innerHTML = state.reviewItems
+    .map(
+      (it, idx) => `
+    <div class="item-editor" data-item-idx="${idx}">
+      <div class="item-top-row">
+        <input type="text" class="item-name-input" data-field="name" data-idx="${idx}" value="${escapeHtml(it.name)}">
+        <div class="item-grams-wrap">
+          <input type="number" step="1" class="item-grams-input" data-field="grams" data-idx="${idx}" value="${round1(it.grams)}">
+          <span>g</span>
+        </div>
+      </div>
+      <div class="item-macros-grid">
+        <div class="mini-macro-box"><label>Kcal</label><input type="number" class="mini-macro-input" data-field="kcal" data-idx="${idx}" value="${Math.round(it.kcal)}"></div>
+        <div class="mini-macro-box"><label>P (g)</label><input type="number" step="0.1" class="mini-macro-input" data-field="protein" data-idx="${idx}" value="${round1(it.protein)}"></div>
+        <div class="mini-macro-box"><label>K (g)</label><input type="number" step="0.1" class="mini-macro-input" data-field="carbs" data-idx="${idx}" value="${round1(it.carbs)}"></div>
+        <div class="mini-macro-box"><label>F (g)</label><input type="number" step="0.1" class="mini-macro-input" data-field="fat" data-idx="${idx}" value="${round1(it.fat)}"></div>
+        <div class="mini-macro-box"><label>Fib (g)</label><input type="number" step="0.1" class="mini-macro-input" data-field="fiber" data-idx="${idx}" value="${round1(it.fiber)}"></div>
+      </div>
+      <div class="item-foot-row">
+        <span>Källa: ${escapeHtml(it.basis || "uppskattning")}</span>
+        <button type="button" class="text-btn" style="color:var(--rose)" data-del-item="${idx}">Ta bort rad</button>
+      </div>
+    </div>`
+    )
+    .join("");
+
+  updateReviewTotalsOnly();
+}
+
+async function handleImageFiles(fileList) {
+  const files = Array.from(fileList || []);
+  if (files.length === 0) return;
+
+  const remainingSlots = 6 - state.queuedImages.length;
+  if (remainingSlots <= 0) {
+    showToast("Max 6 bilder per måltid.");
+    return;
+  }
+
+  for (const file of files.slice(0, remainingSlots)) {
+    try {
+      const [compressed, thumbUrl] = await Promise.all([
+        compressImage(file, 1280, 0.82),
+        createThumbnail(file, 220, 0.65),
+      ]);
+      state.queuedImages.push({ ...compressed, thumbUrl });
+    } catch {
+      showToast("Kunde inte läsa en av bilderna.");
+    }
+  }
+  renderPhotoQueue();
+}
+
+async function runAiAnalysis(isRecalc = false) {
+  if (state.isAnalyzing) return;
+  const settings = getSettings();
+  const errBox = document.getElementById("analyzeErrorBox");
+  errBox.classList.add("hidden");
+
+  if (!settings.apiKey) {
+    switchTab("settings");
+    showToast("Lägg in din Gemini API-nyckel först.");
+    return;
+  }
+  if (state.queuedImages.length === 0) {
+    showToast("Ta eller välj minst en bild först.");
+    return;
+  }
+
+  const analyzeBtn = document.getElementById("analyzeBtn");
+  const analyzeLabel = document.getElementById("analyzeBtnLabel");
+  const recalcBtn = document.getElementById("recalcBtn");
+  state.isAnalyzing = true;
+  analyzeBtn.disabled = true;
+  recalcBtn.disabled = true;
+  analyzeLabel.textContent = isRecalc ? "⏳ Räknar om..." : "⏳ Läser av bilder & våg...";
+
+  try {
+    const userNote = document.getElementById("mealNoteInput").value;
+    const correctionNote = isRecalc ? document.getElementById("recalcInput").value : "";
+    const previousItems = isRecalc && state.reviewItems
+      ? state.reviewItems.map(({ _base, ...rest }) => rest)
+      : null;
+
+    const result = await analyzeMealImages({
+      apiKey: settings.apiKey,
+      model: settings.model,
+      images: state.queuedImages,
+      mealType: state.mealType,
+      userNote,
+      previousItems,
+      correctionNote,
+    });
+
+    document.getElementById("reviewMealTitle").value = result.mealTitle || state.mealType;
+    state.reviewScaleSummary = result.scaleSummary || "";
+    state.reviewConfidence = result.confidence || "medel";
+    state.reviewItems = attachBase(result.items);
+    if (isRecalc) {
+      document.getElementById("recalcInput").value = "";
+    }
+    renderReviewCard();
+    document.getElementById("reviewCard").scrollIntoView({ behavior: "smooth", block: "start" });
+  } catch (err) {
+    errBox.textContent = err.message || "Okänt fel vid AI-analys.";
+    errBox.classList.remove("hidden");
+  } finally {
+    state.isAnalyzing = false;
+    analyzeBtn.disabled = false;
+    recalcBtn.disabled = false;
+    analyzeLabel.textContent = "✨ Analysera med AI";
+  }
+}
+
+function resetLogDraft() {
+  state.queuedImages = [];
+  state.editingMealId = null;
+  state.editingMealCreatedAt = null;
+  state.reviewItems = null;
+  state.reviewScaleSummary = "";
+  state.reviewConfidence = "medel";
+  state.mealType = guessMealTypeByHour();
+  document.getElementById("mealNoteInput").value = "";
+  document.getElementById("reviewMealTitle").value = "";
+  document.getElementById("recalcInput").value = "";
+  document.getElementById("saveAsFavCheck").checked = false;
+  document.getElementById("analyzeErrorBox").classList.add("hidden");
+}
+
+// ---------- Week View & Charts ----------
+async function renderWeekTab() {
+  const settings = getSettings();
+  const endKey = state.selectedDate;
+  const dateKeys = [];
+  for (let i = 6; i >= 0; i--) {
+    dateKeys.push(addDays(endKey, -i));
+  }
+  document.getElementById("weekRangeLabel").textContent =
+    `${dateKeys[0].slice(5)} → ${dateKeys[6].slice(5)}`;
+
+  const [meals, dayModes] = await Promise.all([
+    getMealsInRange(dateKeys[0], dateKeys[6]),
+    getAllDayModes(),
+  ]);
+
+  const byDate = Object.fromEntries(dateKeys.map((dk) => [dk, []]));
+  for (const m of meals) {
+    if (byDate[m.dateKey]) byDate[m.dateKey].push(m);
+  }
+
+  const daily = dateKeys.map((dk) => {
+    const list = byDate[dk];
+    const mode = dayModes[dk] || "rest";
+    const tgt = mode === "training" ? settings.trainingTargets : settings.restTargets;
+    const sum = list.reduce(
+      (a, m) => {
+        a.kcal += m.totals?.kcal || 0;
+        a.protein += m.totals?.protein || 0;
+        a.fiber += m.totals?.fiber || 0;
+        return a;
+      },
+      { kcal: 0, protein: 0, fiber: 0 }
+    );
+    return { dk, mode, tgt, count: list.length, ...sum };
+  });
+
+  const logged = daily.filter((d) => d.count > 0);
+  const div = Math.max(1, logged.length);
+  const avgKcal = logged.length ? Math.round(logged.reduce((s, d) => s + d.kcal, 0) / div) : 0;
+  const avgProt = logged.length ? round1(logged.reduce((s, d) => s + d.protein, 0) / div) : 0;
+  const avgFib = logged.length ? round1(logged.reduce((s, d) => s + d.fiber, 0) / div) : 0;
+
+  document.getElementById("weekAvgKcal").textContent = `${avgKcal}`;
+  document.getElementById("weekAvgProtein").textContent = `${avgProt} g`;
+  document.getElementById("weekAvgFiber").textContent = `${avgFib} g`;
+  document.getElementById("weekLoggedDays").textContent = `${logged.length} / 7`;
+
+  drawWeekBarChart(
+    "weekKcalChart",
+    daily,
+    (d) => d.kcal,
+    settings.restTargets.kcal,
+    "#38bdf8",
+    150
+  );
+  drawWeekBarChart(
+    "weekProteinChart",
+    daily,
+    (d) => d.protein,
+    settings.restTargets.protein,
+    "#10b981",
+    130
+  );
+
+  const tableEl = document.getElementById("weekDaysTable");
+  tableEl.innerHTML = daily
+    .slice()
+    .reverse()
+    .map((d) => {
+      const [y, mo, da] = d.dk.split("-").map(Number);
+      const dt = new Date(y, mo - 1, da);
+      const label = dt.toLocaleDateString("sv-SE", { weekday: "short", day: "numeric", month: "short" });
+      return `
+      <div class="week-day-row">
+        <div>
+          <strong>${escapeHtml(label)}</strong>
+          <span class="muted-hint"> · ${d.mode === "training" ? "Träning" : "Vila"} (${d.count} målt.)</span>
+        </div>
+        <div>
+          <strong>${Math.round(d.kcal)} kcal</strong>
+          <span style="color:var(--emerald)"> · ${round1(d.protein)}g P</span>
+        </div>
+      </div>`;
+    })
+    .join("");
+}
+
+function drawWeekBarChart(svgId, daily, valueFn, targetVal, color, height) {
+  const svg = document.getElementById(svgId);
+  const w = 360;
+  const padL = 16;
+  const padR = 16;
+  const padT = 18;
+  const padB = 26;
+  const plotH = height - padT - padB;
+  const maxVal = Math.max(targetVal * 1.18, ...daily.map(valueFn), 10);
+  const slotW = (w - padL - padR) / 7;
+  const barW = Math.min(28, slotW * 0.56);
+
+  const tgtY = padT + plotH * (1 - targetVal / maxVal);
+  let out = `<line x1="${padL}" y1="${tgtY.toFixed(1)}" x2="${w - padR}" y2="${tgtY.toFixed(1)}" stroke="#64748b" stroke-dasharray="4 4" stroke-width="1.2"/>`;
+
+  daily.forEach((d, i) => {
+    const v = valueFn(d);
+    const bh = (v / maxVal) * plotH;
+    const x = padL + i * slotW + (slotW - barW) / 2;
+    const y = padT + plotH - bh;
+    const dayNum = d.dk.slice(8);
+    if (bh > 0.5) {
+      out += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW}" height="${bh.toFixed(1)}" rx="5" fill="${color}" opacity="0.9"/>`;
+      out += `<text x="${(x + barW / 2).toFixed(1)}" y="${Math.max(11, y - 4).toFixed(1)}" text-anchor="middle" fill="#cbd5e1" font-size="9" font-family="sans-serif">${Math.round(v)}</text>`;
+    }
+    out += `<text x="${(x + barW / 2).toFixed(1)}" y="${height - 8}" text-anchor="middle" fill="#94a3b8" font-size="10" font-family="sans-serif">${dayNum}</text>`;
+  });
+
+  svg.innerHTML = out;
+}
+
+async function shareOrDownloadFile(filename, content, mimeType) {
+  const blob = new Blob([content], { type: mimeType });
+  const file = new File([blob], filename, { type: mimeType });
+
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try {
+      await navigator.share({
+        title: filename,
+        files: [file],
+      });
+      return;
+    } catch (err) {
+      if (err && err.name === "AbortError") return;
+    }
+  }
+
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+  showToast(`Laddade ner ${filename}`);
+}
+
+function buildCsv(meals, dayModes) {
+  const sep = ";";
+  const header = [
+    "Datum",
+    "Tid",
+    "Dagsläge",
+    "Måltidstyp",
+    "Måltid",
+    "Kcal",
+    "Protein_g",
+    "Kolhydrater_g",
+    "Fett_g",
+    "Fiber_g",
+    "Ingredienser",
+  ].join(sep);
+
+  const rows = meals.map((m) => {
+    const mode = (dayModes[m.dateKey] || "rest") === "training" ? "Träningsdag" : "Vilodag";
+    const itemsDesc = (m.items || []).map((it) => `${it.name} ${round1(it.grams)}g`).join(" | ");
+    const clean = (s) => `"${String(s || "").replace(/"/g, '""')}"`;
+    return [
+      m.dateKey,
+      m.timeStr || "",
+      mode,
+      clean(m.mealType),
+      clean(m.title),
+      Math.round(m.totals?.kcal || 0),
+      round1(m.totals?.protein || 0),
+      round1(m.totals?.carbs || 0),
+      round1(m.totals?.fat || 0),
+      round1(m.totals?.fiber || 0),
+      clean(itemsDesc),
+    ].join(sep);
+  });
+
+  // UTF-8 BOM for clean Swedish characters in iOS Numbers / Excel
+  return "\uFEFF" + [header, ...rows].join("\n");
+}
+
+// ---------- Settings View ----------
+async function renderSettingsTab() {
+  const s = getSettings();
+  document.getElementById("apiKeyInput").value = s.apiKey || "";
+  document.getElementById("modelSelect").value = s.model || "gemini-2.5-flash";
+
+  document.getElementById("restKcal").value = s.restTargets.kcal;
+  document.getElementById("restProtein").value = s.restTargets.protein;
+  document.getElementById("restCarbs").value = s.restTargets.carbs;
+  document.getElementById("restFat").value = s.restTargets.fat;
+  document.getElementById("restFiber").value = s.restTargets.fiber;
+
+  document.getElementById("trainKcal").value = s.trainingTargets.kcal;
+  document.getElementById("trainProtein").value = s.trainingTargets.protein;
+  document.getElementById("trainCarbs").value = s.trainingTargets.carbs;
+  document.getElementById("trainFat").value = s.trainingTargets.fat;
+  document.getElementById("trainFiber").value = s.trainingTargets.fiber;
+
+  const favs = await getFavorites();
+  const favEl = document.getElementById("manageFavoritesList");
+  if (favs.length === 0) {
+    favEl.innerHTML = `<p class="helper-text">Inga favoriter sparade ännu.</p>`;
+  } else {
+    favEl.innerHTML = favs
+      .map(
+        (f) => `
+      <div class="fav-manage-row">
+        <div>
+          <strong>${escapeHtml(f.title)}</strong>
+          <div class="muted-hint">${Math.round(f.totals.kcal)} kcal · ${round1(f.totals.protein)} g protein</div>
+        </div>
+        <button type="button" class="text-btn" style="color:var(--rose)" data-del-fav="${escapeHtml(f.id)}">Ta bort</button>
+      </div>`
+      )
+      .join("");
+  }
+}
+
+// ---------- Wire Events ----------
+function initEvents() {
+  // Bottom Nav
+  document.querySelectorAll(".nav-btn").forEach((btn) => {
+    btn.addEventListener("click", () => switchTab(btn.dataset.nav));
+  });
+
+  // Rest / Training mode buttons
+  ["modeRestBtn", "modeTrainBtn"].forEach((id) => {
+    document.getElementById(id).addEventListener("click", async (e) => {
+      const mode = e.currentTarget.dataset.mode;
+      await setDayMode(state.selectedDate, mode);
+      state.dayMode = mode;
+      renderToday();
+      showToast(mode === "training" ? "Träningsdag vald" : "Vilodag vald");
+    });
+  });
+
+  // Date navigation
+  document.getElementById("prevDayBtn").addEventListener("click", () => {
+    state.selectedDate = addDays(state.selectedDate, -1);
+    renderToday();
+  });
+  document.getElementById("nextDayBtn").addEventListener("click", () => {
+    state.selectedDate = addDays(state.selectedDate, 1);
+    renderToday();
+  });
+  document.getElementById("todayDateLabel").addEventListener("click", () => {
+    state.selectedDate = toDateKey(new Date());
+    renderToday();
+  });
+  document.getElementById("quickAddFromTodayBtn").addEventListener("click", () => {
+    resetLogDraft();
+    switchTab("log");
+  });
+
+  // Quick favorites click on Today
+  document.getElementById("favoritesStrip").addEventListener("click", async (e) => {
+    const chip = e.target.closest("[data-fav-id]");
+    if (!chip) return;
+    const favs = await getFavorites();
+    const fav = favs.find((f) => f.id === chip.dataset.favId);
+    if (!fav) return;
+    const now = new Date();
+    const meal = {
+      id: uid(),
+      dateKey: state.selectedDate,
+      createdAt: Date.now(),
+      timeStr: now.toLocaleTimeString("sv-SE", { hour: "2-digit", minute: "2-digit" }),
+      mealType: guessMealTypeByHour(),
+      title: fav.title,
+      items: structuredClone(fav.items),
+      totals: structuredClone(fav.totals),
+      thumbnails: fav.thumbnails || [],
+    };
+    await saveMeal(meal);
+    await saveFavorite({ ...fav, useCount: (fav.useCount || 0) + 1 });
+    renderToday();
+    showToast(`Loggade ${fav.title}`);
+  });
+
+  // Meal card actions (favorite, edit, delete)
+  document.getElementById("todayMealsList").addEventListener("click", async (e) => {
+    const btn = e.target.closest("[data-action]");
+    if (!btn) return;
+    const id = btn.dataset.id;
+    const action = btn.dataset.action;
+    const meals = await getMealsByDate(state.selectedDate);
+    const meal = meals.find((m) => m.id === id);
+    if (!meal) return;
+
+    if (action === "del") {
+      if (!confirm(`Ta bort "${meal.title}"?`)) return;
+      await deleteMeal(id);
+      renderToday();
+      showToast("Måltid borttagen");
+    } else if (action === "fav") {
+      await saveFavorite({
+        id: uid(),
+        title: meal.title,
+        items: structuredClone(meal.items || []),
+        totals: structuredClone(meal.totals),
+        thumbnails: meal.thumbnails || [],
+        useCount: 1,
+      });
+      renderToday();
+      showToast("Sparad bland favoriter");
+    } else if (action === "edit") {
+      state.editingMealId = meal.id;
+      state.editingMealCreatedAt = meal.createdAt;
+      state.mealType = meal.mealType || guessMealTypeByHour();
+      state.queuedImages = (meal.thumbnails || []).map((t) => ({ thumbUrl: t, dataUrl: t }));
+      state.reviewItems = attachBase(structuredClone(meal.items || []));
+      state.reviewScaleSummary = "Redigerar sparad måltid";
+      state.reviewConfidence = "sparad";
+      document.getElementById("reviewMealTitle").value = meal.title;
+      switchTab("log");
+    }
+  });
+
+  // Log tab controls
+  document.getElementById("goSettingsBannerBtn").addEventListener("click", () => switchTab("settings"));
+  document.getElementById("cancelEditBtn").addEventListener("click", () => {
+    resetLogDraft();
+    renderLogTab();
+  });
+
+  document.getElementById("mealTypePills").addEventListener("click", (e) => {
+    const pill = e.target.closest(".type-pill");
+    if (!pill) return;
+    state.mealType = pill.dataset.type;
+    renderLogTab();
+  });
+
+  document.getElementById("cameraInput").addEventListener("change", (e) => {
+    handleImageFiles(e.target.files);
+    e.target.value = "";
+  });
+  document.getElementById("galleryInput").addEventListener("change", (e) => {
+    handleImageFiles(e.target.files);
+    e.target.value = "";
+  });
+
+  document.getElementById("photoQueue").addEventListener("click", (e) => {
+    const del = e.target.closest("[data-remove-img]");
+    if (!del) return;
+    state.queuedImages.splice(Number(del.dataset.removeImg), 1);
+    renderPhotoQueue();
+  });
+
+  document.getElementById("analyzeBtn").addEventListener("click", () => runAiAnalysis(false));
+  document.getElementById("recalcBtn").addEventListener("click", () => runAiAnalysis(true));
+
+  document.getElementById("manualEntryBtn").addEventListener("click", () => {
+    document.getElementById("reviewMealTitle").value = state.mealType;
+    state.reviewScaleSummary = "Manuell inmatning";
+    state.reviewConfidence = "manuell";
+    state.reviewItems = attachBase([
+      { name: "Livsmedel", grams: 100, kcal: 150, protein: 20, carbs: 10, fat: 3, fiber: 2, basis: "uppskattning" },
+    ]);
+    renderReviewCard();
+    document.getElementById("reviewCard").scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+
+  document.getElementById("addItemRowBtn").addEventListener("click", () => {
+    if (!state.reviewItems) state.reviewItems = [];
+    state.reviewItems.push(
+      ...attachBase([
+        { name: "Ny ingrediens", grams: 100, kcal: 100, protein: 10, carbs: 10, fat: 2, fiber: 1, basis: "uppskattning" },
+      ])
+    );
+    renderReviewCard();
+  });
+
+  // Ingredient editing + proportional gram auto-scaling
+  const reviewList = document.getElementById("reviewItemsList");
+  reviewList.addEventListener("input", (e) => {
+    const inp = e.target;
+    const idx = Number(inp.dataset.idx);
+    const field = inp.dataset.field;
+    if (Number.isNaN(idx) || !field || !state.reviewItems?.[idx]) return;
+    const item = state.reviewItems[idx];
+
+    if (field === "name") {
+      item.name = inp.value;
+      return;
+    }
+
+    const numVal = Math.max(0, Number(inp.value) || 0);
+    if (field === "grams") {
+      item.grams = numVal;
+      const baseG = item._base?.grams || 0;
+      if (baseG > 0) {
+        const ratio = numVal / baseG;
+        item.kcal = Math.round(item._base.kcal * ratio);
+        item.protein = round1(item._base.protein * ratio);
+        item.carbs = round1(item._base.carbs * ratio);
+        item.fat = round1(item._base.fat * ratio);
+        item.fiber = round1(item._base.fiber * ratio);
+
+        const card = inp.closest(".item-editor");
+        card.querySelector('[data-field="kcal"]').value = item.kcal;
+        card.querySelector('[data-field="protein"]').value = item.protein;
+        card.querySelector('[data-field="carbs"]').value = item.carbs;
+        card.querySelector('[data-field="fat"]').value = item.fat;
+        card.querySelector('[data-field="fiber"]').value = item.fiber;
+      }
+    } else {
+      item[field] = numVal;
+      item._base = {
+        grams: item.grams,
+        kcal: item.kcal,
+        protein: item.protein,
+        carbs: item.carbs,
+        fat: item.fat,
+        fiber: item.fiber,
+      };
+    }
+    updateReviewTotalsOnly();
+  });
+
+  reviewList.addEventListener("click", (e) => {
+    const del = e.target.closest("[data-del-item]");
+    if (!del || !state.reviewItems) return;
+    state.reviewItems.splice(Number(del.dataset.delItem), 1);
+    renderReviewCard();
+  });
+
+  // Save meal
+  document.getElementById("saveMealBtn").addEventListener("click", async () => {
+    if (!state.reviewItems || state.reviewItems.length === 0) {
+      showToast("Lägg till minst en ingrediens.");
+      return;
+    }
+    const cleanItems = state.reviewItems.map(({ _base, ...rest }) => rest);
+    const totals = computeTotalsFromItems(cleanItems);
+    const title = document.getElementById("reviewMealTitle").value.trim() || state.mealType;
+    const now = new Date();
+    const thumbs = state.queuedImages.map((img) => img.thumbUrl || img.dataUrl).filter(Boolean).slice(0, 2);
+
+    const meal = {
+      id: state.editingMealId || uid(),
+      dateKey: state.selectedDate,
+      createdAt: state.editingMealCreatedAt || Date.now(),
+      timeStr: now.toLocaleTimeString("sv-SE", { hour: "2-digit", minute: "2-digit" }),
+      mealType: state.mealType,
+      title,
+      items: cleanItems,
+      totals: {
+        kcal: Math.round(totals.kcal),
+        protein: round1(totals.protein),
+        carbs: round1(totals.carbs),
+        fat: round1(totals.fat),
+        fiber: round1(totals.fiber),
+      },
+      thumbnails: thumbs,
+    };
+
+    await saveMeal(meal);
+
+    if (document.getElementById("saveAsFavCheck").checked) {
+      await saveFavorite({
+        id: uid(),
+        title,
+        items: cleanItems,
+        totals: meal.totals,
+        thumbnails: thumbs,
+        useCount: 1,
+      });
+    }
+
+    resetLogDraft();
+    switchTab("today");
+    showToast(`Sparade "${title}"`);
+  });
+
+  // Week Export & Backup
+  const getLast7Keys = () => {
+    const arr = [];
+    for (let i = 6; i >= 0; i--) arr.push(addDays(state.selectedDate, -i));
+    return arr;
+  };
+
+  document.getElementById("export7JsonBtn").addEventListener("click", async () => {
+    const keys = getLast7Keys();
+    const includePhotos = document.getElementById("exportPhotosCheck").checked;
+    const payload = await exportPayload({ dateKeys: keys, includePhotos });
+    const name = `macroscale_7d_${keys[0]}_to_${keys[6]}.json`;
+    await shareOrDownloadFile(name, JSON.stringify(payload, null, 2), "application/json");
+  });
+
+  document.getElementById("export7CsvBtn").addEventListener("click", async () => {
+    const keys = getLast7Keys();
+    const [meals, dayModes] = await Promise.all([
+      getMealsInRange(keys[0], keys[6]),
+      getAllDayModes(),
+    ]);
+    const csv = buildCsv(meals, dayModes);
+    const name = `macroscale_7d_${keys[0]}_to_${keys[6]}.csv`;
+    await shareOrDownloadFile(name, csv, "text/csv;charset=utf-8");
+  });
+
+  document.getElementById("exportFullBackupBtn").addEventListener("click", async () => {
+    const payload = await exportPayload({ includePhotos: true, fullBackup: true });
+    const name = `macroscale_backup_${toDateKey(new Date())}.json`;
+    await shareOrDownloadFile(name, JSON.stringify(payload, null, 2), "application/json");
+  });
+
+  document.getElementById("importBackupInput").addEventListener("change", async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    try {
+      const text = await file.text();
+      await importBackup(JSON.parse(text));
+      showToast("Backup importerad!");
+      renderWeekTab();
+      renderToday();
+    } catch (err) {
+      showToast(err.message || "Kunde inte importera filen.");
+    }
+  });
+
+  // Settings
+  document.getElementById("toggleKeyVisBtn").addEventListener("click", () => {
+    const inp = document.getElementById("apiKeyInput");
+    const btn = document.getElementById("toggleKeyVisBtn");
+    const isPw = inp.type === "password";
+    inp.type = isPw ? "text" : "password";
+    btn.textContent = isPw ? "Dölj" : "Visa";
+  });
+
+  document.getElementById("saveApiBtn").addEventListener("click", () => {
+    const cur = getSettings();
+    saveSettings({
+      ...cur,
+      apiKey: document.getElementById("apiKeyInput").value.trim(),
+      model: document.getElementById("modelSelect").value,
+    });
+    showToast("API-inställningar sparade");
+  });
+
+  document.getElementById("testApiBtn").addEventListener("click", async () => {
+    const key = document.getElementById("apiKeyInput").value.trim();
+    const model = document.getElementById("modelSelect").value;
+    const st = document.getElementById("apiTestStatus");
+    st.textContent = "Testar...";
+    st.className = "status-msg";
+    st.classList.remove("hidden");
+    try {
+      const res = await testApiKey(key, model);
+      st.textContent = res.message;
+      st.classList.add(res.ok ? "ok" : "err");
+      if (res.ok) {
+        const cur = getSettings();
+        saveSettings({ ...cur, apiKey: key, model });
+      }
+    } catch (err) {
+      st.textContent = err.message || "Nätverksfel vid test.";
+      st.classList.add("err");
+    }
+  });
+
+  document.getElementById("saveTargetsBtn").addEventListener("click", () => {
+    const cur = getSettings();
+    const readGroup = (p) => ({
+      kcal: Number(document.getElementById(`${p}Kcal`).value) || 2000,
+      protein: Number(document.getElementById(`${p}Protein`).value) || 140,
+      carbs: Number(document.getElementById(`${p}Carbs`).value) || 200,
+      fat: Number(document.getElementById(`${p}Fat`).value) || 70,
+      fiber: Number(document.getElementById(`${p}Fiber`).value) || 30,
+    });
+    saveSettings({
+      ...cur,
+      restTargets: readGroup("rest"),
+      trainingTargets: readGroup("train"),
+    });
+    showToast("Dagliga mål sparade");
+    renderToday();
+  });
+
+  document.getElementById("resetTargetsBtn").addEventListener("click", () => {
+    const cur = getSettings();
+    saveSettings({
+      ...cur,
+      restTargets: DEFAULT_SETTINGS.restTargets,
+      trainingTargets: DEFAULT_SETTINGS.trainingTargets,
+    });
+    renderSettingsTab();
+    showToast("Återställde Puhti-målen");
+  });
+
+  document.getElementById("manageFavoritesList").addEventListener("click", async (e) => {
+    const del = e.target.closest("[data-del-fav]");
+    if (!del) return;
+    await deleteFavorite(del.dataset.delFav);
+    renderSettingsTab();
+    showToast("Favorit borttagen");
+  });
+
+  document.getElementById("clearAllDataBtn").addEventListener("click", async () => {
+    if (!confirm("Är du säker? Alla loggade måltider och favoriter på enheten raderas.")) return;
+    await clearAllData();
+    renderToday();
+    renderSettingsTab();
+    showToast("All matlogg rensad");
+  });
+}
+
+// ---------- Bootstrap ----------
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("./sw.js").catch(() => {});
+  });
+}
+
+initEvents();
+renderToday();

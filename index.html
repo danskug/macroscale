@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#0B0F17">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="MacroScale">
+  <title>MacroScale – Kost &amp; Våg</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+  <link rel="icon" type="image/png" href="./icons/icon-192.png">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="topbar-brand">
+        <img src="./icons/icon-192.png" alt="MacroScale" class="brand-logo">
+        <div>
+          <h1 class="brand-title">MacroScale</h1>
+          <p class="brand-sub" id="topbarSubtitle">Kost &amp; Våg</p>
+        </div>
+      </div>
+      <div class="topbar-actions" id="dayModeWrap">
+        <div class="mode-switch" role="group" aria-label="Dagstyp">
+          <button type="button" class="mode-btn" id="modeRestBtn" data-mode="rest">Vilodag</button>
+          <button type="button" class="mode-btn" id="modeTrainBtn" data-mode="training">Träningsdag</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Scroll Area -->
+    <main class="main-content">
+      <!-- TAB 1: IDAG -->
+      <section class="tab-panel active" id="tabToday" data-tab="today">
+        <div class="date-nav">
+          <button type="button" class="icon-circle-btn" id="prevDayBtn" aria-label="Föregående dag">‹</button>
+          <button type="button" class="date-label-btn" id="todayDateLabel">Idag</button>
+          <button type="button" class="icon-circle-btn" id="nextDayBtn" aria-label="Nästa dag">›</button>
+        </div>
+
+        <!-- Daily Summary Card -->
+        <div class="card summary-card">
+          <div class="ring-row">
+            <div class="ring-wrap">
+              <svg viewBox="0 0 120 120" class="kcal-ring">
+                <circle cx="60" cy="60" r="50" class="ring-track"></circle>
+                <circle cx="60" cy="60" r="50" class="ring-fill" id="kcalRingFill"></circle>
+              </svg>
+              <div class="ring-center">
+                <span class="ring-value" id="kcalConsumed">0</span>
+                <span class="ring-unit">av <span id="kcalTarget">2300</span> kcal</span>
+              </div>
+            </div>
+            <div class="kcal-stats">
+              <div class="stat-line">
+                <span class="stat-label">Kvar idag</span>
+                <strong class="stat-num" id="kcalRemaining">2300 kcal</strong>
+              </div>
+              <div class="stat-line">
+                <span class="stat-label">Dagsläge</span>
+                <span class="pill-tag" id="dayModeBadge">Vilodag</span>
+              </div>
+              <div class="stat-line">
+                <span class="stat-label">Måltider</span>
+                <strong id="mealCountLabel">0 st</strong>
+              </div>
+            </div>
+          </div>
+
+          <div class="macro-bars">
+            <div class="macro-row">
+              <div class="macro-head">
+                <span class="macro-name protein-dot">Protein</span>
+                <span class="macro-val" id="proteinVal">0 / 140 g</span>
+              </div>
+              <div class="bar-track"><div class="bar-fill bar-protein" id="proteinBar"></div></div>
+            </div>
+            <div class="macro-row">
+              <div class="macro-head">
+                <span class="macro-name carbs-dot">Kolhydrater</span>
+                <span class="macro-val" id="carbsVal">0 / 245 g</span>
+              </div>
+              <div class="bar-track"><div class="bar-fill bar-carbs" id="carbsBar"></div></div>
+            </div>
+            <div class="macro-row">
+              <div class="macro-head">
+                <span class="macro-name fat-dot">Fett</span>
+                <span class="macro-val" id="fatVal">0 / 75 g</span>
+              </div>
+              <div class="bar-track"><div class="bar-fill bar-fat" id="fatBar"></div></div>
+            </div>
+            <div class="macro-row">
+              <div class="macro-head">
+                <span class="macro-name fiber-dot">Fiber</span>
+                <span class="macro-val" id="fiberVal">0 / 30 g</span>
+              </div>
+              <div class="bar-track"><div class="bar-fill bar-fiber" id="fiberBar"></div></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Quick Favorites Strip -->
+        <div class="section-block" id="favoritesStripBlock">
+          <div class="section-head">
+            <h2>Snabbval &amp; Favoriter</h2>
+            <span class="muted-hint">1-klicks loggning</span>
+          </div>
+          <div class="chips-scroll" id="favoritesStrip"></div>
+        </div>
+
+        <!-- Today's Meals -->
+        <div class="section-block">
+          <div class="section-head">
+            <h2>Dagens måltider</h2>
+            <button type="button" class="text-btn" id="quickAddFromTodayBtn">+ Ny måltid</button>
+          </div>
+          <div id="todayMealsList" class="meals-list"></div>
+        </div>
+      </section>
+
+      <!-- TAB 2: + LOGGA -->
+      <section class="tab-panel" id="tabLog" data-tab="log">
+        <div class="alert-banner hidden" id="missingKeyBanner">
+          <div>
+            <strong>Gemini API-nyckel saknas</strong>
+            <p>Klistra in din nyckel en gång i Inställningar för att aktivera kameraanalysen.</p>
+          </div>
+          <button type="button" class="btn btn-sm btn-primary" id="goSettingsBannerBtn">Öppna</button>
+        </div>
+
+        <div class="card">
+          <div class="card-title-row">
+            <h2 id="logFormHeading">Ny måltid</h2>
+            <button type="button" class="text-btn hidden" id="cancelEditBtn">Avbryt redigering</button>
+          </div>
+
+          <!-- Meal Type Selector -->
+          <div class="meal-type-pills" id="mealTypePills">
+            <button type="button" class="type-pill" data-type="Frukost">Frukost</button>
+            <button type="button" class="type-pill" data-type="Lunch">Lunch</button>
+            <button type="button" class="type-pill" data-type="Middag">Middag</button>
+            <button type="button" class="type-pill" data-type="Mellanmål">Mellanmål</button>
+          </div>
+
+          <!-- Camera / Gallery Upload -->
+          <div class="photo-actions">
+            <label class="photo-btn photo-btn-primary">
+              <input type="file" accept="image/*" capture="environment" id="cameraInput" class="sr-only">
+              <span>📷 Ta foto (Våg / Tallrik)</span>
+            </label>
+            <label class="photo-btn photo-btn-secondary">
+              <input type="file" accept="image/*" multiple id="galleryInput" class="sr-only">
+              <span>🖼️ Välj bilder</span>
+            </label>
+          </div>
+          <p class="helper-text">Tips: Ta upp till 6 bilder i följd på köksvågen (med tare eller ökande totalvikt) eller på näringsetiketten.</p>
+
+          <!-- Queued Photos Preview -->
+          <div class="photo-queue hidden" id="photoQueue"></div>
+
+          <!-- Optional Note -->
+          <label class="field-label" for="mealNoteInput">Kommentar / diktering (valfritt)</label>
+          <textarea id="mealNoteInput" class="input-field" rows="2" placeholder="T.ex. nollställde vågen mellan stegen, stekt i 10 g olivolja, Valio PROfeel..."></textarea>
+
+          <!-- Analyze Actions -->
+          <div class="analyze-actions">
+            <button type="button" class="btn btn-primary btn-full" id="analyzeBtn">
+              <span id="analyzeBtnLabel">✨ Analysera med AI</span>
+            </button>
+            <button type="button" class="btn btn-ghost btn-full" id="manualEntryBtn">Lägg till manuellt utan foto</button>
+          </div>
+
+          <div class="error-box hidden" id="analyzeErrorBox"></div>
+        </div>
+
+        <!-- Review & Edit Panel -->
+        <div class="card hidden" id="reviewCard">
+          <div class="card-title-row">
+            <h2>Granska &amp; Spara</h2>
+            <span class="confidence-pill" id="confidenceBadge">Våg</span>
+          </div>
+
+          <label class="field-label" for="reviewMealTitle">Måltidsnamn</label>
+          <input type="text" id="reviewMealTitle" class="input-field" placeholder="T.ex. Kyckling med ris och broccoli">
+
+          <p class="scale-summary hidden" id="scaleSummaryText"></p>
+
+          <!-- Live Meal Total Strip -->
+          <div class="review-totals" id="reviewTotalsStrip">
+            <div><strong id="revKcal">0</strong><span>kcal</span></div>
+            <div><strong id="revProtein">0g</strong><span>protein</span></div>
+            <div><strong id="revCarbs">0g</strong><span>kolh.</span></div>
+            <div><strong id="revFat">0g</strong><span>fett</span></div>
+            <div><strong id="revFiber">0g</strong><span>fiber</span></div>
+          </div>
+
+          <!-- Ingredient Items -->
+          <div class="items-header">
+            <span>Ingredienser (ändra gram → makron skalar automatiskt)</span>
+            <button type="button" class="text-btn" id="addItemRowBtn">+ Rad</button>
+          </div>
+          <div id="reviewItemsList" class="review-items"></div>
+
+          <!-- AI Re-calculate Box -->
+          <div class="recalc-box hidden" id="recalcBox">
+            <label class="field-label" for="recalcInput">Behöver något rättas av AI?</label>
+            <div class="recalc-row">
+              <input type="text" id="recalcInput" class="input-field" placeholder="T.ex. lägg till 10 g olivolja eller skålen vägde 300 g">
+              <button type="button" class="btn btn-secondary" id="recalcBtn">Räkna om</button>
+            </div>
+          </div>
+
+          <label class="checkbox-row">
+            <input type="checkbox" id="saveAsFavCheck">
+            <span>Spara även som 1-klicks favorit</span>
+          </label>
+
+          <button type="button" class="btn btn-primary btn-full btn-lg" id="saveMealBtn">✓ Spara måltid</button>
+        </div>
+      </section>
+
+      <!-- TAB 3: VECKA -->
+      <section class="tab-panel" id="tabWeek" data-tab="week">
+        <div class="card">
+          <div class="card-title-row">
+            <h2>Senaste 7 dagarna</h2>
+            <span class="muted-hint" id="weekRangeLabel"></span>
+          </div>
+
+          <div class="kpi-grid">
+            <div class="kpi-tile">
+              <span class="kpi-label">Snitt kcal / dag</span>
+              <strong class="kpi-val" id="weekAvgKcal">0</strong>
+            </div>
+            <div class="kpi-tile">
+              <span class="kpi-label">Snitt protein</span>
+              <strong class="kpi-val text-emerald" id="weekAvgProtein">0 g</strong>
+            </div>
+            <div class="kpi-tile">
+              <span class="kpi-label">Snitt fiber</span>
+              <strong class="kpi-val" id="weekAvgFiber">0 g</strong>
+            </div>
+            <div class="kpi-tile">
+              <span class="kpi-label">Loggade dagar</span>
+              <strong class="kpi-val" id="weekLoggedDays">0 / 7</strong>
+            </div>
+          </div>
+
+          <div class="chart-wrap">
+            <p class="chart-caption">Kalorier per dag (streckad linje = snittmål)</p>
+            <svg id="weekKcalChart" viewBox="0 0 360 150" class="week-svg"></svg>
+          </div>
+
+          <div class="chart-wrap">
+            <p class="chart-caption">Protein per dag (streckad linje = proteinmål)</p>
+            <svg id="weekProteinChart" viewBox="0 0 360 130" class="week-svg"></svg>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Dag för dag</h2>
+          <div id="weekDaysTable" class="week-days-list"></div>
+        </div>
+
+        <div class="card">
+          <h2>Exportera &amp; Backup</h2>
+          <p class="helper-text">Exportera dina 7 dagar som lätt JSON eller CSV via iPhones Dela-meny (t.ex. till Google Drive eller hit för analys).</p>
+          <label class="checkbox-row">
+            <input type="checkbox" id="exportPhotosCheck">
+            <span>Inkludera små miniatyrfoton i JSON-export</span>
+          </label>
+          <div class="export-btns">
+            <button type="button" class="btn btn-primary btn-full" id="export7JsonBtn">📤 Dela / Exportera 7 dagar (JSON)</button>
+            <button type="button" class="btn btn-secondary btn-full" id="export7CsvBtn">📊 Dela / Exportera 7 dagar (CSV)</button>
+            <div class="btn-pair">
+              <button type="button" class="btn btn-ghost" id="exportFullBackupBtn">Full backup</button>
+              <label class="btn btn-ghost import-label">
+                <input type="file" accept="application/json,.json" id="importBackupInput" class="sr-only">
+                <span>Importera backup</span>
+              </label>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 4: INSTÄLLNINGAR -->
+      <section class="tab-panel" id="tabSettings" data-tab="settings">
+        <div class="card">
+          <h2>Gemini AI-koppling</h2>
+          <p class="helper-text">Din nyckel sparas enbart lokalt i den här telefonen (<code>localStorage</code>) och skickas aldrig till GitHub.</p>
+
+          <label class="field-label" for="apiKeyInput">Gemini API-nyckel</label>
+          <div class="input-with-btn">
+            <input type="password" id="apiKeyInput" class="input-field" placeholder="AIza..." autocomplete="off" spellcheck="false">
+            <button type="button" class="btn btn-ghost btn-sm" id="toggleKeyVisBtn">Visa</button>
+          </div>
+
+          <label class="field-label" for="modelSelect">AI-modell</label>
+          <select id="modelSelect" class="input-field">
+            <option value="gemini-2.5-flash">gemini-2.5-flash (Rekommenderad – snabb &amp; billig)</option>
+            <option value="gemini-2.5-pro">gemini-2.5-pro (Extra noggrann)</option>
+            <option value="gemini-2.0-flash">gemini-2.0-flash (Reserv)</option>
+          </select>
+
+          <div class="btn-pair">
+            <button type="button" class="btn btn-primary" id="saveApiBtn">Spara nyckel</button>
+            <button type="button" class="btn btn-secondary" id="testApiBtn">Testa koppling</button>
+          </div>
+          <p class="status-msg hidden" id="apiTestStatus"></p>
+          <p class="helper-text">Hämta nyckel gratis i <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a>.</p>
+        </div>
+
+        <div class="card">
+          <div class="card-title-row">
+            <h2>Dagliga mål (Puhti-baslinje)</h2>
+            <button type="button" class="text-btn" id="resetTargetsBtn">Återställ Puhti</button>
+          </div>
+
+          <h3 class="subhead">Vilodag</h3>
+          <div class="target-grid">
+            <div><label class="mini-label" for="restKcal">Kcal</label><input type="number" id="restKcal" class="input-field"></div>
+            <div><label class="mini-label" for="restProtein">Protein (g)</label><input type="number" id="restProtein" class="input-field"></div>
+            <div><label class="mini-label" for="restCarbs">Kolh. (g)</label><input type="number" id="restCarbs" class="input-field"></div>
+            <div><label class="mini-label" for="restFat">Fett (g)</label><input type="number" id="restFat" class="input-field"></div>
+            <div><label class="mini-label" for="restFiber">Fiber (g)</label><input type="number" id="restFiber" class="input-field"></div>
+          </div>
+
+          <h3 class="subhead">Träningsdag</h3>
+          <div class="target-grid">
+            <div><label class="mini-label" for="trainKcal">Kcal</label><input type="number" id="trainKcal" class="input-field"></div>
+            <div><label class="mini-label" for="trainProtein">Protein (g)</label><input type="number" id="trainProtein" class="input-field"></div>
+            <div><label class="mini-label" for="trainCarbs">Kolh. (g)</label><input type="number" id="trainCarbs" class="input-field"></div>
+            <div><label class="mini-label" for="trainFat">Fett (g)</label><input type="number" id="trainFat" class="input-field"></div>
+            <div><label class="mini-label" for="trainFiber">Fiber (g)</label><input type="number" id="trainFiber" class="input-field"></div>
+          </div>
+
+          <button type="button" class="btn btn-primary btn-full" id="saveTargetsBtn">Spara mål</button>
+        </div>
+
+        <div class="card">
+          <h2>Sparade favoriter</h2>
+          <div id="manageFavoritesList" class="fav-manage-list"></div>
+        </div>
+
+        <div class="card danger-card">
+          <h2>Rensa lokal data</h2>
+          <p class="helper-text">Tar bort alla loggade måltider och favoriter på denna enhet (API-nyckeln sparas).</p>
+          <button type="button" class="btn btn-danger btn-full" id="clearAllDataBtn">Rensa all matlogg</button>
+        </div>
+      </section>
+    </main>
+
+    <!-- Bottom Navigation -->
+    <nav class="bottom-nav" aria-label="Huvudmeny">
+      <button type="button" class="nav-btn active" data-nav="today">
+        <span class="nav-icon">📊</span>
+        <span class="nav-label">Idag</span>
+      </button>
+      <button type="button" class="nav-btn nav-btn-accent" data-nav="log">
+        <span class="nav-icon">📷</span>
+        <span class="nav-label">Logga</span>
+      </button>
+      <button type="button" class="nav-btn" data-nav="week">
+        <span class="nav-icon">📈</span>
+        <span class="nav-label">Vecka</span>
+      </button>
+      <button type="button" class="nav-btn" data-nav="settings">
+        <span class="nav-icon">⚙️</span>
+        <span class="nav-label">Inställn.</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Toast -->
+  <div class="toast hidden" id="toastBox" role="status" aria-live="polite"></div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
