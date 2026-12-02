@@ -183,7 +183,9 @@ export async function analyzeMealImages({
   }
 
   const data = JSON.parse(rawText);
-  const candidateText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+  const partsOut = data?.candidates?.[0]?.content?.parts || [];
+  const answerPart = partsOut.find((p) => p?.text && !p.thought) || [...partsOut].reverse().find((p) => p?.text);
+  const candidateText = answerPart?.text;
   if (!candidateText) {
     throw new Error("Inget användbart svar från Gemini. Försök med en tydligare bild eller kommentar.");
   }
@@ -208,7 +210,7 @@ export async function analyzeMealImages({
   };
 }
 
-export async function testApiKey(apiKey, model = "gemini-2.5-flash") {
+export async function testApiKey(apiKey, model = "gemini-3.5-flash-lite") {
   if (!apiKey || !apiKey.trim()) {
     return { ok: false, message: "Klistra in din Gemini API-nyckel först." };
   }
@@ -218,7 +220,7 @@ export async function testApiKey(apiKey, model = "gemini-2.5-flash") {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       contents: [{ role: "user", parts: [{ text: "Svara endast: OK" }] }],
-      generationConfig: { maxOutputTokens: 10 },
+      generationConfig: { maxOutputTokens: 64 },
     }),
   });
   const text = await res.text();

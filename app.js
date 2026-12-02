@@ -648,7 +648,7 @@ function buildCsv(meals, dayModes) {
 async function renderSettingsTab() {
   const s = getSettings();
   document.getElementById("apiKeyInput").value = s.apiKey || "";
-  document.getElementById("modelSelect").value = s.model || "gemini-2.5-flash";
+  document.getElementById("modelSelect").value = s.model || "gemini-3.5-flash-lite";
 
   document.getElementById("restKcal").value = s.restTargets.kcal;
   document.getElementById("restProtein").value = s.restTargets.protein;

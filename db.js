@@ -3,10 +3,11 @@
 const DB_NAME = "macroscale_db";
 const DB_VERSION = 1;
 const SETTINGS_KEY = "macroscale_settings_v1";
+const RETIRED_MODELS = new Set(["gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.0-flash"]);
 
 export const DEFAULT_SETTINGS = {
   apiKey: "",
-  model: "gemini-2.5-flash",
+  model: "gemini-3.5-flash-lite",
   restTargets: {
     kcal: 2300,
     protein: 140,
@@ -28,9 +29,12 @@ export function getSettings() {
     const raw = localStorage.getItem(SETTINGS_KEY);
     if (!raw) return structuredClone(DEFAULT_SETTINGS);
     const parsed = JSON.parse(raw);
+    const model = (!parsed.model || RETIRED_MODELS.has(parsed.model))
+      ? DEFAULT_SETTINGS.model
+      : parsed.model;
     return {
       apiKey: typeof parsed.apiKey === "string" ? parsed.apiKey : "",
-      model: parsed.model || DEFAULT_SETTINGS.model,
+      model,
       restTargets: { ...DEFAULT_SETTINGS.restTargets, ...(parsed.restTargets || {}) },
       trainingTargets: { ...DEFAULT_SETTINGS.trainingTargets, ...(parsed.trainingTargets || {}) },
     };

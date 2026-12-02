@@ -1,4 +1,4 @@
-const CACHE_NAME = "macroscale-v1";
+const CACHE_NAME = "macroscale-v2";
 const APP_SHELL = [
   "./",
   "./index.html",
