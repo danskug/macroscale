@@ -95,6 +95,21 @@ function uid() {
 
 const RECIPE_DRAFT_KEY = "macroscale_recipe_draft_v1";
 
+function createBucket(index = 1) {
+  return {
+    id: uid(),
+    label: `Omgång ${index}`,
+    plateTared: true,
+    images: [], // { base64, mimeType, dataUrl, thumbUrl, capturedAt }
+    scannedProducts: [], // { ean, name, defaultGrams, userGrams, per100g }
+    weighedItems: [], // { id, name, grams }
+    draftName: "",
+    draftGrams: "",
+  };
+}
+
+const initialBucket = createBucket(1);
+
 // ---------- App State ----------
 const state = {
   activeTab: "today",
@@ -103,11 +118,11 @@ const state = {
   calMonth: new Date().getMonth(),
   dayMode: "rest",
   mealType: guessMealTypeByHour(),
-  queuedImages: [], // { base64, mimeType, dataUrl, thumbUrl, capturedAt }
+  buckets: [initialBucket],
+  activeBucketId: initialBucket.id,
   recipeQueuedImages: [],
-  cameraTarget: "log", // "log" | "recipe"
-  scannedProducts: [], // { ean, name, defaultGrams, userGrams, per100g }
-  barcodeTarget: "builder", // "builder" | "review" | "recipe"
+  cameraTarget: "bucket", // "bucket" | "recipe"
+  barcodeTarget: "bucket", // "bucket" | "review" | "recipe"
   editingMealId: null,
   editingMealCreatedAt: null,
   reviewItems: null,
@@ -271,6 +286,41 @@ async function renderToday() {
     .join("");
 }
 
+function getBucketById(id) {
+  if (!Array.isArray(state.buckets) || state.buckets.length === 0) {
+    const b = createBucket(1);
+    state.buckets = [b];
+    state.activeBucketId = b.id;
+  }
+  return state.buckets.find((b) => b.id === id) || state.buckets[0];
+}
+
+function getActiveBucket() {
+  return getBucketById(state.activeBucketId);
+}
+
+function isBucketNonEmpty(b) {
+  return Boolean(
+    b &&
+      ((b.images && b.images.length > 0) ||
+        (b.scannedProducts && b.scannedProducts.length > 0) ||
+        (b.weighedItems && b.weighedItems.length > 0) ||
+        (b.draftName && b.draftName.trim().length > 0))
+  );
+}
+
+function hasAnyBucketContent() {
+  return (state.buckets || []).some((b) => isBucketNonEmpty(b));
+}
+
+function getAllLogThumbnails() {
+  return (state.buckets || [])
+    .flatMap((b) => b.images || [])
+    .map((img) => img.thumbUrl || img.dataUrl)
+    .filter(Boolean)
+    .slice(0, 2);
+}
+
 // ---------- Log & Review View ----------
 function renderLogTab() {
   const settings = getSettings();
@@ -285,8 +335,7 @@ function renderLogTab() {
   document.getElementById("cancelEditBtn").classList.toggle("hidden", !isEditing);
   document.getElementById("manualEntryBtn").classList.toggle("hidden", isEditing);
 
-  renderPhotoQueue();
-  renderScannedProducts();
+  renderBuckets();
   renderReviewCard();
 }
 
@@ -305,55 +354,148 @@ function productToItem(prod, grams) {
   };
 }
 
-function renderScannedProducts() {
-  const wrap = document.getElementById("scannedProductsWrap");
-  const list = document.getElementById("scannedProductsList");
-  if (state.scannedProducts.length === 0) {
+function updateLogActionsVisibility() {
+  const wrap = document.getElementById("analyzeActionsWrap");
+  const label = document.getElementById("analyzeBtnLabel");
+  const directBtn = document.getElementById("useScannedDirectBtn");
+  const nonEmpty = (state.buckets || []).filter((b) => isBucketNonEmpty(b));
+
+  if (nonEmpty.length === 0) {
     wrap.classList.add("hidden");
-    list.innerHTML = "";
+    directBtn.classList.add("hidden");
     return;
   }
+
   wrap.classList.remove("hidden");
-  list.innerHTML = state.scannedProducts
-    .map(
-      (p, i) => `
-    <div class="scanned-item" data-scan-idx="${i}">
-      <div class="scanned-info">
-        <div class="scanned-name">${escapeHtml(p.name)}</div>
-        <div class="scanned-sub">Per 100g: ${p.per100g.kcal} kcal · ${p.per100g.protein}g P</div>
-      </div>
-      <input type="number" class="scanned-grams-input" data-scan-grams="${i}" value="${p.userGrams ? escapeHtml(p.userGrams) : ""}" placeholder="Våg/g" aria-label="Gram">
-      <button type="button" class="text-btn" style="color:var(--rose)" data-remove-scan="${i}" aria-label="Ta bort">×</button>
-    </div>`
-    )
-    .join("");
+  if (!state.isAnalyzing) {
+    label.textContent = nonEmpty.length > 1 ? `Analysera ${nonEmpty.length} omgångar med AI` : "Analysera med AI";
+  }
+
+  const totalScans = nonEmpty.reduce((s, b) => s + (b.scannedProducts?.length || 0), 0);
+  const totalImgs = nonEmpty.reduce((s, b) => s + (b.images?.length || 0), 0);
+  const totalWeighed = nonEmpty.reduce(
+    (s, b) => s + (b.weighedItems?.length || 0) + (b.draftName?.trim() ? 1 : 0),
+    0
+  );
+  directBtn.classList.toggle("hidden", !(totalScans > 0 && totalImgs === 0 && totalWeighed === 0));
 }
 
-function renderPhotoQueue() {
-  const wrap = document.getElementById("photoQueue");
-  const analyzeWrap = document.getElementById("analyzeActionsWrap");
-  if (state.queuedImages.length === 0) {
-    wrap.classList.add("hidden");
-    wrap.innerHTML = "";
-    analyzeWrap.classList.add("hidden");
-    return;
-  }
-  wrap.classList.remove("hidden");
-  analyzeWrap.classList.remove("hidden");
-  wrap.innerHTML = state.queuedImages
-    .map((img, i) => {
-      const tStr = img.capturedAt
-        ? new Date(img.capturedAt).toLocaleTimeString("sv-SE", { hour: "2-digit", minute: "2-digit" })
+function renderBuckets() {
+  const container = document.getElementById("logBucketsList");
+  const multi = state.buckets.length > 1;
+
+  container.innerHTML = state.buckets
+    .map((b, idx) => {
+      b.label = `Omgång ${idx + 1}`;
+      const counts = [];
+      if (b.images.length) counts.push(`${b.images.length} foto`);
+      if (b.scannedProducts.length) counts.push(`${b.scannedProducts.length} kod`);
+      if (b.weighedItems.length) counts.push(`${b.weighedItems.length} vägd`);
+
+      const queueHtml = b.images.length
+        ? `<div class="photo-queue">${b.images
+            .map((img, i) => {
+              const tStr = img.capturedAt
+                ? new Date(img.capturedAt).toLocaleTimeString("sv-SE", { hour: "2-digit", minute: "2-digit" })
+                : "";
+              return `
+                <div class="queue-item">
+                  <img src="${img.thumbUrl || img.dataUrl}" alt="Bild ${i + 1}">
+                  <span class="queue-num">${i + 1}</span>
+                  ${tStr ? `<span class="queue-time">${tStr}</span>` : ""}
+                  <button type="button" class="queue-del" data-bucket-id="${b.id}" data-remove-img="${i}" aria-label="Ta bort bild">×</button>
+                </div>`;
+            })
+            .join("")}</div>`
         : "";
+
+      const scannedHtml = b.scannedProducts.length
+        ? `<div class="scanned-list">${b.scannedProducts
+            .map(
+              (p, i) => `
+              <div class="scanned-item">
+                <div class="scanned-info">
+                  <div class="scanned-name">${escapeHtml(p.name)}</div>
+                  <div class="scanned-sub">Per 100g: ${p.per100g.kcal} kcal · ${p.per100g.protein}g P</div>
+                </div>
+                <input type="number" inputmode="decimal" class="scanned-grams-input" data-bucket-id="${b.id}" data-scan-grams="${i}" value="${p.userGrams ? escapeHtml(p.userGrams) : ""}" placeholder="Våg/g" aria-label="Gram">
+                <button type="button" class="text-btn" style="color:var(--rose)" data-bucket-id="${b.id}" data-remove-scan="${i}" aria-label="Ta bort">×</button>
+              </div>`
+            )
+            .join("")}</div>`
+        : "";
+
+      const weighedHtml = b.weighedItems.length
+        ? `<div class="weighed-list">${b.weighedItems
+            .map(
+              (w, i) => `
+              <div class="weighed-row">
+                <span class="weighed-name">${escapeHtml(w.name)}</span>
+                <input type="number" inputmode="decimal" class="weighed-grams-input" data-bucket-id="${b.id}" data-weighed-grams="${i}" value="${w.grams ? escapeHtml(w.grams) : ""}" placeholder="g" aria-label="Gram">
+                <span class="weighed-unit">g</span>
+                <button type="button" class="text-btn" style="color:var(--rose)" data-bucket-id="${b.id}" data-remove-weighed="${i}" aria-label="Ta bort">×</button>
+              </div>`
+            )
+            .join("")}</div>`
+        : "";
+
+      const clearOrDelBtn = multi
+        ? `<button type="button" class="text-btn" style="color:var(--rose)" data-bucket-action="remove-bucket" data-bucket-id="${b.id}">Ta bort</button>`
+        : isBucketNonEmpty(b)
+          ? `<button type="button" class="text-btn" style="color:var(--muted)" data-bucket-action="clear-bucket" data-bucket-id="${b.id}">Rensa</button>`
+          : "";
+
       return `
-    <div class="queue-item">
-      <img src="${img.thumbUrl || img.dataUrl}" alt="Bild ${i + 1}">
-      <span class="queue-num">${i + 1}</span>
-      ${tStr ? `<span class="queue-time">${tStr}</span>` : ""}
-      <button type="button" class="queue-del" data-remove-img="${i}" aria-label="Ta bort bild">×</button>
-    </div>`;
+      <div class="bucket-card" data-bucket-id="${b.id}">
+        <div class="bucket-head">
+          <div class="bucket-title-group">
+            <span class="bucket-title">${escapeHtml(b.label)}</span>
+            ${counts.length ? `<span class="bucket-count-pill">${counts.join(" · ")}</span>` : ""}
+          </div>
+          ${clearOrDelBtn}
+        </div>
+
+        <label class="tare-row ${b.plateTared ? "" : "is-untared"}">
+          <span class="tare-left">
+            <input type="checkbox" data-bucket-tare="${b.id}" ${b.plateTared ? "checked" : ""}>
+            <span>Tarat tallrik/skål före</span>
+          </span>
+          <span class="tare-hint">${b.plateTared ? "Ren matvikt" : "Ej tarad (räknar bort tallrik)"}</span>
+        </label>
+
+        <div class="photo-actions bucket-photo-actions">
+          <button type="button" class="photo-btn photo-btn-primary" data-bucket-action="camera" data-bucket-id="${b.id}">
+            <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+            <span>Ta foto</span>
+          </button>
+          <button type="button" class="photo-btn photo-btn-laser" data-bucket-action="barcode" data-bucket-id="${b.id}">
+            <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5v14M7 5v14M11 5v14M16 5v14M21 5v14" stroke="currentColor"/><line x1="1" y1="12" x2="23" y2="12" stroke="#ff453a" stroke-width="2.4"/></svg>
+            <span>Skanna kod</span>
+          </button>
+          <button type="button" class="photo-btn photo-btn-secondary" data-bucket-action="gallery" data-bucket-id="${b.id}">
+            <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+            <span>Välj bilder</span>
+          </button>
+        </div>
+
+        <div class="native-cam-row">
+          <button type="button" class="text-btn native-cam-link" data-bucket-action="native-cam" data-bucket-id="${b.id}">eller öppna systemkameran</button>
+        </div>
+
+        ${queueHtml}
+        ${scannedHtml}
+        ${weighedHtml}
+
+        <div class="weighed-input-row">
+          <input type="text" class="input-field input-compact" data-draft-name="${b.id}" value="${escapeHtml(b.draftName)}" placeholder="Lägg till vägd / kommentar (t.ex. Ris)">
+          <input type="number" inputmode="decimal" class="input-field input-compact" data-draft-grams="${b.id}" value="${escapeHtml(b.draftGrams)}" placeholder="g">
+          <button type="button" class="btn btn-secondary btn-sm" data-bucket-action="add-weighed" data-bucket-id="${b.id}" aria-label="Lägg till vägd">+</button>
+        </div>
+      </div>`;
     })
     .join("");
+
+  updateLogActionsVisibility();
 }
 
 function attachBase(items) {
@@ -491,7 +633,7 @@ function renderReviewCard() {
     scaleEl.classList.add("hidden");
   }
 
-  document.getElementById("recalcBox").classList.toggle("hidden", state.queuedImages.length === 0);
+  document.getElementById("recalcBox").classList.toggle("hidden", !hasAnyBucketContent());
 
   const list = document.getElementById("reviewItemsList");
   list.innerHTML = state.reviewItems.map((it, idx) => renderItemEditorRow(it, idx)).join("");
@@ -499,14 +641,15 @@ function renderReviewCard() {
   updateReviewTotalsOnly();
 }
 
-async function handleImageFiles(fileList, target = "log") {
+async function handleImageFiles(fileList, target = "bucket", bucketId = null) {
   const files = Array.from(fileList || []);
   if (files.length === 0) return;
 
-  const queue = target === "recipe" ? state.recipeQueuedImages : state.queuedImages;
+  const bucket = target === "recipe" ? null : getBucketById(bucketId || state.activeBucketId);
+  const queue = target === "recipe" ? state.recipeQueuedImages : bucket.images;
   const remainingSlots = 6 - queue.length;
   if (remainingSlots <= 0) {
-    showToast("Max 6 bilder åt gången.");
+    showToast("Max 6 bilder per omgång.");
     return;
   }
 
@@ -523,7 +666,25 @@ async function handleImageFiles(fileList, target = "log") {
     }
   }
   queue.sort((a, b) => (a.capturedAt || 0) - (b.capturedAt || 0));
-  if (target === "log") renderPhotoQueue();
+  if (target !== "recipe") renderBuckets();
+}
+
+function flushBucketDrafts() {
+  let flushed = false;
+  for (const b of state.buckets) {
+    const nm = (b.draftName || "").trim();
+    if (nm) {
+      b.weighedItems.push({
+        id: uid(),
+        name: nm,
+        grams: Math.max(0, Number(b.draftGrams) || 0),
+      });
+      b.draftName = "";
+      b.draftGrams = "";
+      flushed = true;
+    }
+  }
+  if (flushed) renderBuckets();
 }
 
 async function runAiAnalysis(isRecalc = false) {
@@ -532,13 +693,52 @@ async function runAiAnalysis(isRecalc = false) {
   const errBox = document.getElementById("analyzeErrorBox");
   errBox.classList.add("hidden");
 
+  flushBucketDrafts();
+  const nonEmptyBuckets = state.buckets.filter((b) => isBucketNonEmpty(b));
+  if (nonEmptyBuckets.length === 0) {
+    showToast("Lägg till bilder, skannade varor eller vägda ingredienser först.");
+    return;
+  }
+
+  const deterministicItems = [];
+  const aiBuckets = [];
+
+  if (isRecalc) {
+    aiBuckets.push(...nonEmptyBuckets);
+  } else {
+    for (const b of nonEmptyBuckets) {
+      const pureBarcode =
+        b.images.length === 0 &&
+        b.weighedItems.length === 0 &&
+        b.scannedProducts.length > 0 &&
+        b.scannedProducts.every((p) => Number(p.userGrams) > 0);
+      if (pureBarcode) {
+        for (const p of b.scannedProducts) {
+          deterministicItems.push(productToItem(p, p.userGrams));
+        }
+      } else {
+        aiBuckets.push(b);
+      }
+    }
+  }
+
+  if (aiBuckets.length === 0 && deterministicItems.length > 0) {
+    const titleSuggestion =
+      deterministicItems.length === 1
+        ? deterministicItems[0].name
+        : `${state.mealType} (${deterministicItems.map((i) => i.name.split(" ")[0]).join(" + ")})`;
+    document.getElementById("reviewMealTitle").value = titleSuggestion;
+    state.reviewScaleSummary = "Beräknat exakt från skannad kod + våg";
+    state.reviewConfidence = "hög";
+    state.reviewItems = attachBase(deterministicItems);
+    renderReviewCard();
+    document.getElementById("reviewCard").scrollIntoView({ behavior: "smooth", block: "start" });
+    return;
+  }
+
   if (!settings.apiKey) {
     switchTab("settings");
     showToast("Lägg in din Gemini API-nyckel först.");
-    return;
-  }
-  if (state.queuedImages.length === 0) {
-    showToast("Ta eller välj minst en bild först.");
     return;
   }
 
@@ -550,10 +750,11 @@ async function runAiAnalysis(isRecalc = false) {
   analyzeBtn.disabled = true;
   recalcBtn.disabled = true;
   analyzeIco.classList.add("spin");
-  analyzeLabel.textContent = isRecalc ? "Räknar om..." : "Läser av bilder & våg...";
+  analyzeLabel.textContent = isRecalc
+    ? "Räknar om..."
+    : `Analyserar ${nonEmptyBuckets.length > 1 ? `${nonEmptyBuckets.length} omgångar` : "omgång"}...`;
 
   try {
-    const userNote = document.getElementById("mealNoteInput").value;
     const correctionNote = isRecalc ? document.getElementById("recalcInput").value : "";
     const previousItems = isRecalc && state.reviewItems
       ? state.reviewItems.map(({ _base, ...rest }) => rest)
@@ -562,18 +763,17 @@ async function runAiAnalysis(isRecalc = false) {
     const result = await analyzeMealImages({
       apiKey: settings.apiKey,
       model: settings.model,
-      images: state.queuedImages,
+      buckets: aiBuckets,
       mealType: state.mealType,
-      userNote,
       previousItems,
       correctionNote,
-      scannedProducts: state.scannedProducts,
     });
 
+    const combinedItems = [...deterministicItems, ...(result.items || [])];
     document.getElementById("reviewMealTitle").value = result.mealTitle || state.mealType;
     state.reviewScaleSummary = result.scaleSummary || "";
     state.reviewConfidence = result.confidence || "medel";
-    state.reviewItems = attachBase(result.items);
+    state.reviewItems = attachBase(combinedItems);
     if (isRecalc) {
       document.getElementById("recalcInput").value = "";
     }
@@ -587,20 +787,20 @@ async function runAiAnalysis(isRecalc = false) {
     analyzeBtn.disabled = false;
     recalcBtn.disabled = false;
     analyzeIco.classList.remove("spin");
-    analyzeLabel.textContent = "Analysera med AI";
+    updateLogActionsVisibility();
   }
 }
 
 function resetLogDraft() {
-  state.queuedImages = [];
-  state.scannedProducts = [];
+  const b = createBucket(1);
+  state.buckets = [b];
+  state.activeBucketId = b.id;
   state.editingMealId = null;
   state.editingMealCreatedAt = null;
   state.reviewItems = null;
   state.reviewScaleSummary = "";
   state.reviewConfidence = "medel";
   state.mealType = guessMealTypeByHour();
-  document.getElementById("mealNoteInput").value = "";
   document.getElementById("reviewMealTitle").value = "";
   document.getElementById("recalcInput").value = "";
   document.getElementById("saveAsFavCheck").checked = false;
@@ -1213,9 +1413,10 @@ function renderRecipeLogModal() {
 }
 
 // ---------- Barcode Modal ----------
-async function openBarcodeModal(target = "builder") {
-  closeCameraModal();
+async function openBarcodeModal(target = "bucket", bucketId = null) {
+  await closeCameraModal(false);
   state.barcodeTarget = target;
+  if (target === "bucket" && bucketId) state.activeBucketId = bucketId;
   document.getElementById("manualEanInput").value = "";
   const statusEl = document.getElementById("barcodeStatus");
   statusEl.textContent = "Startar kamera...";
@@ -1260,10 +1461,11 @@ async function handleEanDetected(rawCode) {
       await closeBarcodeModal();
       showToast(`La till ${prod.name} i receptet`);
     } else {
-      state.scannedProducts.push({ ...prod, userGrams: "" });
-      renderScannedProducts();
+      const b = getActiveBucket();
+      b.scannedProducts.push({ ...prod, userGrams: "" });
+      renderBuckets();
       await closeBarcodeModal();
-      showToast(`Skannade ${prod.name}`);
+      showToast(`Skannade ${prod.name} i ${b.label}`);
     }
   } catch (err) {
     statusEl.textContent = err.message || "Kunde inte hitta streckkoden.";
@@ -1308,10 +1510,15 @@ async function snapBarcodeWithAi() {
 // ---------- Multi-Shot Camera Modal ----------
 let camStream = null;
 
+function getCameraQueue() {
+  if (state.cameraTarget === "recipe") return state.recipeQueuedImages;
+  return getActiveBucket().images;
+}
+
 function renderCamStrip() {
   const strip = document.getElementById("camStrip");
   const doneBtn = document.getElementById("camDoneBtn");
-  const queue = state.cameraTarget === "recipe" ? state.recipeQueuedImages : state.queuedImages;
+  const queue = getCameraQueue();
   doneBtn.textContent = `Klar (${queue.length})`;
   if (queue.length === 0) {
     strip.classList.add("hidden");
@@ -1325,12 +1532,16 @@ function renderCamStrip() {
   strip.scrollLeft = strip.scrollWidth;
 }
 
-async function openCameraModal(target = "log") {
+async function openCameraModal(target = "bucket", bucketId = null) {
   state.cameraTarget = target;
-  if (target === "recipe") state.recipeQueuedImages = [];
-  const queue = target === "recipe" ? state.recipeQueuedImages : state.queuedImages;
+  if (target === "recipe") {
+    state.recipeQueuedImages = [];
+  } else if (bucketId) {
+    state.activeBucketId = bucketId;
+  }
+  const queue = getCameraQueue();
   if (queue.length >= 6) {
-    showToast("Max 6 bilder åt gången.");
+    showToast("Max 6 bilder per omgång.");
     return;
   }
   await stopLiveScanner();
@@ -1401,14 +1612,14 @@ async function closeCameraModal(commitRecipe = false) {
       await addRecipeIngredientsFromAi({ images: imgs });
     }
   } else {
-    renderPhotoQueue();
+    renderBuckets();
   }
 }
 
 function takeCameraShot() {
-  const queue = state.cameraTarget === "recipe" ? state.recipeQueuedImages : state.queuedImages;
+  const queue = getCameraQueue();
   if (queue.length >= 6) {
-    showToast("Max 6 bilder åt gången.");
+    showToast("Max 6 bilder per omgång.");
     return;
   }
   const vid = document.getElementById("cameraVideo");
@@ -1644,7 +1855,10 @@ function initEvents() {
         state.editingMealId = meal.id;
         state.editingMealCreatedAt = meal.createdAt;
         state.mealType = meal.mealType || guessMealTypeByHour();
-        state.queuedImages = (meal.thumbnails || []).map((t) => ({ thumbUrl: t, dataUrl: t }));
+        const b = createBucket(1);
+        b.images = (meal.thumbnails || []).map((t) => ({ thumbUrl: t, dataUrl: t }));
+        state.buckets = [b];
+        state.activeBucketId = b.id;
         state.reviewItems = attachBase(structuredClone(meal.items || []));
         state.reviewScaleSummary = "Redigerar sparad måltid";
         state.reviewConfidence = "sparad";
@@ -1674,7 +1888,6 @@ function initEvents() {
     renderLogTab();
   });
 
-  document.getElementById("openCameraBtn").addEventListener("click", () => openCameraModal("log"));
   document.getElementById("camCloseBtn").addEventListener("click", () => closeCameraModal(false));
   document.getElementById("camDoneBtn").addEventListener("click", () => closeCameraModal(true));
   document.getElementById("camShutterBtn").addEventListener("click", takeCameraShot);
@@ -1683,25 +1896,139 @@ function initEvents() {
   });
 
   document.getElementById("cameraInput").addEventListener("change", async (e) => {
-    const target = state.cameraTarget || "log";
-    await handleImageFiles(e.target.files, target);
+    const target = state.cameraTarget || "bucket";
+    await handleImageFiles(e.target.files, target, state.activeBucketId);
     e.target.value = "";
     await closeCameraModal(target === "recipe");
   });
-  document.getElementById("galleryInput").addEventListener("change", (e) => {
-    handleImageFiles(e.target.files, "log");
+  document.getElementById("logGalleryInput").addEventListener("change", (e) => {
+    handleImageFiles(e.target.files, "bucket", state.activeBucketId);
     e.target.value = "";
   });
 
-  document.getElementById("photoQueue").addEventListener("click", (e) => {
-    const del = e.target.closest("[data-remove-img]");
-    if (!del) return;
-    state.queuedImages.splice(Number(del.dataset.removeImg), 1);
-    renderPhotoQueue();
+  // Weighing Buckets (Omgångar) delegated controls
+  document.getElementById("addBucketBtn").addEventListener("click", () => {
+    const nb = createBucket(state.buckets.length + 1);
+    state.buckets.push(nb);
+    state.activeBucketId = nb.id;
+    renderBuckets();
   });
 
-  // Barcode scanner & scanned components
-  document.getElementById("openBarcodeBtn").addEventListener("click", () => openBarcodeModal("builder"));
+  const bucketsEl = document.getElementById("logBucketsList");
+  bucketsEl.addEventListener("change", (e) => {
+    const tareId = e.target.dataset.bucketTare;
+    if (!tareId) return;
+    const b = getBucketById(tareId);
+    b.plateTared = e.target.checked;
+    const row = e.target.closest(".tare-row");
+    row?.classList.toggle("is-untared", !b.plateTared);
+    const hint = row?.querySelector(".tare-hint");
+    if (hint) hint.textContent = b.plateTared ? "Ren matvikt" : "Ej tarad (räknar bort tallrik)";
+  });
+
+  bucketsEl.addEventListener("input", (e) => {
+    const bid = e.target.dataset.bucketId;
+    if (e.target.dataset.scanGrams !== undefined && bid) {
+      const b = getBucketById(bid);
+      const sp = b.scannedProducts[Number(e.target.dataset.scanGrams)];
+      if (sp) sp.userGrams = e.target.value;
+      return;
+    }
+    if (e.target.dataset.weighedGrams !== undefined && bid) {
+      const b = getBucketById(bid);
+      const wi = b.weighedItems[Number(e.target.dataset.weighedGrams)];
+      if (wi) wi.grams = Math.max(0, Number(e.target.value) || 0);
+      return;
+    }
+    if (e.target.dataset.draftName !== undefined) {
+      getBucketById(e.target.dataset.draftName).draftName = e.target.value;
+      updateLogActionsVisibility();
+      return;
+    }
+    if (e.target.dataset.draftGrams !== undefined) {
+      getBucketById(e.target.dataset.draftGrams).draftGrams = e.target.value;
+    }
+  });
+
+  bucketsEl.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter") return;
+    const bid = e.target.dataset.draftName || e.target.dataset.draftGrams;
+    if (!bid) return;
+    e.preventDefault();
+    const b = getBucketById(bid);
+    const nm = (b.draftName || "").trim();
+    if (!nm) return;
+    b.weighedItems.push({ id: uid(), name: nm, grams: Math.max(0, Number(b.draftGrams) || 0) });
+    b.draftName = "";
+    b.draftGrams = "";
+    renderBuckets();
+  });
+
+  bucketsEl.addEventListener("click", (e) => {
+    const rmImg = e.target.closest("[data-remove-img]");
+    if (rmImg) {
+      const b = getBucketById(rmImg.dataset.bucketId);
+      b.images.splice(Number(rmImg.dataset.removeImg), 1);
+      renderBuckets();
+      return;
+    }
+    const rmScan = e.target.closest("[data-remove-scan]");
+    if (rmScan) {
+      const b = getBucketById(rmScan.dataset.bucketId);
+      b.scannedProducts.splice(Number(rmScan.dataset.removeScan), 1);
+      renderBuckets();
+      return;
+    }
+    const rmWeighed = e.target.closest("[data-remove-weighed]");
+    if (rmWeighed) {
+      const b = getBucketById(rmWeighed.dataset.bucketId);
+      b.weighedItems.splice(Number(rmWeighed.dataset.removeWeighed), 1);
+      renderBuckets();
+      return;
+    }
+
+    const actBtn = e.target.closest("[data-bucket-action]");
+    if (!actBtn) return;
+    const action = actBtn.dataset.bucketAction;
+    const bid = actBtn.dataset.bucketId;
+    const b = getBucketById(bid);
+    state.activeBucketId = b.id;
+
+    if (action === "camera") {
+      openCameraModal("bucket", b.id);
+    } else if (action === "barcode") {
+      openBarcodeModal("bucket", b.id);
+    } else if (action === "gallery") {
+      document.getElementById("logGalleryInput").click();
+    } else if (action === "native-cam") {
+      state.cameraTarget = "bucket";
+      document.getElementById("cameraInput").click();
+    } else if (action === "add-weighed") {
+      const nm = (b.draftName || "").trim();
+      if (!nm) {
+        showToast("Skriv namn på livsmedlet först.");
+        return;
+      }
+      b.weighedItems.push({ id: uid(), name: nm, grams: Math.max(0, Number(b.draftGrams) || 0) });
+      b.draftName = "";
+      b.draftGrams = "";
+      renderBuckets();
+    } else if (action === "clear-bucket") {
+      b.images = [];
+      b.scannedProducts = [];
+      b.weighedItems = [];
+      b.draftName = "";
+      b.draftGrams = "";
+      renderBuckets();
+    } else if (action === "remove-bucket") {
+      if (state.buckets.length <= 1) return;
+      state.buckets = state.buckets.filter((x) => x.id !== b.id);
+      if (state.activeBucketId === b.id) state.activeBucketId = state.buckets[0].id;
+      renderBuckets();
+    }
+  });
+
+  // Barcode scanner controls
   document.getElementById("reviewScanBarcodeBtn").addEventListener("click", () => openBarcodeModal("review"));
   document.getElementById("barcodeCloseBtn").addEventListener("click", closeBarcodeModal);
   document.getElementById("barcodeSnapAiBtn").addEventListener("click", snapBarcodeWithAi);
@@ -1717,26 +2044,14 @@ function initEvents() {
     handleEanDetected(code);
   });
 
-  const scannedList = document.getElementById("scannedProductsList");
-  scannedList.addEventListener("input", (e) => {
-    const idx = e.target.dataset.scanGrams;
-    if (idx === undefined || !state.scannedProducts[Number(idx)]) return;
-    state.scannedProducts[Number(idx)].userGrams = e.target.value;
-  });
-  scannedList.addEventListener("click", (e) => {
-    const del = e.target.closest("[data-remove-scan]");
-    if (!del) return;
-    state.scannedProducts.splice(Number(del.dataset.removeScan), 1);
-    renderScannedProducts();
-  });
-
   document.getElementById("useScannedDirectBtn").addEventListener("click", () => {
-    if (state.scannedProducts.length === 0) return;
-    const items = state.scannedProducts.map((p) => productToItem(p, p.userGrams || p.defaultGrams));
+    const allScans = state.buckets.flatMap((b) => b.scannedProducts || []);
+    if (allScans.length === 0) return;
+    const items = allScans.map((p) => productToItem(p, p.userGrams || p.defaultGrams));
     const titleSuggestion =
-      state.scannedProducts.length === 1
-        ? state.scannedProducts[0].name
-        : `${state.mealType} (${state.scannedProducts.map((p) => p.name.split(" ")[0]).join(" + ")})`;
+      allScans.length === 1
+        ? allScans[0].name
+        : `${state.mealType} (${allScans.map((p) => p.name.split(" ")[0]).join(" + ")})`;
     document.getElementById("reviewMealTitle").value = titleSuggestion;
     state.reviewScaleSummary = "Beräknat från streckkod";
     state.reviewConfidence = "hög";
@@ -2004,7 +2319,7 @@ function initEvents() {
     const totals = computeTotalsFromItems(cleanItems);
     const title = document.getElementById("reviewMealTitle").value.trim() || state.mealType;
     const now = new Date();
-    const thumbs = state.queuedImages.map((img) => img.thumbUrl || img.dataUrl).filter(Boolean).slice(0, 2);
+    const thumbs = getAllLogThumbnails();
 
     const meal = {
       id: state.editingMealId || uid(),

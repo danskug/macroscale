@@ -194,7 +194,70 @@ const RESPONSE_SCHEMA = {
   required: ["mealTitle", "scaleSummary", "confidence", "items"],
 };
 
-function buildPrompt({ mealType, userNote, imageCount, previousItems, correctionNote, scannedProducts }) {
+function buildPrompt({ mealType, userNote, imageCount, previousItems, correctionNote, scannedProducts, buckets }) {
+  if (Array.isArray(buckets) && buckets.length > 0) {
+    const lines = [
+      "Du är en mycket noggrann dietist och livsmedelsexpert med specialkunskap om finska och svenska livsmedel (bl.a. Valio, PROfeel, Arla, Kotimaista, Pirkka, Rainbow, Fazer, Vaasan, Lidl High Protein, Atria, HK samt Fineli näringsdatabas).",
+      `Analysera användarens måltid (${mealType}) som är uppdelad i ${buckets.length} st separata vägomgång(ar) / skålar / tallrikar (buckets).`,
+      "",
+      "GRUNDREGLER FÖR VÄGOMGÅNGAR (BUCKETS):",
+      "- Varje vägomgång nedan är en EGEN tallrik, skål eller uppvägningssekvens. Blanda ALDRIG ihop vågsiffror från en omgång med en annan omgång.",
+      "- Kombinera alla ingredienser från samtliga omgångar till EN samlad lista i 'items' och ge en tydlig helhetstitel i 'mealTitle'.",
+      "- I 'scaleSummary': sammanfatta kort vad vågen visade per omgång (t.ex. 'Omgång 1: våg 240 g · Omgång 2: ej tarad, uppskattad').",
+      "- Om en bild visar näringsdeklaration/förpackning: använd exakt värdena per 100 g och sätt basis = 'etikett'.",
+      "- Svara alltid på svenska med korta, tydliga ingrediensnamn och avrunda makron rimligt (kcal som heltal, övriga med max 1 decimal).",
+    ];
+
+    buckets.forEach((b, bIdx) => {
+      const lbl = b.label || `Omgång ${bIdx + 1}`;
+      lines.push(
+        "",
+        `=== ${lbl.toUpperCase()} (Tallrik/skål TARAD före: ${b.plateTared ? "JA" : "NEJ — EJ TARAD!"}) ===`
+      );
+      if (b.plateTared) {
+        lines.push(
+          `- Tallriken/skålen var nollställd (tarad) innan första saken lades på (${b.images?.length || 0} bild(er)).`,
+          "- Om flera bilder finns i denna omgång: hantera tare mellan stegen eller ackumulerad diff (Bild N minus Bild N-1) så ingenting dubbelräknas."
+        );
+      } else {
+        lines.push(
+          "- VIKTIGT — EJ TARAD TALLRIK/SKÅL: Tallriken eller skålen nollställdes INTE före vägning. Vågdisplayen på första bilden innehåller därför tallrikens egen vikt (ofta 250–600 g för porslin/keramik).",
+          "- Räkna ALDRIG in tallrikens/skålens egen vikt som mat! Om endast 1 bild finns och displayen bara visar totalvikt inkl. tallrik: uppskatta matens vikt visuellt (basis = 'uppskattning'). Om flera bilder lägger till ingredienser på samma ej tarade tallrik: räkna viktökningen (Bild N minus Bild N-1) för nytillagda ingredienser (basis = 'våg'), och uppskatta bottenlagret visuellt."
+        );
+      }
+
+      if (b.scannedProducts && b.scannedProducts.length > 0) {
+        lines.push("Skannade streckkodsprodukter i denna omgång (basis = 'streckkod'):");
+        for (const sp of b.scannedProducts) {
+          const gInfo = sp.userGrams ? `Användarens vikt: ${sp.userGrams} g` : "Vikt: läs av från vågbilderna i denna omgång (eller uppskatta om ej tarad)";
+          lines.push(
+            `  * ${sp.name} (${gInfo}) | Per 100 g: ${sp.per100g.kcal} kcal, P ${sp.per100g.protein} g, K ${sp.per100g.carbs} g, F ${sp.per100g.fat} g, Fiber ${sp.per100g.fiber} g`
+          );
+        }
+      }
+
+      if (b.weighedItems && b.weighedItems.length > 0) {
+        lines.push("Vägda ingredienser / textnoteringar i denna omgång:");
+        for (const wi of b.weighedItems) {
+          const g = Number(wi.grams) > 0 ? `${wi.grams} g (exakt vågvikt, basis = 'våg')` : "mängd ej angiven i siffror — läs från bild/uppskatta";
+          lines.push(`  * ${wi.name}: ${g}`);
+        }
+      }
+    });
+
+    if (previousItems && previousItems.length > 0 && correctionNote && correctionNote.trim()) {
+      lines.push(
+        "",
+        "KORRIGERING AV TIDIGARE ANALYS:",
+        `Tidigare lista var: ${JSON.stringify(previousItems)}`,
+        `Användarens rättelse: "${correctionNote.trim()}"`,
+        "Uppdatera och räkna om listan utifrån omgångarna och denna rättelse."
+      );
+    }
+
+    return lines.join("\n");
+  }
+
   const lines = [
     "Du är en mycket noggrann dietist och livsmedelsexpert med specialkunskap om finska och svenska livsmedel (bl.a. Valio, PROfeel, Arla, Kotimaista, Pirkka, Rainbow, Fazer, Vaasan, Lidl High Protein, Atria, HK samt Fineli näringsdatabas).",
     `Analysera ${imageCount} st bild(er) från användarens måltid (${mealType}).`,
@@ -268,7 +331,8 @@ function parseGeminiError(status, bodyText) {
 export async function analyzeMealImages({
   apiKey,
   model,
-  images,
+  images = [],
+  buckets = null,
   mealType = "Måltid",
   userNote = "",
   previousItems = null,
@@ -278,7 +342,21 @@ export async function analyzeMealImages({
   if (!apiKey || !apiKey.trim()) {
     throw new Error("Ingen Gemini API-nyckel inlagd. Öppna Inställningar för att lägga in din nyckel.");
   }
-  if (!images || images.length === 0) {
+
+  const activeBuckets = Array.isArray(buckets)
+    ? buckets.filter(
+        (b) =>
+          (b.images && b.images.length > 0) ||
+          (b.scannedProducts && b.scannedProducts.length > 0) ||
+          (b.weighedItems && b.weighedItems.length > 0)
+      )
+    : null;
+
+  if (activeBuckets) {
+    if (activeBuckets.length === 0) {
+      throw new Error("Lägg till minst en bild, skannad vara eller vägd ingrediens innan du analyserar.");
+    }
+  } else if (!images || images.length === 0) {
     throw new Error("Lägg till minst en bild innan du kör AI-analys.");
   }
 
@@ -289,18 +367,34 @@ export async function analyzeMealImages({
     previousItems,
     correctionNote,
     scannedProducts,
+    buckets: activeBuckets,
   });
 
   const parts = [{ text: prompt }];
-  images.forEach((img, idx) => {
-    parts.push({ text: `Bild ${idx + 1} av ${images.length}:` });
-    parts.push({
-      inline_data: {
-        mime_type: img.mimeType || "image/jpeg",
-        data: img.base64,
-      },
+  if (activeBuckets) {
+    activeBuckets.forEach((b, bIdx) => {
+      const lbl = b.label || `Omgång ${bIdx + 1}`;
+      (b.images || []).forEach((img, idx) => {
+        parts.push({ text: `${lbl}, Bild ${idx + 1} av ${b.images.length} (tarad: ${b.plateTared ? "JA" : "NEJ"}):` });
+        parts.push({
+          inline_data: {
+            mime_type: img.mimeType || "image/jpeg",
+            data: img.base64,
+          },
+        });
+      });
     });
-  });
+  } else {
+    images.forEach((img, idx) => {
+      parts.push({ text: `Bild ${idx + 1} av ${images.length}:` });
+      parts.push({
+        inline_data: {
+          mime_type: img.mimeType || "image/jpeg",
+          data: img.base64,
+        },
+      });
+    });
+  }
 
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey.trim())}`;
 

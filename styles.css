@@ -55,6 +55,10 @@
     color: #d70015;
     box-shadow: 0 0 12px rgba(255, 59, 48, 0.1);
   }
+
+  .bucket-card {
+    background: #f7f7fa;
+  }
 }
 
 * {
@@ -908,7 +912,7 @@ code {
   left: 5px;
   top: 5px;
   background: rgba(0, 0, 0, 0.78);
-  color: var(--text);
+  color: #ffffff;
   font-size: 11px;
   font-weight: 700;
   padding: 2px 6px;
@@ -920,7 +924,7 @@ code {
   left: 5px;
   bottom: 5px;
   background: rgba(0, 0, 0, 0.78);
-  color: var(--sky);
+  color: #64d2ff;
   font-size: 10px;
   font-weight: 600;
   padding: 1px 5px;
@@ -1877,4 +1881,181 @@ code {
   width: 38px;
   height: 38px;
   border-radius: 12px;
+}
+
+/* Multi-Round Weighing Buckets */
+.buckets-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.bucket-card {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.bucket-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.bucket-title-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.bucket-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.bucket-count-pill {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  padding: 2px 8px;
+  border-radius: 999px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tare-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 8px 10px;
+  cursor: pointer;
+}
+
+.tare-row.is-untared {
+  background: rgba(255, 159, 10, 0.1);
+  border-color: rgba(255, 159, 10, 0.42);
+}
+
+.tare-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.tare-left input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--emerald);
+  margin: 0;
+  flex-shrink: 0;
+}
+
+.tare-hint {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--emerald);
+  text-align: right;
+}
+
+.tare-row.is-untared .tare-hint {
+  color: var(--amber);
+}
+
+.bucket-photo-actions {
+  gap: 6px;
+}
+
+.bucket-photo-actions .photo-btn {
+  min-height: 52px;
+  font-size: 12px;
+  padding: 6px 4px;
+}
+
+.bucket-card .native-cam-row {
+  margin-top: -4px;
+}
+
+.bucket-card .photo-queue {
+  padding-top: 2px;
+}
+
+.bucket-card .scanned-list {
+  margin-bottom: 0;
+}
+
+.weighed-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.weighed-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 7px 10px;
+}
+
+.weighed-name {
+  flex: 1;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.weighed-grams-input {
+  width: 72px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  border-radius: 8px;
+  padding: 5px 6px;
+  font-size: 16px;
+  text-align: right;
+}
+
+.weighed-unit {
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.weighed-input-row {
+  display: grid;
+  grid-template-columns: 1fr 72px auto;
+  gap: 6px;
+  align-items: center;
+}
+
+.weighed-input-row .input-field {
+  margin-top: 0;
+}
+
+.add-bucket-btn {
+  margin-top: 10px;
+  border-style: dashed;
 }
