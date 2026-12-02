@@ -28,6 +28,39 @@ html, body {
   line-height: 1.4;
   min-height: 100dvh;
   overscroll-behavior-y: contain;
+  touch-action: pan-y;
+  -webkit-text-size-adjust: 100%;
+  overflow-x: hidden;
+}
+
+button, a, label, input, select, textarea {
+  touch-action: manipulation;
+}
+
+.svg-ico {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  display: inline-block;
+}
+
+.svg-ico-sm {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  opacity: 0.7;
+}
+
+.svg-cal {
+  color: var(--emerald);
+}
+
+.spin {
+  animation: ms-spin 1s linear infinite;
+}
+
+@keyframes ms-spin {
+  to { transform: rotate(360deg); }
 }
 
 a {
@@ -193,8 +226,9 @@ code {
   border: 0;
   background: var(--surface-2);
   color: var(--text);
-  font-size: 22px;
-  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   cursor: pointer;
 }
 
@@ -205,7 +239,15 @@ code {
   font-size: 16px;
   font-weight: 600;
   padding: 8px 14px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   cursor: pointer;
+}
+
+.date-label-btn:active {
+  background: var(--surface-2);
 }
 
 /* Ring & Macros */
@@ -666,6 +708,7 @@ code {
   display: flex;
   align-items: center;
   justify-content: center;
+  gap: 8px;
   text-align: center;
   min-height: 52px;
   border-radius: 12px;
@@ -1062,22 +1105,156 @@ code {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 2px;
-  padding: 6px 4px;
+  gap: 4px;
+  padding: 7px 4px;
   border-radius: 12px;
   cursor: pointer;
 }
 
 .nav-btn.active {
   color: var(--emerald);
+  background: rgba(16, 185, 129, 0.09);
 }
 
-.nav-btn-accent.active .nav-icon {
-  transform: scale(1.1);
+.nav-svg {
+  width: 22px;
+  height: 22px;
 }
 
-.nav-icon { font-size: 20px; }
 .nav-label { font-size: 11px; font-weight: 600; }
+
+/* Calendar Modal */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 55;
+  background: rgba(5, 8, 14, 0.76);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.modal-sheet {
+  width: 100%;
+  max-width: 420px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  padding: 16px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+}
+
+.cal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.cal-head-right {
+  display: flex;
+  gap: 6px;
+}
+
+.cal-month-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  text-transform: capitalize;
+}
+
+.cal-weekdays {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  text-align: center;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+
+.cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 6px;
+}
+
+.cal-day {
+  position: relative;
+  height: 44px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  cursor: pointer;
+}
+
+.cal-day.is-other-month {
+  opacity: 0.35;
+  background: transparent;
+}
+
+.cal-day.is-today {
+  border-color: var(--sky);
+}
+
+.cal-day.is-selected {
+  background: var(--emerald);
+  color: #052e1e;
+  border-color: var(--emerald);
+}
+
+.cal-day-dots {
+  display: flex;
+  gap: 3px;
+  height: 5px;
+}
+
+.dot {
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+}
+
+.dot-logged { background: var(--emerald); }
+.dot-train { background: var(--sky); }
+.cal-day.is-selected .dot-logged { background: #052e1e; }
+.cal-day.is-selected .dot-train { background: #082f49; }
+
+.cal-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.cal-legend {
+  display: flex;
+  gap: 12px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.cal-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
 
 /* Toast */
 .toast {

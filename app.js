@@ -80,6 +80,8 @@ function uid() {
 const state = {
   activeTab: "today",
   selectedDate: toDateKey(new Date()),
+  calYear: new Date().getFullYear(),
+  calMonth: new Date().getMonth(),
   dayMode: "rest",
   mealType: guessMealTypeByHour(),
   queuedImages: [], // { base64, mimeType, dataUrl, thumbUrl }
@@ -125,7 +127,7 @@ async function renderToday() {
   const meals = await getMealsByDate(state.selectedDate);
 
   // Header & Mode buttons
-  document.getElementById("todayDateLabel").textContent = formatDateLabel(state.selectedDate);
+  document.getElementById("todayDateText").textContent = formatDateLabel(state.selectedDate);
   document.getElementById("modeRestBtn").classList.toggle("active", state.dayMode === "rest");
   document.getElementById("modeTrainBtn").classList.toggle("active", state.dayMode === "training");
   document.getElementById("dayModeBadge").textContent = state.dayMode === "training" ? "Träningsdag" : "Vilodag";
@@ -193,16 +195,19 @@ async function renderToday() {
   // Meal cards
   const listEl = document.getElementById("todayMealsList");
   if (meals.length === 0) {
-    listEl.innerHTML = `<div class="empty-state">Inga måltider loggade ännu.<br>Tryck på <strong>📷 Logga</strong> för att fota maten eller vågen.</div>`;
+    listEl.innerHTML = `<div class="empty-state">Inga måltider loggade ännu.<br>Tryck på <strong>Logga</strong> nedan för att fota maten eller vågen.</div>`;
     return;
   }
+
+  const plateIconSvg = `<svg class="svg-ico" style="width:24px;height:24px;color:var(--muted)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/></svg>`;
+  const starIconSvg = `<svg class="svg-ico" style="width:14px;height:14px;vertical-align:-2px;margin-right:3px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`;
 
   listEl.innerHTML = meals
     .map((m) => {
       const thumbHtml =
         m.thumbnails && m.thumbnails.length > 0
           ? `<img src="${m.thumbnails[0]}" alt="${escapeHtml(m.title)}" class="meal-thumb">`
-          : `<div class="meal-thumb-placeholder">🍽️</div>`;
+          : `<div class="meal-thumb-placeholder">${plateIconSvg}</div>`;
       const timeStr = m.timeStr || "";
       const itemsText = (m.items || [])
         .map((it) => `${escapeHtml(it.name)} (${Math.round(it.grams)} g)`)
@@ -225,7 +230,7 @@ async function renderToday() {
         </div>
         ${itemsText ? `<div class="meal-items-preview">${itemsText}</div>` : ""}
         <div class="meal-actions-row">
-          <button type="button" class="text-btn" data-action="fav" data-id="${escapeHtml(m.id)}">★ Favorit</button>
+          <button type="button" class="text-btn" data-action="fav" data-id="${escapeHtml(m.id)}">${starIconSvg}Favorit</button>
           <button type="button" class="text-btn" data-action="edit" data-id="${escapeHtml(m.id)}">Redigera</button>
           <button type="button" class="text-btn" style="color:var(--rose)" data-action="del" data-id="${escapeHtml(m.id)}">Ta bort</button>
         </div>
@@ -401,11 +406,13 @@ async function runAiAnalysis(isRecalc = false) {
 
   const analyzeBtn = document.getElementById("analyzeBtn");
   const analyzeLabel = document.getElementById("analyzeBtnLabel");
+  const analyzeIco = document.getElementById("analyzeBtnIco");
   const recalcBtn = document.getElementById("recalcBtn");
   state.isAnalyzing = true;
   analyzeBtn.disabled = true;
   recalcBtn.disabled = true;
-  analyzeLabel.textContent = isRecalc ? "⏳ Räknar om..." : "⏳ Läser av bilder & våg...";
+  analyzeIco.classList.add("spin");
+  analyzeLabel.textContent = isRecalc ? "Räknar om..." : "Läser av bilder & våg...";
 
   try {
     const userNote = document.getElementById("mealNoteInput").value;
@@ -440,7 +447,8 @@ async function runAiAnalysis(isRecalc = false) {
     state.isAnalyzing = false;
     analyzeBtn.disabled = false;
     recalcBtn.disabled = false;
-    analyzeLabel.textContent = "✨ Analysera med AI";
+    analyzeIco.classList.remove("spin");
+    analyzeLabel.textContent = "Analysera med AI";
   }
 }
 
@@ -682,8 +690,70 @@ async function renderSettingsTab() {
   }
 }
 
+// ---------- Calendar Modal ----------
+async function openCalendar() {
+  const [y, m] = state.selectedDate.split("-").map(Number);
+  state.calYear = y;
+  state.calMonth = m - 1;
+  document.getElementById("calendarModal").classList.remove("hidden");
+  await renderCalendar();
+}
+
+function closeCalendar() {
+  document.getElementById("calendarModal").classList.add("hidden");
+}
+
+async function renderCalendar() {
+  const [meals, dayModes] = await Promise.all([getAllMeals(), getAllDayModes()]);
+  const loggedDays = new Set(meals.map((m) => m.dateKey));
+
+  const firstOfMonth = new Date(state.calYear, state.calMonth, 1);
+  const label = firstOfMonth.toLocaleDateString("sv-SE", { month: "long", year: "numeric" });
+  document.getElementById("calMonthLabel").textContent = label;
+
+  // Monday-first weekday index (0 = Mon ... 6 = Sun)
+  const startOffset = (firstOfMonth.getDay() + 6) % 7;
+  const gridStart = new Date(state.calYear, state.calMonth, 1 - startOffset);
+  const daysInMonth = new Date(state.calYear, state.calMonth + 1, 0).getDate();
+  const totalCells = startOffset + daysInMonth > 35 ? 42 : 35;
+
+  const todayKey = toDateKey(new Date());
+  let html = "";
+  for (let i = 0; i < totalCells; i++) {
+    const dt = new Date(gridStart.getFullYear(), gridStart.getMonth(), gridStart.getDate() + i);
+    const dk = toDateKey(dt);
+    const isOther = dt.getMonth() !== state.calMonth;
+    const isToday = dk === todayKey;
+    const isSelected = dk === state.selectedDate;
+    const hasLog = loggedDays.has(dk);
+    const isTrain = dayModes[dk] === "training";
+
+    const cls = [
+      "cal-day",
+      isOther ? "is-other-month" : "",
+      isToday ? "is-today" : "",
+      isSelected ? "is-selected" : "",
+    ]
+      .filter(Boolean)
+      .join(" ");
+
+    const dots =
+      hasLog || isTrain
+        ? `<span class="cal-day-dots">${hasLog ? '<i class="dot dot-logged"></i>' : ""}${isTrain ? '<i class="dot dot-train"></i>' : ""}</span>`
+        : `<span class="cal-day-dots"></span>`;
+
+    html += `<button type="button" class="${cls}" data-cal-date="${dk}"><span>${dt.getDate()}</span>${dots}</button>`;
+  }
+
+  document.getElementById("calGrid").innerHTML = html;
+}
+
 // ---------- Wire Events ----------
 function initEvents() {
+  // Prevent accidental pinch-zoom on iOS Safari / PWA
+  document.addEventListener("gesturestart", (e) => e.preventDefault(), { passive: false });
+  document.addEventListener("gesturechange", (e) => e.preventDefault(), { passive: false });
+
   // Bottom Nav
   document.querySelectorAll(".nav-btn").forEach((btn) => {
     btn.addEventListener("click", () => switchTab(btn.dataset.nav));
@@ -700,7 +770,7 @@ function initEvents() {
     });
   });
 
-  // Date navigation
+  // Date navigation & Calendar Modal
   document.getElementById("prevDayBtn").addEventListener("click", () => {
     state.selectedDate = addDays(state.selectedDate, -1);
     renderToday();
@@ -709,8 +779,37 @@ function initEvents() {
     state.selectedDate = addDays(state.selectedDate, 1);
     renderToday();
   });
-  document.getElementById("todayDateLabel").addEventListener("click", () => {
+  document.getElementById("todayDateLabel").addEventListener("click", openCalendar);
+  document.getElementById("calCloseBtn").addEventListener("click", closeCalendar);
+  document.getElementById("calendarModal").addEventListener("click", (e) => {
+    if (e.target.id === "calendarModal") closeCalendar();
+  });
+  document.getElementById("calPrevMonthBtn").addEventListener("click", () => {
+    state.calMonth -= 1;
+    if (state.calMonth < 0) {
+      state.calMonth = 11;
+      state.calYear -= 1;
+    }
+    renderCalendar();
+  });
+  document.getElementById("calNextMonthBtn").addEventListener("click", () => {
+    state.calMonth += 1;
+    if (state.calMonth > 11) {
+      state.calMonth = 0;
+      state.calYear += 1;
+    }
+    renderCalendar();
+  });
+  document.getElementById("calJumpTodayBtn").addEventListener("click", () => {
     state.selectedDate = toDateKey(new Date());
+    closeCalendar();
+    renderToday();
+  });
+  document.getElementById("calGrid").addEventListener("click", (e) => {
+    const cell = e.target.closest("[data-cal-date]");
+    if (!cell) return;
+    state.selectedDate = cell.dataset.calDate;
+    closeCalendar();
     renderToday();
   });
   document.getElementById("quickAddFromTodayBtn").addEventListener("click", () => {

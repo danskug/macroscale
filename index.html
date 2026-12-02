@@ -2,7 +2,7 @@
 <html lang="sv">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta name="theme-color" content="#0B0F17">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -37,9 +37,17 @@
       <!-- TAB 1: IDAG -->
       <section class="tab-panel active" id="tabToday" data-tab="today">
         <div class="date-nav">
-          <button type="button" class="icon-circle-btn" id="prevDayBtn" aria-label="Föregående dag">‹</button>
-          <button type="button" class="date-label-btn" id="todayDateLabel">Idag</button>
-          <button type="button" class="icon-circle-btn" id="nextDayBtn" aria-label="Nästa dag">›</button>
+          <button type="button" class="icon-circle-btn" id="prevDayBtn" aria-label="Föregående dag">
+            <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+          </button>
+          <button type="button" class="date-label-btn" id="todayDateLabel" aria-label="Öppna kalender">
+            <svg class="svg-ico svg-cal" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+            <span id="todayDateText">Idag</span>
+            <svg class="svg-ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+          </button>
+          <button type="button" class="icon-circle-btn" id="nextDayBtn" aria-label="Nästa dag">
+            <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+          </button>
         </div>
 
         <!-- Daily Summary Card -->
@@ -150,11 +158,13 @@
           <div class="photo-actions">
             <label class="photo-btn photo-btn-primary">
               <input type="file" accept="image/*" capture="environment" id="cameraInput" class="sr-only">
-              <span>📷 Ta foto (Våg / Tallrik)</span>
+              <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+              <span>Ta foto</span>
             </label>
             <label class="photo-btn photo-btn-secondary">
               <input type="file" accept="image/*" multiple id="galleryInput" class="sr-only">
-              <span>🖼️ Välj bilder</span>
+              <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+              <span>Välj bilder</span>
             </label>
           </div>
           <p class="helper-text">Tips: Ta upp till 6 bilder i följd på köksvågen (med tare eller ökande totalvikt) eller på näringsetiketten.</p>
@@ -169,7 +179,8 @@
           <!-- Analyze Actions -->
           <div class="analyze-actions">
             <button type="button" class="btn btn-primary btn-full" id="analyzeBtn">
-              <span id="analyzeBtnLabel">✨ Analysera med AI</span>
+              <svg class="svg-ico" id="analyzeBtnIco" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.8L19.5 10l-5.6 1.2L12 17l-1.9-5.8L4.5 10l5.6-1.2L12 3z"/><path d="M5 19l1-3 3-1-3-1-1-3-1 3-3 1 3 1 1 3z"/></svg>
+              <span id="analyzeBtnLabel">Analysera med AI</span>
             </button>
             <button type="button" class="btn btn-ghost btn-full" id="manualEntryBtn">Lägg till manuellt utan foto</button>
           </div>
@@ -219,7 +230,10 @@
             <span>Spara även som 1-klicks favorit</span>
           </label>
 
-          <button type="button" class="btn btn-primary btn-full btn-lg" id="saveMealBtn">✓ Spara måltid</button>
+          <button type="button" class="btn btn-primary btn-full btn-lg" id="saveMealBtn">
+            <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+            <span>Spara måltid</span>
+          </button>
         </div>
       </section>
 
@@ -274,8 +288,14 @@
             <span>Inkludera små miniatyrfoton i JSON-export</span>
           </label>
           <div class="export-btns">
-            <button type="button" class="btn btn-primary btn-full" id="export7JsonBtn">📤 Dela / Exportera 7 dagar (JSON)</button>
-            <button type="button" class="btn btn-secondary btn-full" id="export7CsvBtn">📊 Dela / Exportera 7 dagar (CSV)</button>
+            <button type="button" class="btn btn-primary btn-full" id="export7JsonBtn">
+              <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>
+              <span>Dela / Exportera 7 dagar (JSON)</span>
+            </button>
+            <button type="button" class="btn btn-secondary btn-full" id="export7CsvBtn">
+              <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="16" y2="17"/></svg>
+              <span>Dela / Exportera 7 dagar (CSV)</span>
+            </button>
             <div class="btn-pair">
               <button type="button" class="btn btn-ghost" id="exportFullBackupBtn">Full backup</button>
               <label class="btn btn-ghost import-label">
@@ -350,10 +370,13 @@
         <div class="card">
           <div class="card-title-row">
             <h2>App-uppdatering</h2>
-            <span class="muted-hint">Version 1.1</span>
+            <span class="muted-hint">Version 1.2</span>
           </div>
           <p class="helper-text" style="margin-bottom:10px">Hämtar senaste koden direkt utan att rensa din API-nyckel eller matlogg.</p>
-          <button type="button" class="btn btn-secondary btn-full" id="forceUpdateAppBtn">🔄 Uppdatera &amp; ladda om appen</button>
+          <button type="button" class="btn btn-secondary btn-full" id="forceUpdateAppBtn">
+            <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+            <span>Uppdatera &amp; ladda om appen</span>
+          </button>
         </div>
 
         <div class="card danger-card">
@@ -367,22 +390,55 @@
     <!-- Bottom Navigation -->
     <nav class="bottom-nav" aria-label="Huvudmeny">
       <button type="button" class="nav-btn active" data-nav="today">
-        <span class="nav-icon">📊</span>
+        <svg class="nav-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg>
         <span class="nav-label">Idag</span>
       </button>
       <button type="button" class="nav-btn nav-btn-accent" data-nav="log">
-        <span class="nav-icon">📷</span>
+        <svg class="nav-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
         <span class="nav-label">Logga</span>
       </button>
       <button type="button" class="nav-btn" data-nav="week">
-        <span class="nav-icon">📈</span>
+        <svg class="nav-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
         <span class="nav-label">Vecka</span>
       </button>
       <button type="button" class="nav-btn" data-nav="settings">
-        <span class="nav-icon">⚙️</span>
+        <svg class="nav-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
         <span class="nav-label">Inställn.</span>
       </button>
     </nav>
+  </div>
+
+  <!-- Calendar Modal -->
+  <div class="modal-backdrop hidden" id="calendarModal" role="dialog" aria-modal="true" aria-labelledby="calMonthLabel">
+    <div class="modal-sheet">
+      <div class="cal-head">
+        <button type="button" class="icon-circle-btn" id="calPrevMonthBtn" aria-label="Föregående månad">
+          <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+        </button>
+        <h3 class="cal-month-title" id="calMonthLabel">December 2026</h3>
+        <div class="cal-head-right">
+          <button type="button" class="icon-circle-btn" id="calNextMonthBtn" aria-label="Nästa månad">
+            <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+          </button>
+          <button type="button" class="icon-circle-btn" id="calCloseBtn" aria-label="Stäng kalender">
+            <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="cal-weekdays">
+        <span>Mån</span><span>Tis</span><span>Ons</span><span>Tor</span><span>Fre</span><span>Lör</span><span>Sön</span>
+      </div>
+      <div class="cal-grid" id="calGrid"></div>
+
+      <div class="cal-footer">
+        <div class="cal-legend">
+          <span><i class="dot dot-logged"></i> Loggad dag</span>
+          <span><i class="dot dot-train"></i> Träningsdag</span>
+        </div>
+        <button type="button" class="btn btn-secondary btn-sm" id="calJumpTodayBtn">Hoppa till idag</button>
+      </div>
+    </div>
   </div>
 
   <!-- Toast -->
