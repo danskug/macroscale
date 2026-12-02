@@ -101,10 +101,11 @@ function createBucket(index = 1) {
     label: `Omgång ${index}`,
     plateTared: true,
     images: [], // { base64, mimeType, dataUrl, thumbUrl, capturedAt }
-    scannedProducts: [], // { ean, name, defaultGrams, userGrams, per100g }
-    weighedItems: [], // { id, name, grams }
+    scannedProducts: [], // { ean, name, defaultGrams, packageGrams, pieceGrams, amountMode, amountValue, per100g }
+    weighedItems: [], // { id, name, amount, unit }
     draftName: "",
-    draftGrams: "",
+    draftAmount: "1",
+    draftUnit: "pkt",
   };
 }
 
@@ -354,6 +355,29 @@ function productToItem(prod, grams) {
   };
 }
 
+function resolveScannedGrams(sp) {
+  const mode = sp?.amountMode || "pkt";
+  const val = Number(sp?.amountValue ?? sp?.userGrams) || 0;
+  if (mode === "pkt") {
+    const pkgG = sp?.packageGrams || sp?.defaultGrams || 0;
+    return val > 0 && pkgG > 0 ? Math.round(val * pkgG) : null;
+  }
+  if (mode === "st") {
+    return val > 0 && sp?.pieceGrams > 0 ? Math.round(val * sp.pieceGrams) : null;
+  }
+  return val > 0 ? val : null;
+}
+
+function formatScannedHint(sp) {
+  const mode = sp?.amountMode || "pkt";
+  const resolved = resolveScannedGrams(sp);
+  const baseStr = `Per 100g: ${sp.per100g.kcal} kcal · ${sp.per100g.protein}g P`;
+  if (resolved) return `${baseStr} · = ${resolved} g`;
+  if (mode === "pkt") return `${baseStr} · helt paket`;
+  if (mode === "st") return `${baseStr} · AI räknar styckvikt`;
+  return `${baseStr} · läs från våg`;
+}
+
 function updateLogActionsVisibility() {
   const wrap = document.getElementById("analyzeActionsWrap");
   const label = document.getElementById("analyzeBtnLabel");
@@ -377,7 +401,10 @@ function updateLogActionsVisibility() {
     (s, b) => s + (b.weighedItems?.length || 0) + (b.draftName?.trim() ? 1 : 0),
     0
   );
-  directBtn.classList.toggle("hidden", !(totalScans > 0 && totalImgs === 0 && totalWeighed === 0));
+  const allScansResolvable = nonEmpty
+    .flatMap((b) => b.scannedProducts || [])
+    .every((p) => resolveScannedGrams(p) > 0 || p.defaultGrams > 0);
+  directBtn.classList.toggle("hidden", !(totalScans > 0 && totalImgs === 0 && totalWeighed === 0 && allScansResolvable));
 }
 
 function renderBuckets() {
@@ -390,7 +417,7 @@ function renderBuckets() {
       const counts = [];
       if (b.images.length) counts.push(`${b.images.length} foto`);
       if (b.scannedProducts.length) counts.push(`${b.scannedProducts.length} kod`);
-      if (b.weighedItems.length) counts.push(`${b.weighedItems.length} vägd`);
+      if (b.weighedItems.length) counts.push(`${b.weighedItems.length} vara`);
 
       const queueHtml = b.images.length
         ? `<div class="photo-queue">${b.images
@@ -411,31 +438,48 @@ function renderBuckets() {
 
       const scannedHtml = b.scannedProducts.length
         ? `<div class="scanned-list">${b.scannedProducts
-            .map(
-              (p, i) => `
-              <div class="scanned-item">
-                <div class="scanned-info">
+            .map((p, i) => {
+              const mode = p.amountMode || "pkt";
+              const valStr = p.amountValue !== undefined ? p.amountValue : (p.userGrams || "1");
+              return `
+              <div class="scanned-item scanned-item-stack">
+                <div class="scanned-top-row">
                   <div class="scanned-name">${escapeHtml(p.name)}</div>
-                  <div class="scanned-sub">Per 100g: ${p.per100g.kcal} kcal · ${p.per100g.protein}g P</div>
+                  <button type="button" class="text-btn" style="color:var(--rose)" data-bucket-id="${b.id}" data-remove-scan="${i}" aria-label="Ta bort">×</button>
                 </div>
-                <input type="number" inputmode="decimal" class="scanned-grams-input" data-bucket-id="${b.id}" data-scan-grams="${i}" value="${p.userGrams ? escapeHtml(p.userGrams) : ""}" placeholder="Våg/g" aria-label="Gram">
-                <button type="button" class="text-btn" style="color:var(--rose)" data-bucket-id="${b.id}" data-remove-scan="${i}" aria-label="Ta bort">×</button>
-              </div>`
-            )
+                <div class="scanned-bottom-row">
+                  <div class="scanned-sub" data-scan-hint="${b.id}:${i}">${escapeHtml(formatScannedHint(p))}</div>
+                  <div class="unit-controls">
+                    <input type="number" inputmode="decimal" step="any" class="unit-num-input" data-bucket-id="${b.id}" data-scan-val="${i}" value="${escapeHtml(valStr)}" placeholder="${mode === "g" ? "Våg/g" : "Antal"}" aria-label="Mängd">
+                    <select class="unit-select" data-bucket-id="${b.id}" data-scan-unit="${i}" aria-label="Enhet">
+                      <option value="pkt"${mode === "pkt" ? " selected" : ""}>pkt</option>
+                      <option value="st"${mode === "st" ? " selected" : ""}>st</option>
+                      <option value="g"${mode === "g" ? " selected" : ""}>g</option>
+                    </select>
+                  </div>
+                </div>
+              </div>`;
+            })
             .join("")}</div>`
         : "";
 
       const weighedHtml = b.weighedItems.length
         ? `<div class="weighed-list">${b.weighedItems
-            .map(
-              (w, i) => `
+            .map((w, i) => {
+              const unit = w.unit || "g";
+              const amt = w.amount ?? w.grams ?? "";
+              return `
               <div class="weighed-row">
                 <span class="weighed-name">${escapeHtml(w.name)}</span>
-                <input type="number" inputmode="decimal" class="weighed-grams-input" data-bucket-id="${b.id}" data-weighed-grams="${i}" value="${w.grams ? escapeHtml(w.grams) : ""}" placeholder="g" aria-label="Gram">
-                <span class="weighed-unit">g</span>
+                <input type="number" inputmode="decimal" step="any" class="unit-num-input" data-bucket-id="${b.id}" data-weighed-val="${i}" value="${amt ? escapeHtml(amt) : ""}" placeholder="0" aria-label="Mängd">
+                <select class="unit-select" data-bucket-id="${b.id}" data-weighed-unit="${i}" aria-label="Enhet">
+                  <option value="pkt"${unit === "pkt" ? " selected" : ""}>pkt</option>
+                  <option value="st"${unit === "st" ? " selected" : ""}>st</option>
+                  <option value="g"${unit === "g" ? " selected" : ""}>g</option>
+                </select>
                 <button type="button" class="text-btn" style="color:var(--rose)" data-bucket-id="${b.id}" data-remove-weighed="${i}" aria-label="Ta bort">×</button>
-              </div>`
-            )
+              </div>`;
+            })
             .join("")}</div>`
         : "";
 
@@ -444,6 +488,8 @@ function renderBuckets() {
         : isBucketNonEmpty(b)
           ? `<button type="button" class="text-btn" style="color:var(--muted)" data-bucket-action="clear-bucket" data-bucket-id="${b.id}">Rensa</button>`
           : "";
+
+      const draftUnit = b.draftUnit || "pkt";
 
       return `
       <div class="bucket-card" data-bucket-id="${b.id}">
@@ -486,10 +532,17 @@ function renderBuckets() {
         ${scannedHtml}
         ${weighedHtml}
 
-        <div class="weighed-input-row">
-          <input type="text" class="input-field input-compact" data-draft-name="${b.id}" value="${escapeHtml(b.draftName)}" placeholder="Lägg till vägd / kommentar (t.ex. Ris)">
-          <input type="number" inputmode="decimal" class="input-field input-compact" data-draft-grams="${b.id}" value="${escapeHtml(b.draftGrams)}" placeholder="g">
-          <button type="button" class="btn btn-secondary btn-sm" data-bucket-action="add-weighed" data-bucket-id="${b.id}" aria-label="Lägg till vägd">+</button>
+        <div class="weighed-add-box">
+          <input type="text" class="input-field input-compact" data-draft-name="${b.id}" value="${escapeHtml(b.draftName)}" placeholder="Lägg till vara (t.ex. Ägg, Buljongtärning, Ris)">
+          <div class="weighed-add-row">
+            <input type="number" inputmode="decimal" step="any" class="input-field input-compact" data-draft-amount="${b.id}" value="${escapeHtml(b.draftAmount)}" placeholder="${draftUnit === "g" ? "g" : "Antal"}">
+            <select class="unit-select" data-draft-unit="${b.id}" aria-label="Enhet">
+              <option value="pkt"${draftUnit === "pkt" ? " selected" : ""}>Helt pkt</option>
+              <option value="st"${draftUnit === "st" ? " selected" : ""}>Styck</option>
+              <option value="g"${draftUnit === "g" ? " selected" : ""}>Gram</option>
+            </select>
+            <button type="button" class="btn btn-secondary btn-sm" data-bucket-action="add-weighed" data-bucket-id="${b.id}">+ Lägg till</button>
+          </div>
         </div>
       </div>`;
     })
@@ -674,13 +727,11 @@ function flushBucketDrafts() {
   for (const b of state.buckets) {
     const nm = (b.draftName || "").trim();
     if (nm) {
-      b.weighedItems.push({
-        id: uid(),
-        name: nm,
-        grams: Math.max(0, Number(b.draftGrams) || 0),
-      });
+      const unit = b.draftUnit || "pkt";
+      const amt = Math.max(0, Number(b.draftAmount) || (unit === "g" ? 0 : 1));
+      b.weighedItems.push({ id: uid(), name: nm, amount: amt, unit });
       b.draftName = "";
-      b.draftGrams = "";
+      b.draftAmount = unit === "g" ? "" : "1";
       flushed = true;
     }
   }
@@ -711,10 +762,10 @@ async function runAiAnalysis(isRecalc = false) {
         b.images.length === 0 &&
         b.weighedItems.length === 0 &&
         b.scannedProducts.length > 0 &&
-        b.scannedProducts.every((p) => Number(p.userGrams) > 0);
+        b.scannedProducts.every((p) => resolveScannedGrams(p) > 0);
       if (pureBarcode) {
         for (const p of b.scannedProducts) {
-          deterministicItems.push(productToItem(p, p.userGrams));
+          deterministicItems.push(productToItem(p, resolveScannedGrams(p)));
         }
       } else {
         aiBuckets.push(b);
@@ -1462,10 +1513,10 @@ async function handleEanDetected(rawCode) {
       showToast(`La till ${prod.name} i receptet`);
     } else {
       const b = getActiveBucket();
-      b.scannedProducts.push({ ...prod, userGrams: "" });
+      b.scannedProducts.push({ ...prod, amountMode: "pkt", amountValue: "1" });
       renderBuckets();
       await closeBarcodeModal();
-      showToast(`Skannade ${prod.name} i ${b.label}`);
+      showToast(`Skannade ${prod.name} (1 pkt) i ${b.label}`);
     }
   } catch (err) {
     statusEl.textContent = err.message || "Kunde inte hitta streckkoden.";
@@ -1917,27 +1968,65 @@ function initEvents() {
   const bucketsEl = document.getElementById("logBucketsList");
   bucketsEl.addEventListener("change", (e) => {
     const tareId = e.target.dataset.bucketTare;
-    if (!tareId) return;
-    const b = getBucketById(tareId);
-    b.plateTared = e.target.checked;
-    const row = e.target.closest(".tare-row");
-    row?.classList.toggle("is-untared", !b.plateTared);
-    const hint = row?.querySelector(".tare-hint");
-    if (hint) hint.textContent = b.plateTared ? "Ren matvikt" : "Ej tarad (räknar bort tallrik)";
+    if (tareId) {
+      const b = getBucketById(tareId);
+      b.plateTared = e.target.checked;
+      const row = e.target.closest(".tare-row");
+      row?.classList.toggle("is-untared", !b.plateTared);
+      const hint = row?.querySelector(".tare-hint");
+      if (hint) hint.textContent = b.plateTared ? "Ren matvikt" : "Ej tarad (räknar bort tallrik)";
+      return;
+    }
+
+    const bid = e.target.dataset.bucketId;
+    if (e.target.dataset.scanUnit !== undefined && bid) {
+      const b = getBucketById(bid);
+      const sp = b.scannedProducts[Number(e.target.dataset.scanUnit)];
+      if (sp) {
+        const nextUnit = e.target.value;
+        sp.amountMode = nextUnit;
+        if (nextUnit === "g" && sp.amountValue === "1") sp.amountValue = "";
+        else if (nextUnit !== "g" && !sp.amountValue) sp.amountValue = "1";
+        renderBuckets();
+      }
+      return;
+    }
+
+    if (e.target.dataset.weighedUnit !== undefined && bid) {
+      const b = getBucketById(bid);
+      const wi = b.weighedItems[Number(e.target.dataset.weighedUnit)];
+      if (wi) wi.unit = e.target.value;
+      return;
+    }
+
+    if (e.target.dataset.draftUnit !== undefined) {
+      const b = getBucketById(e.target.dataset.draftUnit);
+      const nextUnit = e.target.value;
+      b.draftUnit = nextUnit;
+      if (nextUnit === "g" && b.draftAmount === "1") b.draftAmount = "";
+      else if (nextUnit !== "g" && !b.draftAmount) b.draftAmount = "1";
+      renderBuckets();
+    }
   });
 
   bucketsEl.addEventListener("input", (e) => {
     const bid = e.target.dataset.bucketId;
-    if (e.target.dataset.scanGrams !== undefined && bid) {
+    if (e.target.dataset.scanVal !== undefined && bid) {
+      const idx = Number(e.target.dataset.scanVal);
       const b = getBucketById(bid);
-      const sp = b.scannedProducts[Number(e.target.dataset.scanGrams)];
-      if (sp) sp.userGrams = e.target.value;
+      const sp = b.scannedProducts[idx];
+      if (sp) {
+        sp.amountValue = e.target.value;
+        const hintEl = bucketsEl.querySelector(`[data-scan-hint="${bid}:${idx}"]`);
+        if (hintEl) hintEl.textContent = formatScannedHint(sp);
+        updateLogActionsVisibility();
+      }
       return;
     }
-    if (e.target.dataset.weighedGrams !== undefined && bid) {
+    if (e.target.dataset.weighedVal !== undefined && bid) {
       const b = getBucketById(bid);
-      const wi = b.weighedItems[Number(e.target.dataset.weighedGrams)];
-      if (wi) wi.grams = Math.max(0, Number(e.target.value) || 0);
+      const wi = b.weighedItems[Number(e.target.dataset.weighedVal)];
+      if (wi) wi.amount = Math.max(0, Number(e.target.value) || 0);
       return;
     }
     if (e.target.dataset.draftName !== undefined) {
@@ -1945,22 +2034,24 @@ function initEvents() {
       updateLogActionsVisibility();
       return;
     }
-    if (e.target.dataset.draftGrams !== undefined) {
-      getBucketById(e.target.dataset.draftGrams).draftGrams = e.target.value;
+    if (e.target.dataset.draftAmount !== undefined) {
+      getBucketById(e.target.dataset.draftAmount).draftAmount = e.target.value;
     }
   });
 
   bucketsEl.addEventListener("keydown", (e) => {
     if (e.key !== "Enter") return;
-    const bid = e.target.dataset.draftName || e.target.dataset.draftGrams;
+    const bid = e.target.dataset.draftName || e.target.dataset.draftAmount;
     if (!bid) return;
     e.preventDefault();
     const b = getBucketById(bid);
     const nm = (b.draftName || "").trim();
     if (!nm) return;
-    b.weighedItems.push({ id: uid(), name: nm, grams: Math.max(0, Number(b.draftGrams) || 0) });
+    const unit = b.draftUnit || "pkt";
+    const amt = Math.max(0, Number(b.draftAmount) || (unit === "g" ? 0 : 1));
+    b.weighedItems.push({ id: uid(), name: nm, amount: amt, unit });
     b.draftName = "";
-    b.draftGrams = "";
+    b.draftAmount = unit === "g" ? "" : "1";
     renderBuckets();
   });
 
@@ -2009,16 +2100,18 @@ function initEvents() {
         showToast("Skriv namn på livsmedlet först.");
         return;
       }
-      b.weighedItems.push({ id: uid(), name: nm, grams: Math.max(0, Number(b.draftGrams) || 0) });
+      const unit = b.draftUnit || "pkt";
+      const amt = Math.max(0, Number(b.draftAmount) || (unit === "g" ? 0 : 1));
+      b.weighedItems.push({ id: uid(), name: nm, amount: amt, unit });
       b.draftName = "";
-      b.draftGrams = "";
+      b.draftAmount = unit === "g" ? "" : "1";
       renderBuckets();
     } else if (action === "clear-bucket") {
       b.images = [];
       b.scannedProducts = [];
       b.weighedItems = [];
       b.draftName = "";
-      b.draftGrams = "";
+      b.draftAmount = b.draftUnit === "g" ? "" : "1";
       renderBuckets();
     } else if (action === "remove-bucket") {
       if (state.buckets.length <= 1) return;
@@ -2047,7 +2140,7 @@ function initEvents() {
   document.getElementById("useScannedDirectBtn").addEventListener("click", () => {
     const allScans = state.buckets.flatMap((b) => b.scannedProducts || []);
     if (allScans.length === 0) return;
-    const items = allScans.map((p) => productToItem(p, p.userGrams || p.defaultGrams));
+    const items = allScans.map((p) => productToItem(p, resolveScannedGrams(p) || p.defaultGrams));
     const titleSuggestion =
       allScans.length === 1
         ? allScans[0].name

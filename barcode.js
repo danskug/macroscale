@@ -1,6 +1,6 @@
 // Barcode scanning (@ericblade/quagga2) + Open Food Facts v2 API lookup for MacroScale
 
-const BARCODE_CACHE_KEY = "macroscale_barcode_cache_v1";
+const BARCODE_CACHE_KEY = "macroscale_barcode_cache_v2";
 const QUAGGA_CDN = "https://cdn.jsdelivr.net/npm/@ericblade/quagga2@1.8.4/dist/quagga.min.js";
 
 let scriptPromise = null;
@@ -54,15 +54,23 @@ function writeCache(cache) {
   }
 }
 
-function parseDefaultGrams(quantityStr) {
-  if (!quantityStr) return 100;
-  const m = String(quantityStr).match(/(\d+(?:[.,]\d+)?)\s*(kg|g|ml|l)\b/i);
-  if (!m) return 100;
+function parseWeightGrams(str) {
+  if (!str) return null;
+  const m = String(str).match(/(\d+(?:[.,]\d+)?)\s*(kg|g|ml|l)\b/i);
+  if (!m) return null;
   const val = parseFloat(m[1].replace(",", "."));
   const unit = m[2].toLowerCase();
-  if (Number.isNaN(val) || val <= 0) return 100;
+  if (Number.isNaN(val) || val <= 0) return null;
   if (unit === "kg" || unit === "l") return Math.round(val * 1000);
   return Math.round(val);
+}
+
+function parsePieceCount(str) {
+  if (!str) return null;
+  const m = String(str).match(/(\d+)\s*(st|kpl|pcs|pack|-pack|st\.|x)\b/i);
+  if (!m) return null;
+  const n = parseInt(m[1], 10);
+  return n >= 2 && n <= 200 ? n : null;
 }
 
 function r1(n) {
@@ -80,7 +88,7 @@ export async function lookupBarcode(rawCode) {
     return cache[ean];
   }
 
-  const fields = "product_name,product_name_sv,product_name_fi,brands,nutriments,quantity,serving_size";
+  const fields = "product_name,product_name_sv,product_name_fi,brands,nutriments,quantity,serving_size,product_quantity,serving_quantity";
   const url = `https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(ean)}.json?fields=${fields}`;
   const res = await fetch(url);
   if (res.status === 404) {
@@ -110,10 +118,23 @@ export async function lookupBarcode(rawCode) {
     kcal = !Number.isNaN(kj) && kj > 0 ? Math.round(kj / 4.184) : 0;
   }
 
+  const packageGrams =
+    parseWeightGrams(p.quantity) ||
+    (Number(p.product_quantity) > 0 ? Math.round(Number(p.product_quantity)) : null);
+  const packageCount = parsePieceCount(p.quantity);
+  const pieceGrams =
+    parseWeightGrams(p.serving_size) ||
+    (Number(p.serving_quantity) > 0 ? Math.round(Number(p.serving_quantity)) : null) ||
+    (packageGrams && packageCount ? Math.round(packageGrams / packageCount) : null);
+
   const product = {
     ean,
     name: fullName.trim(),
-    defaultGrams: parseDefaultGrams(p.quantity || p.serving_size),
+    packageGrams,
+    packageCount,
+    pieceGrams,
+    quantityLabel: String(p.quantity || "").trim(),
+    defaultGrams: packageGrams || pieceGrams || 100,
     per100g: {
       kcal: Math.round(kcal),
       protein: r1(n.proteins_100g),

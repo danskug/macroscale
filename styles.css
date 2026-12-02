@@ -2059,3 +2059,78 @@ code {
   margin-top: 10px;
   border-style: dashed;
 }
+
+/* Package (pkt) / Piece (st) / Gram (g) Unit Selectors in Buckets */
+.scanned-item-stack {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.scanned-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.scanned-bottom-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.unit-controls {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.unit-num-input {
+  width: 60px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--emerald);
+  padding: 5px 6px;
+  font-size: 16px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.unit-select {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text);
+  padding: 5px 6px;
+  font-size: 14px;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.weighed-add-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.weighed-add-box .input-field {
+  margin-top: 0;
+}
+
+.weighed-add-row {
+  display: grid;
+  grid-template-columns: 76px 1fr auto;
+  gap: 6px;
+  align-items: center;
+}
+
+.weighed-add-row .input-field {
+  margin-top: 0;
+  padding: 8px 10px;
+  font-size: 16px;
+}

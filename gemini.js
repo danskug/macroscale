@@ -229,7 +229,23 @@ function buildPrompt({ mealType, userNote, imageCount, previousItems, correction
       if (b.scannedProducts && b.scannedProducts.length > 0) {
         lines.push("Skannade streckkodsprodukter i denna omgång (basis = 'streckkod'):");
         for (const sp of b.scannedProducts) {
-          const gInfo = sp.userGrams ? `Användarens vikt: ${sp.userGrams} g` : "Vikt: läs av från vågbilderna i denna omgång (eller uppskatta om ej tarad)";
+          const mode = sp.amountMode || (sp.userGrams ? "g" : "pkt");
+          const val = Number(sp.amountValue ?? sp.userGrams) || 0;
+          let gInfo = "Vikt: läs av från vågbilderna i denna omgång (eller uppskatta om ej tarad)";
+          if (mode === "pkt") {
+            const count = val > 0 ? val : 1;
+            const pkgG = sp.packageGrams || (sp.defaultGrams && sp.defaultGrams !== 100 ? sp.defaultGrams : null);
+            gInfo = pkgG
+              ? `${count} helt paket (= ${Math.round(count * pkgG)} g exakt)`
+              : `${count} helt paket (använd förpackningens vikt om den syns på bild eller rimlig svensk/finsk förpackningsvikt)`;
+          } else if (mode === "st") {
+            const count = val > 0 ? val : 1;
+            gInfo = sp.pieceGrams
+              ? `${count} st (= ${Math.round(count * sp.pieceGrams)} g exakt)`
+              : `${count} st (använd rimlig svensk/finsk styckvikt, t.ex. ~60 g/ägg, ~10 g/buljongtärning)`;
+          } else if (val > 0) {
+            gInfo = `Användarens vikt: ${val} g`;
+          }
           lines.push(
             `  * ${sp.name} (${gInfo}) | Per 100 g: ${sp.per100g.kcal} kcal, P ${sp.per100g.protein} g, K ${sp.per100g.carbs} g, F ${sp.per100g.fat} g, Fiber ${sp.per100g.fiber} g`
           );
@@ -237,10 +253,19 @@ function buildPrompt({ mealType, userNote, imageCount, previousItems, correction
       }
 
       if (b.weighedItems && b.weighedItems.length > 0) {
-        lines.push("Vägda ingredienser / textnoteringar i denna omgång:");
+        lines.push("Vägda / manuella ingredienser i denna omgång:");
         for (const wi of b.weighedItems) {
-          const g = Number(wi.grams) > 0 ? `${wi.grams} g (exakt vågvikt, basis = 'våg')` : "mängd ej angiven i siffror — läs från bild/uppskatta";
-          lines.push(`  * ${wi.name}: ${g}`);
+          const unit = wi.unit || "g";
+          const amt = Number(wi.amount ?? wi.grams) || 0;
+          let desc = "mängd ej angiven i siffror — läs från bild/uppskatta";
+          if (unit === "pkt") {
+            desc = `${amt > 0 ? amt : 1} helt paket (basis = 'etikett')`;
+          } else if (unit === "st") {
+            desc = `${amt > 0 ? amt : 1} st (använd standardvikt per styck, t.ex. ägg ~60 g, buljongtärning ~10 g, basis = 'våg')`;
+          } else if (amt > 0) {
+            desc = `${amt} g (exakt vågvikt, basis = 'våg')`;
+          }
+          lines.push(`  * ${wi.name}: ${desc}`);
         }
       }
     });
