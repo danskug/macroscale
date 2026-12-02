@@ -756,6 +756,7 @@ async function renderSettingsTab() {
 
 // ---------- Barcode Modal ----------
 async function openBarcodeModal(target = "builder") {
+  closeCameraModal();
   state.barcodeTarget = target;
   document.getElementById("manualEanInput").value = "";
   const statusEl = document.getElementById("barcodeStatus");
@@ -828,28 +829,55 @@ async function openCameraModal() {
     showToast("Max 6 bilder per måltid.");
     return;
   }
+  await stopLiveScanner();
+
+  const modal = document.getElementById("cameraModal");
+  const stage = document.getElementById("cameraStage");
+  const statusEl = document.getElementById("camStatusText");
+  const fallbackBtn = document.getElementById("camNativeFallbackBtn");
+  const shutterBtn = document.getElementById("camShutterBtn");
+
+  stage.classList.remove("is-error");
+  fallbackBtn.className = "btn btn-secondary btn-sm";
+  shutterBtn.classList.remove("hidden");
+  modal.classList.remove("hidden");
+  renderCamStrip();
+
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-    document.getElementById("cameraInput").click();
+    stage.classList.add("is-error");
+    shutterBtn.classList.add("hidden");
+    fallbackBtn.className = "btn btn-primary btn-sm";
+    statusEl.textContent = "Live-kamera stöds inte i detta läge. Tryck på 'iPhone-kamera' till vänster.";
     return;
   }
 
-  document.getElementById("cameraModal").classList.remove("hidden");
-  renderCamStrip();
-  const statusEl = document.getElementById("camStatusText");
   statusEl.textContent = "Startar kamera...";
 
   try {
-    camStream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } },
-      audio: false,
-    });
+    try {
+      camStream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: "environment" },
+        audio: false,
+      });
+    } catch {
+      camStream = await navigator.mediaDevices.getUserMedia({
+        video: true,
+        audio: false,
+      });
+    }
     const vid = document.getElementById("cameraVideo");
+    vid.muted = true;
+    vid.playsInline = true;
+    vid.setAttribute("playsinline", "");
     vid.srcObject = camStream;
     await vid.play();
     statusEl.textContent = "Knäpp våg-steg eller tallrik i följd utan att stänga kameran.";
-  } catch {
-    closeCameraModal();
-    document.getElementById("cameraInput").click();
+  } catch (err) {
+    stage.classList.add("is-error");
+    shutterBtn.classList.add("hidden");
+    fallbackBtn.className = "btn btn-primary btn-sm";
+    const errName = err?.name || "Fel";
+    statusEl.textContent = `Live-kameran blockerades (${errName}). Tryck på 'iPhone-kamera' här under eller tillåt kamera i iPhone Inställningar → Safari → Kamera.`;
   }
 }
 

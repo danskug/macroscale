@@ -186,6 +186,9 @@
               <span>Välj bilder</span>
             </label>
           </div>
+          <div class="native-cam-row">
+            <label for="cameraInput" class="native-cam-link">eller öppna iPhones systemkamera direkt</label>
+          </div>
           <p class="helper-text">Tips: Skanna burk/förpackning med streckkod och fota sedan köksvågen (upp till 6 bilder), så räknas exakta makron ut automatiskt.</p>
 
           <!-- Queued Photos Preview -->
@@ -418,7 +421,7 @@
         <div class="card">
           <div class="card-title-row">
             <h2>App-uppdatering</h2>
-            <span class="muted-hint">Version 1.5</span>
+            <span class="muted-hint">Version 1.6</span>
           </div>
           <p class="helper-text" style="margin-bottom:10px">Hämtar senaste koden direkt utan att rensa din API-nyckel eller matlogg.</p>
           <button type="button" class="btn btn-secondary btn-full" id="forceUpdateAppBtn">
@@ -516,16 +519,16 @@
           <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
         </button>
       </div>
-      <div class="camera-stage">
+      <div class="camera-stage" id="cameraStage">
         <video id="cameraVideo" playsinline autoplay muted></video>
         <div class="camera-flash hidden" id="cameraFlash"></div>
       </div>
       <div class="cam-strip hidden" id="camStrip"></div>
       <p class="helper-text" id="camStatusText">Knäpp våg-steg eller tallrik i följd utan att stänga kameran.</p>
       <div class="cam-controls">
-        <label class="btn btn-secondary btn-sm">
+        <label id="camNativeFallbackBtn" for="cameraInput" class="btn btn-secondary btn-sm">
           <input type="file" accept="image/*" capture="environment" id="cameraInput" class="sr-only">
-          <span>Systemkamera</span>
+          <span>iPhone-kamera</span>
         </label>
         <button type="button" class="shutter-btn" id="camShutterBtn" aria-label="Ta bild"></button>
         <button type="button" class="btn btn-primary btn-sm" id="camDoneBtn">Klar (0)</button>

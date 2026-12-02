@@ -1442,6 +1442,27 @@ code {
   transform: scale(0.92);
 }
 
+.native-cam-row {
+  margin-top: 8px;
+  text-align: center;
+}
+
+.native-cam-link {
+  display: inline-block;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--sky);
+  padding: 6px 10px;
+  cursor: pointer;
+}
+
+.camera-stage.is-error {
+  max-height: 110px;
+  aspect-ratio: auto;
+  height: 90px;
+  border-color: rgba(245, 158, 11, 0.5);
+}
+
 /* Toast */
 .toast {
   position: fixed;
