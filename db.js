@@ -202,6 +202,13 @@ export async function deleteMeal(id) {
   await reqPromise(tx.objectStore("meals").delete(id));
 }
 
+export async function restoreMeal(meal) {
+  const d = getDeletedIds();
+  d.meals = d.meals.filter((x) => x !== meal.id);
+  saveDeletedIds(d);
+  return saveMeal(meal);
+}
+
 export async function getFavorites() {
   const db = await openDB();
   const tx = db.transaction("favorites", "readonly");
@@ -246,6 +253,13 @@ export async function deleteRecipe(id) {
   const db = await openDB();
   const tx = db.transaction("recipes", "readwrite");
   await reqPromise(tx.objectStore("recipes").delete(id));
+}
+
+export async function restoreRecipe(recipe) {
+  const d = getDeletedIds();
+  d.recipes = d.recipes.filter((x) => x !== recipe.id);
+  saveDeletedIds(d);
+  return saveRecipe(recipe, { preserveUpdatedAt: true });
 }
 
 export async function ensureExampleRecipe() {

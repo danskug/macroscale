@@ -194,7 +194,7 @@ const RESPONSE_SCHEMA = {
   required: ["mealTitle", "scaleSummary", "confidence", "items"],
 };
 
-function buildPrompt({ mealType, userNote, imageCount, previousItems, correctionNote, scannedProducts, buckets }) {
+function buildPrompt({ mealType, userNote, imageCount, previousItems, correctionNote, scannedProducts, buckets, stagedRecipeNames = [] }) {
   if (Array.isArray(buckets) && buckets.length > 0) {
     const lines = [
       "Du är en mycket noggrann dietist och livsmedelsexpert med specialkunskap om finska och svenska livsmedel (bl.a. Valio, PROfeel, Arla, Kotimaista, Pirkka, Rainbow, Fazer, Vaasan, Lidl High Protein, Atria, HK samt Fineli näringsdatabas).",
@@ -207,6 +207,14 @@ function buildPrompt({ mealType, userNote, imageCount, previousItems, correction
       "- Om en bild visar näringsdeklaration/förpackning: använd exakt värdena per 100 g och sätt basis = 'etikett'.",
       "- Svara alltid på svenska med korta, tydliga ingrediensnamn och avrunda makron rimligt (kcal som heltal, övriga med max 1 decimal).",
     ];
+
+    if (Array.isArray(stagedRecipeNames) && stagedRecipeNames.length > 0) {
+      lines.push(
+        "",
+        `REDAN INLAGDA RECEPTPORTIONER I SAMMA MÅLTID: ${stagedRecipeNames.join(", ")}.`,
+        "DUBBELRÄKNA INTE dessa recept i 'items'-listan (de läggs till automatiskt efter analysen), men ta gärna med dem när du föreslår 'mealTitle' (t.ex. 'Makaronilåda med mjölk')."
+      );
+    }
 
     buckets.forEach((b, bIdx) => {
       const lbl = b.label || `Omgång ${bIdx + 1}`;
@@ -358,6 +366,7 @@ export async function analyzeMealImages({
   model,
   images = [],
   buckets = null,
+  stagedRecipeNames = [],
   mealType = "Måltid",
   userNote = "",
   previousItems = null,
@@ -393,6 +402,7 @@ export async function analyzeMealImages({
     correctionNote,
     scannedProducts,
     buckets: activeBuckets,
+    stagedRecipeNames,
   });
 
   const parts = [{ text: prompt }];

@@ -7,12 +7,14 @@ import {
   getAllMeals,
   saveMeal,
   deleteMeal,
+  restoreMeal,
   getFavorites,
   saveFavorite,
   deleteFavorite,
   getRecipes,
   saveRecipe,
   deleteRecipe,
+  restoreRecipe,
   ensureExampleRecipe,
   getDayMode,
   getAllDayModes,
@@ -126,6 +128,8 @@ const state = {
   barcodeTarget: "bucket", // "bucket" | "review" | "recipe"
   editingMealId: null,
   editingMealCreatedAt: null,
+  stagedRecipeItems: [], // { id, recipeId, name, grams, kcal, protein, carbs, fat, fiber, basis }
+  recipePickerTarget: "log", // "log" | "review"
   reviewItems: null,
   reviewScaleSummary: "",
   reviewConfidence: "medel",
@@ -136,12 +140,54 @@ const state = {
 };
 
 let toastTimer = null;
-function showToast(msg) {
+let pendingUndoFn = null;
+function showToast(msg, { onUndo = null, duration = null } = {}) {
   const box = document.getElementById("toastBox");
-  box.textContent = msg;
+  const msgEl = document.getElementById("toastMsg");
+  const undoBtn = document.getElementById("toastUndoBtn");
+  msgEl.textContent = msg;
+  pendingUndoFn = typeof onUndo === "function" ? onUndo : null;
+  undoBtn.classList.toggle("hidden", !pendingUndoFn);
   box.classList.remove("hidden");
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => box.classList.add("hidden"), 2800);
+  const ms = duration || (pendingUndoFn ? 5500 : 2800);
+  toastTimer = setTimeout(() => {
+    box.classList.add("hidden");
+    pendingUndoFn = null;
+  }, ms);
+}
+
+function wrapSwipe(innerHtml, attrs, small = false) {
+  return `<div class="swipe-wrap${small ? " swipe-wrap-sm" : ""}" ${attrs}><div class="swipe-bg" aria-hidden="true">Ta bort</div><div class="swipe-fg">${innerHtml}</div></div>`;
+}
+
+function capitalizeWord(str) {
+  const s = String(str || "");
+  return s ? s.charAt(0).toUpperCase() + s.slice(1) : "";
+}
+
+function updateTodayHeader(dateKey) {
+  const todayKey = toDateKey(new Date());
+  const yestKey = addDays(todayKey, -1);
+  const [y, m, d] = dateKey.split("-").map(Number);
+  const dt = new Date(y, m - 1, d);
+  const eyebrow = dt
+    .toLocaleDateString("sv-SE", { weekday: "long", day: "numeric", month: "short" })
+    .replace(".", "")
+    .toUpperCase();
+  document.getElementById("todayEyebrow").textContent = eyebrow;
+
+  let heading = capitalizeWord(dt.toLocaleDateString("sv-SE", { weekday: "long" }));
+  if (dateKey === todayKey) {
+    const h = new Date().getHours();
+    if (h >= 5 && h <= 9) heading = "Godmorgon Daniel";
+    else if (h >= 10 && h <= 16) heading = "Hej Daniel";
+    else if (h >= 17 && h <= 22) heading = "Godkväll Daniel";
+    else heading = "Godnatt Daniel";
+  } else if (dateKey === yestKey) {
+    heading = "Igår";
+  }
+  document.getElementById("todayHeading").textContent = heading;
 }
 
 // ---------- Navigation ----------
@@ -168,6 +214,7 @@ async function renderToday() {
   const targets = state.dayMode === "training" ? settings.trainingTargets : settings.restTargets;
   const meals = await getMealsByDate(state.selectedDate);
 
+  updateTodayHeader(state.selectedDate);
   document.getElementById("todayDateText").textContent = formatDateLabel(state.selectedDate);
   document.getElementById("modeRestBtn").classList.toggle("active", state.dayMode === "rest");
   document.getElementById("modeTrainBtn").classList.toggle("active", state.dayMode === "training");
@@ -260,7 +307,7 @@ async function renderToday() {
         .map((it) => `${escapeHtml(it.name)} (${Math.round(it.grams)} g · ${Math.round(it.kcal)} kcal)`)
         .join(" · ");
 
-      return `
+      const cardHtml = `
       <article class="meal-card" data-meal-id="${escapeHtml(m.id)}">
         <div class="meal-summary-row" data-toggle-meal="${escapeHtml(m.id)}">
           ${thumbHtml}
@@ -283,6 +330,7 @@ async function renderToday() {
           </div>
         </div>
       </article>`;
+      return wrapSwipe(cardHtml, `data-swipe-type="meal" data-swipe-id="${escapeHtml(m.id)}"`);
     })
     .join("");
 }
@@ -314,12 +362,70 @@ function hasAnyBucketContent() {
   return (state.buckets || []).some((b) => isBucketNonEmpty(b));
 }
 
+function hasAnyLogInput() {
+  return hasAnyBucketContent() || (state.stagedRecipeItems && state.stagedRecipeItems.length > 0);
+}
+
 function getAllLogThumbnails() {
   return (state.buckets || [])
     .flatMap((b) => b.images || [])
     .map((img) => img.thumbUrl || img.dataUrl)
     .filter(Boolean)
     .slice(0, 2);
+}
+
+function sortRecipesRecent(recipes) {
+  return [...(recipes || [])].sort(
+    (a, b) =>
+      (b.lastUsedAt || 0) - (a.lastUsedAt || 0) ||
+      (b.useCount || 0) - (a.useCount || 0) ||
+      (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0)
+  );
+}
+
+async function renderLogRecipeStrip() {
+  const block = document.getElementById("logRecipeStripBlock");
+  const strip = document.getElementById("logRecipeStrip");
+  const recipes = sortRecipesRecent(await getRecipes());
+  if (recipes.length === 0) {
+    block.classList.add("hidden");
+    strip.innerHTML = "";
+    return;
+  }
+  block.classList.remove("hidden");
+  const bookIco = `<svg class="svg-ico-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>`;
+  strip.innerHTML = recipes
+    .slice(0, 4)
+    .map(
+      (r) =>
+        `<button type="button" class="recipe-quick-chip" data-quick-recipe="${escapeHtml(r.id)}">${bookIco}<span>${escapeHtml(r.title)}</span></button>`
+    )
+    .join("");
+}
+
+function renderStagedRecipes() {
+  const wrap = document.getElementById("stagedRecipesWrap");
+  const list = document.getElementById("stagedRecipesList");
+  const items = state.stagedRecipeItems || [];
+  if (items.length === 0) {
+    wrap.classList.add("hidden");
+    list.innerHTML = "";
+    return;
+  }
+  wrap.classList.remove("hidden");
+  list.innerHTML = items
+    .map((it, idx) => {
+      const rowHtml = `
+      <div class="staged-recipe-row">
+        <div class="staged-recipe-info">
+          <div class="staged-recipe-name">${escapeHtml(it.name)} (${Math.round(it.grams)} g)</div>
+          <div class="staged-recipe-meta">${Math.round(it.kcal)} kcal · ${round1(it.protein)} g P · recept</div>
+        </div>
+        <button type="button" class="text-btn" style="color:var(--rose)" data-remove-staged="${idx}" aria-label="Ta bort">×</button>
+      </div>`;
+      return wrapSwipe(rowHtml, `data-swipe-type="staged" data-swipe-idx="${idx}"`, true);
+    })
+    .join("");
 }
 
 // ---------- Log & Review View ----------
@@ -336,6 +442,8 @@ function renderLogTab() {
   document.getElementById("cancelEditBtn").classList.toggle("hidden", !isEditing);
   document.getElementById("manualEntryBtn").classList.toggle("hidden", isEditing);
 
+  renderLogRecipeStrip();
+  renderStagedRecipes();
   renderBuckets();
   renderReviewCard();
 }
@@ -383,28 +491,41 @@ function updateLogActionsVisibility() {
   const label = document.getElementById("analyzeBtnLabel");
   const directBtn = document.getElementById("useScannedDirectBtn");
   const nonEmpty = (state.buckets || []).filter((b) => isBucketNonEmpty(b));
+  const stagedCount = (state.stagedRecipeItems || []).length;
 
-  if (nonEmpty.length === 0) {
+  if (nonEmpty.length === 0 && stagedCount === 0) {
     wrap.classList.add("hidden");
     directBtn.classList.add("hidden");
     return;
   }
 
   wrap.classList.remove("hidden");
-  if (!state.isAnalyzing) {
-    label.textContent = nonEmpty.length > 1 ? `Analysera ${nonEmpty.length} omgångar med AI` : "Analysera med AI";
-  }
-
   const totalScans = nonEmpty.reduce((s, b) => s + (b.scannedProducts?.length || 0), 0);
   const totalImgs = nonEmpty.reduce((s, b) => s + (b.images?.length || 0), 0);
   const totalWeighed = nonEmpty.reduce(
     (s, b) => s + (b.weighedItems?.length || 0) + (b.draftName?.trim() ? 1 : 0),
     0
   );
-  const allScansResolvable = nonEmpty
+  const allScansResolved = nonEmpty
+    .flatMap((b) => b.scannedProducts || [])
+    .every((p) => resolveScannedGrams(p) > 0);
+  const needsAi = totalImgs > 0 || totalWeighed > 0 || (totalScans > 0 && !allScansResolved);
+
+  if (!state.isAnalyzing) {
+    if (!needsAi) {
+      label.textContent = "Granska & spara";
+    } else {
+      label.textContent = nonEmpty.length > 1 ? `Analysera ${nonEmpty.length} omgångar med AI` : "Analysera med AI";
+    }
+  }
+
+  const allScansFallbackOk = nonEmpty
     .flatMap((b) => b.scannedProducts || [])
     .every((p) => resolveScannedGrams(p) > 0 || p.defaultGrams > 0);
-  directBtn.classList.toggle("hidden", !(totalScans > 0 && totalImgs === 0 && totalWeighed === 0 && allScansResolvable));
+  directBtn.classList.toggle(
+    "hidden",
+    !(totalScans > 0 && totalImgs === 0 && totalWeighed === 0 && stagedCount === 0 && allScansFallbackOk && needsAi)
+  );
 }
 
 function renderBuckets() {
@@ -441,7 +562,7 @@ function renderBuckets() {
             .map((p, i) => {
               const mode = p.amountMode || "pkt";
               const valStr = p.amountValue !== undefined ? p.amountValue : (p.userGrams || "1");
-              return `
+              const rowHtml = `
               <div class="scanned-item scanned-item-stack">
                 <div class="scanned-top-row">
                   <div class="scanned-name">${escapeHtml(p.name)}</div>
@@ -459,6 +580,7 @@ function renderBuckets() {
                   </div>
                 </div>
               </div>`;
+              return wrapSwipe(rowHtml, `data-swipe-type="scan" data-swipe-bucket="${b.id}" data-swipe-idx="${i}"`, true);
             })
             .join("")}</div>`
         : "";
@@ -468,7 +590,7 @@ function renderBuckets() {
             .map((w, i) => {
               const unit = w.unit || "g";
               const amt = w.amount ?? w.grams ?? "";
-              return `
+              const rowHtml = `
               <div class="weighed-row">
                 <span class="weighed-name">${escapeHtml(w.name)}</span>
                 <input type="number" inputmode="decimal" step="any" class="unit-num-input" data-bucket-id="${b.id}" data-weighed-val="${i}" value="${amt ? escapeHtml(amt) : ""}" placeholder="0" aria-label="Mängd">
@@ -479,6 +601,7 @@ function renderBuckets() {
                 </select>
                 <button type="button" class="text-btn" style="color:var(--rose)" data-bucket-id="${b.id}" data-remove-weighed="${i}" aria-label="Ta bort">×</button>
               </div>`;
+              return wrapSwipe(rowHtml, `data-swipe-type="weighed" data-swipe-bucket="${b.id}" data-swipe-idx="${i}"`, true);
             })
             .join("")}</div>`
         : "";
@@ -686,10 +809,12 @@ function renderReviewCard() {
     scaleEl.classList.add("hidden");
   }
 
-  document.getElementById("recalcBox").classList.toggle("hidden", !hasAnyBucketContent());
+  document.getElementById("recalcBox").classList.toggle("hidden", !hasAnyLogInput());
 
   const list = document.getElementById("reviewItemsList");
-  list.innerHTML = state.reviewItems.map((it, idx) => renderItemEditorRow(it, idx)).join("");
+  list.innerHTML = state.reviewItems
+    .map((it, idx) => wrapSwipe(renderItemEditorRow(it, idx), `data-swipe-type="review-item" data-swipe-idx="${idx}"`, true))
+    .join("");
 
   updateReviewTotalsOnly();
 }
@@ -746,8 +871,9 @@ async function runAiAnalysis(isRecalc = false) {
 
   flushBucketDrafts();
   const nonEmptyBuckets = state.buckets.filter((b) => isBucketNonEmpty(b));
-  if (nonEmptyBuckets.length === 0) {
-    showToast("Lägg till bilder, skannade varor eller vägda ingredienser först.");
+  const stagedClean = (state.stagedRecipeItems || []).map(({ id, recipeId, ...rest }) => rest);
+  if (nonEmptyBuckets.length === 0 && stagedClean.length === 0) {
+    showToast("Lägg till recept, bilder, skannade varor eller vägda ingredienser först.");
     return;
   }
 
@@ -773,15 +899,20 @@ async function runAiAnalysis(isRecalc = false) {
     }
   }
 
-  if (aiBuckets.length === 0 && deterministicItems.length > 0) {
+  if (aiBuckets.length === 0 && (stagedClean.length > 0 || deterministicItems.length > 0)) {
+    const allDirect = [...stagedClean, ...deterministicItems];
     const titleSuggestion =
-      deterministicItems.length === 1
-        ? deterministicItems[0].name
-        : `${state.mealType} (${deterministicItems.map((i) => i.name.split(" ")[0]).join(" + ")})`;
+      allDirect.length === 1
+        ? allDirect[0].name
+        : `${allDirect.map((i) => i.name.split(" (")[0]).slice(0, 2).join(" + ")}`;
     document.getElementById("reviewMealTitle").value = titleSuggestion;
-    state.reviewScaleSummary = "Beräknat exakt från skannad kod + våg";
+    state.reviewScaleSummary = stagedClean.length && deterministicItems.length
+      ? "Receptportion + skannad vara"
+      : stagedClean.length
+        ? "Beräknat från recept"
+        : "Beräknat exakt från skannad kod + våg";
     state.reviewConfidence = "hög";
-    state.reviewItems = attachBase(deterministicItems);
+    state.reviewItems = attachBase(allDirect);
     renderReviewCard();
     document.getElementById("reviewCard").scrollIntoView({ behavior: "smooth", block: "start" });
     return;
@@ -815,12 +946,15 @@ async function runAiAnalysis(isRecalc = false) {
       apiKey: settings.apiKey,
       model: settings.model,
       buckets: aiBuckets,
+      stagedRecipeNames: isRecalc ? [] : stagedClean.map((r) => r.name),
       mealType: state.mealType,
       previousItems,
       correctionNote,
     });
 
-    const combinedItems = [...deterministicItems, ...(result.items || [])];
+    const combinedItems = isRecalc
+      ? (result.items || [])
+      : [...stagedClean, ...deterministicItems, ...(result.items || [])];
     document.getElementById("reviewMealTitle").value = result.mealTitle || state.mealType;
     state.reviewScaleSummary = result.scaleSummary || "";
     state.reviewConfidence = result.confidence || "medel";
@@ -846,6 +980,7 @@ function resetLogDraft() {
   const b = createBucket(1);
   state.buckets = [b];
   state.activeBucketId = b.id;
+  state.stagedRecipeItems = [];
   state.editingMealId = null;
   state.editingMealCreatedAt = null;
   state.reviewItems = null;
@@ -1172,7 +1307,9 @@ function renderRecipeItemsList() {
   if (items.length === 0) {
     listEl.innerHTML = `<div class="empty-state" style="padding:18px 12px">Inga ingredienser ännu.<br>Fota våg, skanna streckkod eller skriv text ovan medan du lagar mat.</div>`;
   } else {
-    listEl.innerHTML = items.map((it, idx) => renderItemEditorRow(it, idx)).join("");
+    listEl.innerHTML = items
+      .map((it, idx) => wrapSwipe(renderItemEditorRow(it, idx), `data-swipe-type="recipe-item" data-swipe-idx="${idx}"`, true))
+      .join("");
   }
   updateRecipeMetrics();
 }
@@ -1239,7 +1376,7 @@ async function renderRecipesTab() {
         )
         .join("");
 
-      return `
+      const cardHtml = `
       <article class="recipe-card" data-recipe-id="${escapeHtml(r.id)}">
         <div class="recipe-card-head">
           <div>
@@ -1268,6 +1405,7 @@ async function renderRecipesTab() {
           <button type="button" class="icon-action-btn" style="color:var(--rose)" data-recipe-action="del" data-id="${escapeHtml(r.id)}" aria-label="Ta bort">${trashSvg}</button>
         </div>
       </article>`;
+      return wrapSwipe(cardHtml, `data-swipe-type="recipe" data-swipe-id="${escapeHtml(r.id)}"`);
     })
     .join("");
 }
@@ -1356,17 +1494,18 @@ async function addRecipeIngredientsFromAi({ text = "", images = [] }) {
   }
 }
 
-// ---------- Recipe Portion Log Modal ----------
-function openRecipeLogModal(recipe) {
+// ---------- Recipe Portion Log Modal & Picker ----------
+function openRecipeLogModal(recipe, target = "direct") {
   const effG = getEffectiveRecipeWeight(recipe) || 100;
   const serv = Math.max(0.5, Number(recipe.servings) || 1);
   const onePortGrams = Math.max(50, Math.round((effG / serv) / 10) * 10);
 
   state.recipeLogContext = {
     recipe,
+    target, // "direct" | "log" | "review"
     mode: "grams",
     amount: onePortGrams,
-    mealType: guessMealTypeByHour(),
+    mealType: target === "direct" ? guessMealTypeByHour() : state.mealType,
   };
 
   document.getElementById("recipeLogTitle").textContent = recipe.title;
@@ -1377,6 +1516,71 @@ function openRecipeLogModal(recipe) {
 function closeRecipeLogModal() {
   state.recipeLogContext = null;
   document.getElementById("recipeLogModal").classList.add("hidden");
+}
+
+function buildPortionItemFromContext(ctx) {
+  const frac = getRecipeLogFraction(ctx);
+  const { recipe, mode, amount } = ctx;
+  const t = recipe.totals || computeTotalsFromItems(recipe.items || []);
+  const effG = getEffectiveRecipeWeight(recipe);
+  const eatenG = Math.round(effG * frac);
+  const amountLbl = mode === "grams"
+    ? `${Math.round(Number(amount) || eatenG)} g`
+    : mode === "servings"
+      ? `${round1(amount)} port.`
+      : `${round1(amount)}%`;
+
+  const mealTotals = {
+    kcal: Math.round(t.kcal * frac),
+    protein: round1(t.protein * frac),
+    carbs: round1(t.carbs * frac),
+    fat: round1(t.fat * frac),
+    fiber: round1(t.fiber * frac),
+  };
+
+  return {
+    frac,
+    eatenG,
+    amountLbl,
+    mealTotals,
+    item: {
+      name: `${recipe.title} (${amountLbl})`,
+      grams: eatenG,
+      ...mealTotals,
+      basis: mode === "grams" ? "våg" : "uppskattning",
+    },
+  };
+}
+
+async function openRecipePicker(target = "log") {
+  state.recipePickerTarget = target;
+  const recipes = sortRecipesRecent(await getRecipes());
+  const listEl = document.getElementById("recipePickerList");
+  if (recipes.length === 0) {
+    listEl.innerHTML = `<div class="empty-state">Inga sparade recept ännu.<br>Skapa ett under fliken <strong>Recept</strong>.</div>`;
+  } else {
+    listEl.innerHTML = recipes
+      .map((r) => {
+        const effG = getEffectiveRecipeWeight(r);
+        const serv = Math.max(0.5, Number(r.servings) || 1);
+        const kcalPort = Math.round((r.totals?.kcal || 0) / serv);
+        const protPort = round1((r.totals?.protein || 0) / serv);
+        return `
+        <button type="button" class="recipe-picker-item" data-pick-recipe="${escapeHtml(r.id)}">
+          <div>
+            <strong>${escapeHtml(r.title)}</strong>
+            <span>1 port. (~${effG > 0 ? Math.round(effG / serv) : "?"} g) · ${kcalPort} kcal · ${protPort} g P</span>
+          </div>
+          <svg class="svg-ico" style="color:var(--muted)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+        </button>`;
+      })
+      .join("");
+  }
+  document.getElementById("recipePickerModal").classList.remove("hidden");
+}
+
+function closeRecipePicker() {
+  document.getElementById("recipePickerModal").classList.add("hidden");
 }
 
 function getRecipeLogFraction(ctx) {
@@ -1422,6 +1626,15 @@ function updateRecipeLogPreview() {
 function renderRecipeLogModal() {
   const ctx = state.recipeLogContext;
   if (!ctx) return;
+
+  const isDirect = (ctx.target || "direct") === "direct";
+  document.getElementById("recipeLogMealTypes").classList.toggle("hidden", !isDirect);
+  document.getElementById("stageRecipeToLogBtn").classList.toggle("hidden", !isDirect);
+  document.getElementById("confirmRecipeLogLabel").textContent = isDirect
+    ? "Logga måltid"
+    : ctx.target === "log"
+      ? "Lägg till i måltiden"
+      : "Lägg till i listan";
 
   document.querySelectorAll("#recipeLogMealTypes [data-rl-type]").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.rlType === ctx.mealType);
@@ -1790,10 +2003,215 @@ async function renderCalendar() {
   document.getElementById("calGrid").innerHTML = html;
 }
 
+async function removeMealWithUndo(meal) {
+  if (!meal) return;
+  const backup = structuredClone(meal);
+  await deleteMeal(meal.id);
+  await renderToday();
+  showToast(`Tog bort "${meal.title}"`, {
+    onUndo: async () => {
+      await restoreMeal(backup);
+      await renderToday();
+    },
+  });
+}
+
+async function removeRecipeWithUndo(rec) {
+  if (!rec) return;
+  const backup = structuredClone(rec);
+  await deleteRecipe(rec.id);
+  await renderRecipesTab();
+  await renderLogRecipeStrip();
+  showToast(`Tog bort "${rec.title}"`, {
+    onUndo: async () => {
+      await restoreRecipe(backup);
+      await renderRecipesTab();
+      await renderLogRecipeStrip();
+    },
+  });
+}
+
+async function executeSwipeDelete(wrapEl) {
+  const type = wrapEl?.dataset?.swipeType;
+  if (!type) return;
+
+  if (type === "meal") {
+    const meals = await getMealsByDate(state.selectedDate);
+    const meal = meals.find((m) => m.id === wrapEl.dataset.swipeId);
+    if (meal) await removeMealWithUndo(meal);
+    return;
+  }
+
+  if (type === "recipe") {
+    const recipes = await getRecipes();
+    const rec = recipes.find((r) => r.id === wrapEl.dataset.swipeId);
+    if (rec) await removeRecipeWithUndo(rec);
+    return;
+  }
+
+  const idx = Number(wrapEl.dataset.swipeIdx);
+  if (Number.isNaN(idx)) return;
+
+  if (type === "scan") {
+    const b = getBucketById(wrapEl.dataset.swipeBucket);
+    const [removed] = b.scannedProducts.splice(idx, 1);
+    if (!removed) return;
+    renderBuckets();
+    showToast(`Tog bort ${removed.name}`, {
+      onUndo: () => {
+        b.scannedProducts.splice(idx, 0, removed);
+        renderBuckets();
+      },
+    });
+  } else if (type === "weighed") {
+    const b = getBucketById(wrapEl.dataset.swipeBucket);
+    const [removed] = b.weighedItems.splice(idx, 1);
+    if (!removed) return;
+    renderBuckets();
+    showToast(`Tog bort ${removed.name}`, {
+      onUndo: () => {
+        b.weighedItems.splice(idx, 0, removed);
+        renderBuckets();
+      },
+    });
+  } else if (type === "staged") {
+    const [removed] = state.stagedRecipeItems.splice(idx, 1);
+    if (!removed) return;
+    renderStagedRecipes();
+    updateLogActionsVisibility();
+    showToast(`Tog bort ${removed.name}`, {
+      onUndo: () => {
+        state.stagedRecipeItems.splice(idx, 0, removed);
+        renderStagedRecipes();
+        updateLogActionsVisibility();
+      },
+    });
+  } else if (type === "review-item" && state.reviewItems) {
+    const [removed] = state.reviewItems.splice(idx, 1);
+    if (!removed) return;
+    renderReviewCard();
+    showToast(`Tog bort ${removed.name}`, {
+      onUndo: () => {
+        if (!state.reviewItems) state.reviewItems = [];
+        state.reviewItems.splice(idx, 0, removed);
+        renderReviewCard();
+      },
+    });
+  } else if (type === "recipe-item" && state.recipeDraft?.items) {
+    const [removed] = state.recipeDraft.items.splice(idx, 1);
+    if (!removed) return;
+    persistRecipeDraft();
+    renderRecipeItemsList();
+    showToast(`Tog bort ${removed.name}`, {
+      onUndo: () => {
+        if (!state.recipeDraft) return;
+        state.recipeDraft.items.splice(idx, 0, removed);
+        persistRecipeDraft();
+        renderRecipeItemsList();
+      },
+    });
+  }
+}
+
+let swipeSuppressUntil = 0;
+function initSwipeToDelete() {
+  let drag = null;
+
+  document.addEventListener("touchstart", (e) => {
+    if (e.touches.length !== 1) return;
+    const wrap = e.target.closest(".swipe-wrap");
+    if (!wrap) return;
+    const tag = e.target.tagName;
+    if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return;
+    const fg = wrap.querySelector(":scope > .swipe-fg");
+    if (!fg) return;
+    drag = {
+      wrap,
+      fg,
+      startX: e.touches[0].clientX,
+      startY: e.touches[0].clientY,
+      dx: 0,
+      locked: null, // null | "h" | "v"
+    };
+  }, { passive: true });
+
+  document.addEventListener("touchmove", (e) => {
+    if (!drag || e.touches.length !== 1) return;
+    const dx = e.touches[0].clientX - drag.startX;
+    const dy = e.touches[0].clientY - drag.startY;
+
+    if (drag.locked === null) {
+      if (Math.abs(dy) > 8 && Math.abs(dy) >= Math.abs(dx)) {
+        drag.locked = "v";
+        drag = null;
+        return;
+      }
+      if (dx < -10 && Math.abs(dx) > Math.abs(dy) * 1.35) {
+        drag.locked = "h";
+        drag.wrap.classList.add("is-swiping");
+      }
+    }
+
+    if (drag && drag.locked === "h") {
+      const clamped = Math.min(0, Math.max(-drag.wrap.offsetWidth, dx));
+      drag.dx = clamped;
+      drag.fg.style.transform = `translateX(${clamped}px)`;
+      e.preventDefault();
+    }
+  }, { passive: false });
+
+  const endSwipe = () => {
+    if (!drag) return;
+    const cur = drag;
+    drag = null;
+    cur.wrap.classList.remove("is-swiping");
+    if (cur.locked !== "h") {
+      cur.fg.style.transform = "";
+      return;
+    }
+    swipeSuppressUntil = Date.now() + 260;
+    const w = cur.wrap.offsetWidth || 300;
+    const threshold = Math.min(108, w * 0.34);
+    if (-cur.dx >= threshold) {
+      cur.fg.style.transform = "translateX(-105%)";
+      setTimeout(() => executeSwipeDelete(cur.wrap), 170);
+    } else {
+      cur.fg.style.transform = "";
+    }
+  };
+
+  document.addEventListener("touchend", endSwipe, { passive: true });
+  document.addEventListener("touchcancel", endSwipe, { passive: true });
+
+  document.addEventListener("click", (e) => {
+    if (Date.now() < swipeSuppressUntil) {
+      e.stopPropagation();
+      e.preventDefault();
+    }
+  }, true);
+}
+
 // ---------- Wire Events ----------
 function initEvents() {
   document.addEventListener("gesturestart", (e) => e.preventDefault(), { passive: false });
   document.addEventListener("gesturechange", (e) => e.preventDefault(), { passive: false });
+  initSwipeToDelete();
+
+  document.getElementById("toastUndoBtn").addEventListener("click", async () => {
+    const fn = pendingUndoFn;
+    pendingUndoFn = null;
+    clearTimeout(toastTimer);
+    document.getElementById("toastBox").classList.add("hidden");
+    if (fn) {
+      await fn();
+      showToast("Återställd", { duration: 1800 });
+    }
+  });
+
+  document.getElementById("todayAddMealFab").addEventListener("click", () => {
+    if (state.editingMealId) resetLogDraft();
+    switchTab("log");
+  });
 
   document.querySelectorAll(".nav-btn").forEach((btn) => {
     btn.addEventListener("click", () => switchTab(btn.dataset.nav));
@@ -1887,10 +2305,7 @@ function initEvents() {
       if (!meal) return;
 
       if (action === "del") {
-        if (!confirm(`Ta bort "${meal.title}"?`)) return;
-        await deleteMeal(id);
-        renderToday();
-        showToast("Måltid borttagen");
+        await removeMealWithUndo(meal);
       } else if (action === "fav") {
         await saveFavorite({
           id: uid(),
@@ -1937,6 +2352,48 @@ function initEvents() {
     if (!pill) return;
     state.mealType = pill.dataset.type;
     renderLogTab();
+  });
+
+  // Quick Recipes in Logga + Staged Recipe Portions + Picker Modal
+  document.getElementById("openRecipePickerBtn").addEventListener("click", () => openRecipePicker("log"));
+  document.getElementById("reviewAddRecipeBtn").addEventListener("click", () => openRecipePicker("review"));
+  document.getElementById("recipePickerCloseBtn").addEventListener("click", closeRecipePicker);
+  document.getElementById("recipePickerModal").addEventListener("click", (e) => {
+    if (e.target.id === "recipePickerModal") closeRecipePicker();
+  });
+  document.getElementById("recipePickerList").addEventListener("click", async (e) => {
+    const btn = e.target.closest("[data-pick-recipe]");
+    if (!btn) return;
+    const recipes = await getRecipes();
+    const rec = recipes.find((r) => r.id === btn.dataset.pickRecipe);
+    closeRecipePicker();
+    if (rec) openRecipeLogModal(rec, state.recipePickerTarget || "log");
+  });
+
+  document.getElementById("logRecipeStrip").addEventListener("click", async (e) => {
+    const chip = e.target.closest("[data-quick-recipe]");
+    if (!chip) return;
+    const recipes = await getRecipes();
+    const rec = recipes.find((r) => r.id === chip.dataset.quickRecipe);
+    if (rec) openRecipeLogModal(rec, "log");
+  });
+
+  document.getElementById("stagedRecipesList").addEventListener("click", (e) => {
+    const rm = e.target.closest("[data-remove-staged]");
+    if (!rm) return;
+    const idx = Number(rm.dataset.removeStaged);
+    const [removed] = state.stagedRecipeItems.splice(idx, 1);
+    renderStagedRecipes();
+    updateLogActionsVisibility();
+    if (removed) {
+      showToast(`Tog bort ${removed.name}`, {
+        onUndo: () => {
+          state.stagedRecipeItems.splice(idx, 0, removed);
+          renderStagedRecipes();
+          updateLogActionsVisibility();
+        },
+      });
+    }
   });
 
   document.getElementById("camCloseBtn").addEventListener("click", () => closeCameraModal(false));
@@ -2300,14 +2757,11 @@ function initEvents() {
     if (!rec) return;
 
     if (action === "log") {
-      openRecipeLogModal(rec);
+      openRecipeLogModal(rec, "direct");
     } else if (action === "edit") {
       openRecipeEditor(rec);
     } else if (action === "del") {
-      if (!confirm(`Ta bort receptet "${rec.title}"?`)) return;
-      await deleteRecipe(rec.id);
-      renderRecipesTab();
-      showToast("Recept borttaget");
+      await removeRecipeWithUndo(rec);
     }
   });
 
@@ -2352,28 +2806,36 @@ function initEvents() {
   document.getElementById("confirmRecipeLogBtn").addEventListener("click", async () => {
     const ctx = state.recipeLogContext;
     if (!ctx) return;
-    const frac = getRecipeLogFraction(ctx);
+    const { frac, amountLbl, mealTotals, item } = buildPortionItemFromContext(ctx);
     if (frac <= 0) {
       showToast("Ange en mängd större än 0.");
       return;
     }
-    const { recipe, mode, amount, mealType } = ctx;
-    const t = recipe.totals || computeTotalsFromItems(recipe.items || []);
-    const effG = getEffectiveRecipeWeight(recipe);
-    const eatenG = Math.round(effG * frac);
-    const amountLbl = mode === "grams"
-      ? `${Math.round(Number(amount) || eatenG)} g`
-      : mode === "servings"
-        ? `${round1(amount)} port.`
-        : `${round1(amount)}%`;
+    const { recipe, target, mealType } = ctx;
 
-    const mealTotals = {
-      kcal: Math.round(t.kcal * frac),
-      protein: round1(t.protein * frac),
-      carbs: round1(t.carbs * frac),
-      fat: round1(t.fat * frac),
-      fiber: round1(t.fiber * frac),
-    };
+    await saveRecipe(
+      { ...recipe, useCount: (recipe.useCount || 0) + 1, lastUsedAt: Date.now() },
+      { preserveUpdatedAt: true }
+    );
+
+    if (target === "log") {
+      state.stagedRecipeItems.push({ id: uid(), recipeId: recipe.id, ...item });
+      closeRecipeLogModal();
+      renderLogRecipeStrip();
+      renderStagedRecipes();
+      updateLogActionsVisibility();
+      showToast(`La till "${item.name}" i måltiden`);
+      return;
+    }
+
+    if (target === "review") {
+      if (!state.reviewItems) state.reviewItems = [];
+      state.reviewItems.push(...attachBase([item]));
+      closeRecipeLogModal();
+      renderReviewCard();
+      showToast(`La till "${item.name}"`);
+      return;
+    }
 
     const now = new Date();
     const meal = {
@@ -2382,24 +2844,36 @@ function initEvents() {
       createdAt: Date.now(),
       timeStr: now.toLocaleTimeString("sv-SE", { hour: "2-digit", minute: "2-digit" }),
       mealType,
-      title: `${recipe.title} (${amountLbl})`,
-      items: [
-        {
-          name: recipe.title,
-          grams: eatenG,
-          ...mealTotals,
-          basis: mode === "grams" ? "våg" : "uppskattning",
-        },
-      ],
+      title: item.name,
+      items: [item],
       totals: mealTotals,
       thumbnails: [],
     };
 
     await saveMeal(meal);
-    await saveRecipe({ ...recipe, useCount: (recipe.useCount || 0) + 1 }, { preserveUpdatedAt: true });
     closeRecipeLogModal();
     switchTab("today");
     showToast(`Loggade ${amountLbl} av "${recipe.title}"`);
+  });
+
+  document.getElementById("stageRecipeToLogBtn").addEventListener("click", async () => {
+    const ctx = state.recipeLogContext;
+    if (!ctx) return;
+    const { frac, item } = buildPortionItemFromContext(ctx);
+    if (frac <= 0) {
+      showToast("Ange en mängd större än 0.");
+      return;
+    }
+    const { recipe, mealType } = ctx;
+    await saveRecipe(
+      { ...recipe, useCount: (recipe.useCount || 0) + 1, lastUsedAt: Date.now() },
+      { preserveUpdatedAt: true }
+    );
+    state.stagedRecipeItems.push({ id: uid(), recipeId: recipe.id, ...item });
+    state.mealType = mealType;
+    closeRecipeLogModal();
+    switchTab("log");
+    showToast(`La till i Logga — lägg till fler saker om du vill`);
   });
 
   // Save meal

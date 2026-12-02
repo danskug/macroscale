@@ -20,7 +20,10 @@
       <!-- TAB 1: IDAG -->
       <section class="tab-panel active" id="tabToday" data-tab="today">
         <header class="view-header">
-          <h1 class="view-title">Idag</h1>
+          <div class="today-title-group">
+            <span class="today-eyebrow" id="todayEyebrow">ONSDAG 2 DEC</span>
+            <h1 class="view-title today-greeting" id="todayHeading">Hej Daniel</h1>
+          </div>
 
           <div class="mode-switch" role="group" aria-label="Dagstyp">
             <button type="button" class="mode-btn" id="modeRestBtn" data-mode="rest">Vila</button>
@@ -110,6 +113,10 @@
           </div>
           <div id="todayMealsList" class="meals-list"></div>
         </div>
+
+        <button type="button" class="today-fab" id="todayAddMealFab" aria-label="Logga ny måltid">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        </button>
       </section>
 
       <!-- TAB 2: LOGGA -->
@@ -153,6 +160,20 @@
               <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
               <span>Kvällsmål</span>
             </button>
+          </div>
+
+          <!-- Quick Recipes Strip (recent/saved recipes to combine with meal) -->
+          <div class="log-recipe-strip-block hidden" id="logRecipeStripBlock">
+            <div class="log-recipe-strip-head">
+              <span class="mini-section-lbl">Lägg till från recept</span>
+              <button type="button" class="text-btn" id="openRecipePickerBtn">Alla recept</button>
+            </div>
+            <div class="chips-scroll" id="logRecipeStrip"></div>
+          </div>
+
+          <!-- Staged Recipe Portions in Current Meal -->
+          <div class="staged-recipes hidden" id="stagedRecipesWrap">
+            <div id="stagedRecipesList" class="staged-recipes-list"></div>
           </div>
 
           <!-- Shared Gallery Input for Weighing Buckets -->
@@ -202,6 +223,7 @@
           <div class="items-header">
             <span>Ingredienser</span>
             <div class="items-header-actions">
+              <button type="button" class="text-btn" id="reviewAddRecipeBtn">+ Recept</button>
               <button type="button" class="text-btn" id="reviewScanBarcodeBtn">+ Skanna</button>
               <button type="button" class="text-btn" id="addItemRowBtn">+ Rad</button>
             </div>
@@ -421,7 +443,7 @@
       <section class="tab-panel" id="tabSettings" data-tab="settings">
         <header class="view-header">
           <h1 class="view-title">Inställningar</h1>
-          <span class="version-pill">v2.5</span>
+          <span class="version-pill">v2.6</span>
         </header>
 
         <!-- Accordion 1: Gemini AI -->
@@ -688,13 +710,32 @@
 
       <button type="button" class="btn btn-primary btn-full btn-lg" id="confirmRecipeLogBtn" style="margin-top:14px">
         <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
-        <span>Logga måltid</span>
+        <span id="confirmRecipeLogLabel">Logga måltid</span>
+      </button>
+      <button type="button" class="btn btn-secondary btn-full btn-sm hidden" id="stageRecipeToLogBtn" style="margin-top:8px">
+        Lägg till i Logga (+ tillbehör)
       </button>
     </div>
   </div>
 
-  <!-- Toast -->
-  <div class="toast hidden" id="toastBox" role="status" aria-live="polite"></div>
+  <!-- Recipe Picker Modal -->
+  <div class="modal-backdrop hidden" id="recipePickerModal" role="dialog" aria-modal="true" aria-labelledby="recipePickerTitle">
+    <div class="modal-sheet">
+      <div class="card-title-row">
+        <h3 class="cal-month-title" id="recipePickerTitle">Välj recept</h3>
+        <button type="button" class="icon-circle-btn" id="recipePickerCloseBtn" aria-label="Stäng">
+          <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div id="recipePickerList" class="recipe-picker-list"></div>
+    </div>
+  </div>
+
+  <!-- Toast (supports Undo action) -->
+  <div class="toast hidden" id="toastBox" role="status" aria-live="polite">
+    <span id="toastMsg"></span>
+    <button type="button" class="toast-undo-btn hidden" id="toastUndoBtn">Ångra</button>
+  </div>
 
   <script type="module" src="./app.js"></script>
 </body>
