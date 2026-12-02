@@ -1,9 +1,10 @@
-const CACHE_NAME = "macroscale-v5";
+const CACHE_NAME = "macroscale-v6";
 const APP_SHELL = [
   "./",
   "./index.html",
   "./styles.css",
   "./db.js",
+  "./barcode.js",
   "./gemini.js",
   "./app.js",
   "./manifest.json",
@@ -33,8 +34,12 @@ self.addEventListener("activate", (event) => {
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
 
-  // Never intercept or cache Gemini API requests
-  if (url.hostname.includes("generativelanguage.googleapis.com")) {
+  // Never intercept or cache external APIs / barcode CDN
+  if (
+    url.hostname.includes("generativelanguage.googleapis.com") ||
+    url.hostname.includes("openfoodfacts.org") ||
+    url.hostname.includes("cdn.jsdelivr.net")
+  ) {
     return;
   }
 
@@ -42,8 +47,6 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Network-first for HTML/JS/CSS so GitHub Pages updates propagate quickly,
-  // with offline cache fallback.
   event.respondWith(
     fetch(event.request)
       .then((response) => {

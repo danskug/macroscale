@@ -23,6 +23,11 @@ import {
   analyzeMealImages,
   testApiKey,
 } from "./gemini.js";
+import {
+  lookupBarcode,
+  startLiveScanner,
+  stopLiveScanner,
+} from "./barcode.js";
 
 // ---------- Date & formatting helpers ----------
 function toDateKey(d) {
@@ -54,9 +59,9 @@ function guessMealTypeByHour() {
   const h = new Date().getHours();
   if (h < 10) return "Frukost";
   if (h < 14) return "Lunch";
-  if (h < 17) return "Mellanmål";
-  if (h < 21) return "Middag";
-  return "Mellanmål";
+  if (h < 16) return "Mellanmål";
+  if (h < 20) return "Middag";
+  return "Kvällsmål";
 }
 
 function round1(n) {
@@ -85,6 +90,8 @@ const state = {
   dayMode: "rest",
   mealType: guessMealTypeByHour(),
   queuedImages: [], // { base64, mimeType, dataUrl, thumbUrl }
+  scannedProducts: [], // { ean, name, defaultGrams, userGrams, per100g }
+  barcodeTarget: "builder", // "builder" | "review"
   editingMealId: null,
   editingMealCreatedAt: null,
   reviewItems: null, // array of { name, grams, kcal, protein, carbs, fat, fiber, basis, _base }
@@ -252,7 +259,47 @@ function renderLogTab() {
   document.getElementById("cancelEditBtn").classList.toggle("hidden", !state.editingMealId);
 
   renderPhotoQueue();
+  renderScannedProducts();
   renderReviewCard();
+}
+
+function productToItem(prod, grams) {
+  const g = Math.max(0, Number(grams) || prod.defaultGrams || 100);
+  const ratio = g / 100;
+  return {
+    name: prod.name,
+    grams: g,
+    kcal: Math.round(prod.per100g.kcal * ratio),
+    protein: round1(prod.per100g.protein * ratio),
+    carbs: round1(prod.per100g.carbs * ratio),
+    fat: round1(prod.per100g.fat * ratio),
+    fiber: round1(prod.per100g.fiber * ratio),
+    basis: "streckkod",
+  };
+}
+
+function renderScannedProducts() {
+  const wrap = document.getElementById("scannedProductsWrap");
+  const list = document.getElementById("scannedProductsList");
+  if (state.scannedProducts.length === 0) {
+    wrap.classList.add("hidden");
+    list.innerHTML = "";
+    return;
+  }
+  wrap.classList.remove("hidden");
+  list.innerHTML = state.scannedProducts
+    .map(
+      (p, i) => `
+    <div class="scanned-item" data-scan-idx="${i}">
+      <div class="scanned-info">
+        <div class="scanned-name">${escapeHtml(p.name)}</div>
+        <div class="scanned-sub">Per 100g: ${p.per100g.kcal} kcal · ${p.per100g.protein}g P</div>
+      </div>
+      <input type="number" class="scanned-grams-input" data-scan-grams="${i}" value="${p.userGrams ? escapeHtml(p.userGrams) : ""}" placeholder="Våg/g" aria-label="Gram">
+      <button type="button" class="text-btn" style="color:var(--rose)" data-remove-scan="${i}" aria-label="Ta bort">×</button>
+    </div>`
+    )
+    .join("");
 }
 
 function renderPhotoQueue() {
@@ -429,6 +476,7 @@ async function runAiAnalysis(isRecalc = false) {
       userNote,
       previousItems,
       correctionNote,
+      scannedProducts: state.scannedProducts,
     });
 
     document.getElementById("reviewMealTitle").value = result.mealTitle || state.mealType;
@@ -454,6 +502,7 @@ async function runAiAnalysis(isRecalc = false) {
 
 function resetLogDraft() {
   state.queuedImages = [];
+  state.scannedProducts = [];
   state.editingMealId = null;
   state.editingMealCreatedAt = null;
   state.reviewItems = null;
@@ -690,6 +739,56 @@ async function renderSettingsTab() {
   }
 }
 
+// ---------- Barcode Modal ----------
+async function openBarcodeModal(target = "builder") {
+  state.barcodeTarget = target;
+  document.getElementById("manualEanInput").value = "";
+  const statusEl = document.getElementById("barcodeStatus");
+  statusEl.textContent = "Startar kamera...";
+  document.getElementById("barcodeModal").classList.remove("hidden");
+
+  try {
+    await startLiveScanner(
+      "barcodeReader",
+      (code) => handleEanDetected(code),
+      (msg) => {
+        statusEl.textContent = msg;
+      }
+    );
+  } catch (err) {
+    statusEl.textContent = err.message || "Kunde inte starta kamera – skriv EAN-koden nedan.";
+  }
+}
+
+async function closeBarcodeModal() {
+  await stopLiveScanner();
+  document.getElementById("barcodeModal").classList.add("hidden");
+}
+
+async function handleEanDetected(rawCode) {
+  const statusEl = document.getElementById("barcodeStatus");
+  statusEl.textContent = `Söker produkt (${rawCode})...`;
+  await stopLiveScanner();
+
+  try {
+    const prod = await lookupBarcode(rawCode);
+    if (state.barcodeTarget === "review") {
+      if (!state.reviewItems) state.reviewItems = [];
+      state.reviewItems.push(...attachBase([productToItem(prod, prod.defaultGrams)]));
+      renderReviewCard();
+      await closeBarcodeModal();
+      showToast(`La till ${prod.name}`);
+    } else {
+      state.scannedProducts.push({ ...prod, userGrams: "" });
+      renderScannedProducts();
+      await closeBarcodeModal();
+      showToast(`Skannade ${prod.name}`);
+    }
+  } catch (err) {
+    statusEl.textContent = err.message || "Kunde inte hitta streckkoden.";
+  }
+}
+
 // ---------- Calendar Modal ----------
 async function openCalendar() {
   const [y, m] = state.selectedDate.split("-").map(Number);
@@ -909,6 +1008,50 @@ function initEvents() {
     if (!del) return;
     state.queuedImages.splice(Number(del.dataset.removeImg), 1);
     renderPhotoQueue();
+  });
+
+  // Barcode scanner & scanned components
+  document.getElementById("openBarcodeBtn").addEventListener("click", () => openBarcodeModal("builder"));
+  document.getElementById("reviewScanBarcodeBtn").addEventListener("click", () => openBarcodeModal("review"));
+  document.getElementById("barcodeCloseBtn").addEventListener("click", closeBarcodeModal);
+  document.getElementById("barcodeModal").addEventListener("click", (e) => {
+    if (e.target.id === "barcodeModal") closeBarcodeModal();
+  });
+  document.getElementById("manualEanBtn").addEventListener("click", () => {
+    const code = document.getElementById("manualEanInput").value.trim();
+    if (!code) {
+      showToast("Skriv in en EAN-kod först.");
+      return;
+    }
+    handleEanDetected(code);
+  });
+
+  const scannedList = document.getElementById("scannedProductsList");
+  scannedList.addEventListener("input", (e) => {
+    const idx = e.target.dataset.scanGrams;
+    if (idx === undefined || !state.scannedProducts[Number(idx)]) return;
+    state.scannedProducts[Number(idx)].userGrams = e.target.value;
+  });
+  scannedList.addEventListener("click", (e) => {
+    const del = e.target.closest("[data-remove-scan]");
+    if (!del) return;
+    state.scannedProducts.splice(Number(del.dataset.removeScan), 1);
+    renderScannedProducts();
+  });
+
+  document.getElementById("useScannedDirectBtn").addEventListener("click", () => {
+    if (state.scannedProducts.length === 0) return;
+    const items = state.scannedProducts.map((p) => productToItem(p, p.userGrams || p.defaultGrams));
+    const titleSuggestion =
+      state.scannedProducts.length === 1
+        ? state.scannedProducts[0].name
+        : `${state.mealType} (${state.scannedProducts.map((p) => p.name.split(" ")[0]).join(" + ")})`;
+    document.getElementById("reviewMealTitle").value = titleSuggestion;
+    state.reviewScaleSummary = "Beräknat direkt från skannade streckkoder";
+    state.reviewConfidence = "hög";
+    state.reviewItems = attachBase(items);
+    renderReviewCard();
+    document.getElementById("reviewCard").scrollIntoView({ behavior: "smooth", block: "start" });
   });
 
   document.getElementById("analyzeBtn").addEventListener("click", () => runAiAnalysis(false));

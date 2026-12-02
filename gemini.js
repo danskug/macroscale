@@ -61,7 +61,7 @@ const RESPONSE_SCHEMA = {
           carbs: { type: "NUMBER" },
           fat: { type: "NUMBER" },
           fiber: { type: "NUMBER" },
-          basis: { type: "STRING", enum: ["våg", "etikett", "uppskattning"] },
+          basis: { type: "STRING", enum: ["våg", "etikett", "streckkod", "uppskattning"] },
         },
         required: ["name", "grams", "kcal", "protein", "carbs", "fat", "fiber", "basis"],
       },
@@ -70,7 +70,7 @@ const RESPONSE_SCHEMA = {
   required: ["mealTitle", "scaleSummary", "confidence", "items"],
 };
 
-function buildPrompt({ mealType, userNote, imageCount, previousItems, correctionNote }) {
+function buildPrompt({ mealType, userNote, imageCount, previousItems, correctionNote, scannedProducts }) {
   const lines = [
     "Du är en mycket noggrann dietist och livsmedelsexpert med specialkunskap om finska och svenska livsmedel (bl.a. Valio, PROfeel, Arla, Kotimaista, Pirkka, Rainbow, Fazer, Vaasan, Lidl High Protein, Atria, HK samt Fineli näringsdatabas).",
     `Analysera ${imageCount} st bild(er) från användarens måltid (${mealType}).`,
@@ -85,6 +85,20 @@ function buildPrompt({ mealType, userNote, imageCount, previousItems, correction
     "4. Var realistisk kring tillagningsfett/såser om de syns tydligt (t.ex. stekyta, olja, smör, dressing), men hitta inte på stora mängder fett som inte syns eller nämns.",
     "5. Svara alltid på svenska med korta, tydliga ingrediensnamn och avrunda makron rimligt (kcal som heltal, övriga med max 1 decimal).",
   ];
+
+  if (scannedProducts && scannedProducts.length > 0) {
+    lines.push(
+      "",
+      "SKANNADE STRECKKODSPRODUKTER SOM INGÅR I MÅLTIDEN:",
+      "Matcha följande skannade produkter mot det som syns/vägs på vågen i bilderna, använd exakt deras näringsvärden per 100 g multiplicerat med den avlästa vikten på vågen (eller användarens angivna gram), och sätt basis = 'streckkod' för dessa rader:"
+    );
+    for (const sp of scannedProducts) {
+      const gInfo = sp.userGrams ? `Användarens vikt: ${sp.userGrams} g` : "Vikt: läs av från vågbild/bilderna";
+      lines.push(
+        `- ${sp.name} (${gInfo}) | Per 100 g: ${sp.per100g.kcal} kcal, P ${sp.per100g.protein} g, K ${sp.per100g.carbs} g, F ${sp.per100g.fat} g, Fiber ${sp.per100g.fiber} g`
+      );
+    }
+  }
 
   if (userNote && userNote.trim()) {
     lines.push("", `ANVÄNDARENS KOMMENTAR: "${userNote.trim()}"`);
@@ -135,6 +149,7 @@ export async function analyzeMealImages({
   userNote = "",
   previousItems = null,
   correctionNote = "",
+  scannedProducts = [],
 }) {
   if (!apiKey || !apiKey.trim()) {
     throw new Error("Ingen Gemini API-nyckel inlagd. Öppna Inställningar för att lägga in din nyckel.");
@@ -149,6 +164,7 @@ export async function analyzeMealImages({
     imageCount: images.length,
     previousItems,
     correctionNote,
+    scannedProducts,
   });
 
   const parts = [{ text: prompt }];

@@ -150,27 +150,41 @@
           <div class="meal-type-pills" id="mealTypePills">
             <button type="button" class="type-pill" data-type="Frukost">Frukost</button>
             <button type="button" class="type-pill" data-type="Lunch">Lunch</button>
-            <button type="button" class="type-pill" data-type="Middag">Middag</button>
             <button type="button" class="type-pill" data-type="Mellanmål">Mellanmål</button>
+            <button type="button" class="type-pill" data-type="Middag">Middag</button>
+            <button type="button" class="type-pill" data-type="Kvällsmål">Kvällsmål</button>
           </div>
 
-          <!-- Camera / Gallery Upload -->
+          <!-- Camera / Barcode / Gallery Upload -->
           <div class="photo-actions">
             <label class="photo-btn photo-btn-primary">
               <input type="file" accept="image/*" capture="environment" id="cameraInput" class="sr-only">
               <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
               <span>Ta foto</span>
             </label>
+            <button type="button" class="photo-btn photo-btn-accent" id="openBarcodeBtn">
+              <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5v14"/><path d="M8 5v14"/><path d="M12 5v14"/><path d="M17 5v14"/><path d="M21 5v14"/></svg>
+              <span>Skanna kod</span>
+            </button>
             <label class="photo-btn photo-btn-secondary">
               <input type="file" accept="image/*" multiple id="galleryInput" class="sr-only">
               <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
               <span>Välj bilder</span>
             </label>
           </div>
-          <p class="helper-text">Tips: Ta upp till 6 bilder i följd på köksvågen (med tare eller ökande totalvikt) eller på näringsetiketten.</p>
+          <p class="helper-text">Tips: Skanna burk/förpackning med streckkod och fota sedan köksvågen (upp till 6 bilder), så räknas exakta makron ut automatiskt.</p>
 
           <!-- Queued Photos Preview -->
           <div class="photo-queue hidden" id="photoQueue"></div>
+
+          <!-- Scanned Barcode Components -->
+          <div class="scanned-wrap hidden" id="scannedProductsWrap">
+            <div class="scanned-head">
+              <span>Skannade produkter (till denna måltid)</span>
+            </div>
+            <div id="scannedProductsList" class="scanned-list"></div>
+            <button type="button" class="btn btn-secondary btn-full btn-sm" id="useScannedDirectBtn">Lägg skannade direkt i listan (utan foto)</button>
+          </div>
 
           <!-- Optional Note -->
           <label class="field-label" for="mealNoteInput">Kommentar / diktering (valfritt)</label>
@@ -212,7 +226,10 @@
           <!-- Ingredient Items -->
           <div class="items-header">
             <span>Ingredienser (ändra gram → makron skalar automatiskt)</span>
-            <button type="button" class="text-btn" id="addItemRowBtn">+ Rad</button>
+            <div class="items-header-actions">
+              <button type="button" class="text-btn" id="reviewScanBarcodeBtn">+ Skanna</button>
+              <button type="button" class="text-btn" id="addItemRowBtn">+ Rad</button>
+            </div>
           </div>
           <div id="reviewItemsList" class="review-items"></div>
 
@@ -370,7 +387,7 @@
         <div class="card">
           <div class="card-title-row">
             <h2>App-uppdatering</h2>
-            <span class="muted-hint">Version 1.3</span>
+            <span class="muted-hint">Version 1.4</span>
           </div>
           <p class="helper-text" style="margin-bottom:10px">Hämtar senaste koden direkt utan att rensa din API-nyckel eller matlogg.</p>
           <button type="button" class="btn btn-secondary btn-full" id="forceUpdateAppBtn">
@@ -437,6 +454,24 @@
           <span><i class="dot dot-train"></i> Träningsdag</span>
         </div>
         <button type="button" class="btn btn-secondary btn-sm" id="calJumpTodayBtn">Hoppa till idag</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Barcode Scanner Modal -->
+  <div class="modal-backdrop hidden" id="barcodeModal" role="dialog" aria-modal="true" aria-labelledby="barcodeModalTitle">
+    <div class="modal-sheet">
+      <div class="card-title-row">
+        <h3 class="cal-month-title" id="barcodeModalTitle">Skanna streckkod</h3>
+        <button type="button" class="icon-circle-btn" id="barcodeCloseBtn" aria-label="Stäng skanner">
+          <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div id="barcodeReader" class="barcode-reader"></div>
+      <p class="helper-text" id="barcodeStatus">Startar kamera...</p>
+      <div class="recalc-row" style="margin-top:12px">
+        <input type="text" inputmode="numeric" id="manualEanInput" class="input-field" placeholder="Eller skriv EAN-kod manuellt...">
+        <button type="button" class="btn btn-secondary" id="manualEanBtn">Hämta</button>
       </div>
     </div>
   </div>

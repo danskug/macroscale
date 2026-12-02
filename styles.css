@@ -673,18 +673,19 @@ code {
 .alert-banner p { margin: 2px 0 0; font-size: 12px; color: var(--text); }
 
 .meal-type-pills {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   margin-bottom: 12px;
 }
 
 .type-pill {
+  flex: 1 1 auto;
   border: 1px solid var(--border);
   background: var(--surface-2);
   color: var(--muted);
   border-radius: 10px;
-  padding: 9px 4px;
+  padding: 9px 10px;
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
@@ -698,27 +699,36 @@ code {
 
 .photo-actions {
   display: grid;
-  grid-template-columns: 1.25fr 1fr;
-  gap: 10px;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
 }
 
 .photo-btn {
+  border: 0;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 5px;
   text-align: center;
-  min-height: 52px;
+  min-height: 60px;
   border-radius: 12px;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 700;
-  padding: 10px;
+  padding: 8px 6px;
   cursor: pointer;
+  font-family: inherit;
 }
 
 .photo-btn-primary {
   background: var(--sky);
   color: #082f49;
+}
+
+.photo-btn-accent {
+  background: var(--emerald-dim);
+  border: 1px solid rgba(16, 185, 129, 0.45);
+  color: var(--emerald);
 }
 
 .photo-btn-secondary {
@@ -1252,6 +1262,93 @@ code {
   display: inline-flex;
   align-items: center;
   gap: 5px;
+}
+
+/* Scanned Components & Barcode Modal */
+.scanned-wrap {
+  margin-top: 12px;
+  padding: 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.scanned-head {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--emerald);
+}
+
+.scanned-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.scanned-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 8px 10px;
+}
+
+.scanned-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.scanned-name {
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.scanned-sub {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.scanned-grams-input {
+  width: 68px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--emerald);
+  padding: 6px;
+  font-size: 16px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.items-header-actions {
+  display: flex;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.barcode-reader {
+  width: 100%;
+  min-height: 220px;
+  max-height: 280px;
+  border-radius: 14px;
+  overflow: hidden;
+  background: #05080f;
+  border: 1px solid var(--border);
+  margin: 10px 0 6px;
+}
+
+.barcode-reader video {
+  object-fit: cover;
+  border-radius: 12px;
 }
 
 /* Toast */
