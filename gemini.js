@@ -303,6 +303,19 @@ function buildPrompt({ mealType, userNote, imageCount, previousItems, correction
     return lines.join("\n");
   }
 
+  if (previousItems && previousItems.length > 0 && correctionNote && correctionNote.trim()) {
+    return [
+      "Du är en mycket noggrann dietist och livsmedelsexpert med specialkunskap om finska och svenska livsmedel.",
+      `Användaren vill uppdatera en befintlig måltid (${mealType}) utifrån en rättelse/kommentar.`,
+      `Tidigare ingredienslista: ${JSON.stringify(previousItems)}`,
+      `Användarens rättelse: "${correctionNote.trim()}"`,
+      "",
+      "- Returnera hela den uppdaterade ingredienslistan i 'items' med kcal och makron.",
+      "- Skriv ENBART matens korta namn i 'mealTitle' (upprepa INTE måltidstypen).",
+      outLangLine,
+    ].join("\n");
+  }
+
   const lines = [
     "Du är en mycket noggrann dietist och livsmedelsexpert med specialkunskap om finska och svenska livsmedel (bl.a. Valio, PROfeel, Arla, Kotimaista, Pirkka, Rainbow, Fazer, Vaasan, Lidl High Protein, Atria, HK samt Fineli näringsdatabas).",
     `Analysera ${imageCount} st bild(er) från användarens måltid (${mealType}).`,
@@ -398,12 +411,16 @@ export async function analyzeMealImages({
           (b.weighedItems && b.weighedItems.length > 0)
       )
     : null;
+  const hasRecalc =
+    Array.isArray(previousItems) &&
+    previousItems.length > 0 &&
+    Boolean(correctionNote && correctionNote.trim());
 
-  if (activeBuckets) {
+  if (activeBuckets && !hasRecalc) {
     if (activeBuckets.length === 0) {
       throw new Error("Lägg till minst en bild, skannad vara eller vägd ingrediens innan du analyserar.");
     }
-  } else if (!images || images.length === 0) {
+  } else if (!activeBuckets && !hasRecalc && (!images || images.length === 0)) {
     throw new Error("Lägg till minst en bild innan du kör AI-analys.");
   }
 
@@ -414,13 +431,13 @@ export async function analyzeMealImages({
     previousItems,
     correctionNote,
     scannedProducts,
-    buckets: activeBuckets,
+    buckets: activeBuckets && activeBuckets.length > 0 ? activeBuckets : null,
     stagedRecipeNames,
     lang,
   });
 
   const parts = [{ text: prompt }];
-  if (activeBuckets) {
+  if (activeBuckets && activeBuckets.length > 0) {
     activeBuckets.forEach((b, bIdx) => {
       const lbl = b.label || `Omgång ${bIdx + 1}`;
       (b.images || []).forEach((img, idx) => {

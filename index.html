@@ -486,10 +486,10 @@
       <section class="tab-panel" id="tabSettings" data-tab="settings">
         <header class="view-header">
           <h1 class="view-title" data-i18n="settingsTitle">Inställningar</h1>
-          <span class="version-pill">v3.2</span>
+          <span class="version-pill">v3.3</span>
         </header>
 
-        <!-- Language Switcher -->
+        <!-- Language, Theme & Profile Name -->
         <div class="card lang-card">
           <div class="lang-row">
             <span class="acc-title" data-i18n="settingsLang">Språk / Kieli</span>
@@ -505,6 +505,21 @@
               <button type="button" class="mode-btn" id="themeLightBtn" data-theme-choice="light" data-i18n="themeLight">Ljust</button>
               <button type="button" class="mode-btn" id="themeDarkBtn" data-theme-choice="dark" data-i18n="themeDark">Mörkt</button>
             </div>
+          </div>
+          <div class="lang-row theme-row name-row">
+            <label class="acc-title" for="userNameInput" data-i18n="settingsName">Ditt namn</label>
+            <input type="text" id="userNameInput" class="input-field name-input" data-i18n-placeholder="settingsNamePlaceholder" placeholder="T.ex. Daniel" autocomplete="given-name">
+          </div>
+        </div>
+
+        <!-- Quick Drive Sync Card (always 1 tap away + timestamp) -->
+        <div class="card quick-sync-card">
+          <div class="quick-sync-row">
+            <div class="quick-sync-info">
+              <span class="acc-title" data-i18n="quickSyncTitle">Google Drive-synk</span>
+              <span class="helper-text" id="driveSyncStatusTop" style="margin-top:2px">Ej kopplad</span>
+            </div>
+            <button type="button" class="btn btn-primary" id="topDriveSyncBtn" data-i18n="syncNowBtn">Synka nu</button>
           </div>
         </div>
 
@@ -622,9 +637,9 @@
               <button type="button" class="mode-btn" id="fbKindBugBtn" data-fb-kind="bug" data-i18n="feedbackKindBug">Bugg</button>
             </div>
           </div>
-          <div class="feedback-input-row">
-            <input type="text" id="feedbackInput" class="input-field input-compact" data-i18n-placeholder="feedbackPlaceholder" placeholder="T.ex. Skulle vilja ha snabblogg för kaffe...">
-            <button type="button" class="btn btn-primary btn-sm" id="saveFeedbackBtn" data-i18n="saveFeedbackBtn">Spara</button>
+          <div class="feedback-form-stack">
+            <textarea id="feedbackInput" class="input-field feedback-textarea" rows="3" data-i18n-placeholder="feedbackPlaceholder" placeholder="T.ex. Skulle vilja ha snabblogg för kaffe..."></textarea>
+            <button type="button" class="btn btn-primary btn-full" id="saveFeedbackBtn" data-i18n="saveFeedbackNoteBtn">Spara anteckning</button>
           </div>
           <div id="feedbackList" class="feedback-list"></div>
         </div>

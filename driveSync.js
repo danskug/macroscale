@@ -186,6 +186,7 @@ export async function syncWithGoogleDrive({ clientId, getLocalState, applyMerged
 
   const mergedDayModes = { ...(remote?.dayModes || {}), ...(local.dayModes || {}) };
   const mergedTargets = local.targets || remote?.targets;
+  const mergedUserName = (local.userName || "").trim() || (remote?.userName || "").trim();
 
   const syncedAt = new Date().toISOString();
 
@@ -200,6 +201,7 @@ export async function syncWithGoogleDrive({ clientId, getLocalState, applyMerged
     deletedFavIds: Array.from(deletedFavIds),
     deletedRecipeIds: Array.from(deletedRecipeIds),
     deletedFeedbackIds: Array.from(deletedFeedbackIds),
+    userName: mergedUserName,
     targets: mergedTargets,
     syncedAt,
   });
@@ -208,6 +210,7 @@ export async function syncWithGoogleDrive({ clientId, getLocalState, applyMerged
   const uploadPayload = {
     app: "MacroScale",
     syncedAt,
+    userName: mergedUserName,
     targets: mergedTargets,
     dayModes: mergedDayModes,
     deletedMealIds: Array.from(deletedMealIds),

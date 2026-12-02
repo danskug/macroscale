@@ -11,6 +11,7 @@ const RETIRED_MODELS = new Set(["gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.
 export const DEFAULT_SETTINGS = {
   language: "sv",
   theme: "auto",
+  userName: "",
   apiKey: "",
   model: "gemini-3.5-flash-lite",
   googleClientId: "",
@@ -43,6 +44,7 @@ export function getSettings() {
     return {
       language: parsed.language === "fi" ? "fi" : "sv",
       theme,
+      userName: typeof parsed.userName === "string" ? parsed.userName.trim() : "",
       apiKey: typeof parsed.apiKey === "string" ? parsed.apiKey : "",
       model,
       googleClientId: typeof parsed.googleClientId === "string" ? parsed.googleClientId : "",
@@ -60,6 +62,7 @@ export function saveSettings(next) {
   const merged = {
     language: next.language === "fi" ? "fi" : "sv",
     theme,
+    userName: typeof next.userName === "string" ? next.userName.trim() : "",
     apiKey: typeof next.apiKey === "string" ? next.apiKey.trim() : "",
     model: next.model || DEFAULT_SETTINGS.model,
     googleClientId: typeof next.googleClientId === "string" ? next.googleClientId.trim() : "",
@@ -275,7 +278,7 @@ export function logAppError(category, errOrMsg, meta = {}) {
       id: `err_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       ts: Date.now(),
       iso: new Date().toISOString(),
-      version: "3.0",
+      version: "3.3",
       category: String(category || "app").slice(0, 32),
       code: sanitizeErrorText(errOrMsg?.name || meta?.code || ""),
       message: sanitizeErrorText(msg),
@@ -316,7 +319,8 @@ export function saveFeedbackItem({ kind = "idea", text }) {
     id: `fb_${now}_${Math.random().toString(36).slice(2, 7)}`,
     kind: kind === "bug" ? "bug" : "idea",
     text: clean.slice(0, 1000),
-    appVersion: "3.0",
+    status: "open",
+    appVersion: "3.3",
     createdAt: now,
     updatedAt: now,
   };
@@ -481,6 +485,7 @@ export async function getSyncSnapshot() {
     deletedFavIds: del.favorites,
     deletedRecipeIds: del.recipes,
     deletedFeedbackIds: del.feedback,
+    userName: settings.userName || "",
     targets: {
       rest: settings.restTargets,
       training: settings.trainingTargets,
@@ -499,6 +504,7 @@ export async function applySyncedState({
   deletedFavIds,
   deletedRecipeIds,
   deletedFeedbackIds,
+  userName,
   targets,
   syncedAt,
 }) {
@@ -545,6 +551,7 @@ export async function applySyncedState({
   const cur = getSettings();
   saveSettings({
     ...cur,
+    userName: typeof userName === "string" && userName.trim() ? userName.trim() : cur.userName,
     lastDriveSync: syncedAt || new Date().toISOString(),
     restTargets: targets?.rest || cur.restTargets,
     trainingTargets: targets?.training || cur.trainingTargets,

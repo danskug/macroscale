@@ -264,6 +264,8 @@ function updateTodayHeader(dateKey) {
     else if (h >= 10 && h <= 16) heading = t("greetDay");
     else if (h >= 17 && h <= 22) heading = t("greetEvening");
     else heading = t("greetNight");
+    const name = (getSettings().userName || "").trim();
+    if (name) heading = `${heading}, ${name}`;
   } else if (dateKey === yestKey) {
     heading = t("yesterdayLabel");
   }
@@ -1340,6 +1342,7 @@ async function renderSettingsTab() {
   document.getElementById("themeDarkBtn").classList.toggle("active", theme === "dark");
 
   document.getElementById("apiKeyInput").value = s.apiKey || "";
+  document.getElementById("userNameInput").value = s.userName || "";
   document.getElementById("modelSelect").value = s.model || "gemini-3.5-flash-lite";
   document.getElementById("googleClientIdInput").value = s.googleClientId || "";
 
@@ -1390,34 +1393,51 @@ async function renderSettingsTab() {
   renderErrorLogList();
 }
 
+function renderFeedbackRowHtml(item, archived = false) {
+  const loc = getLocale();
+  const kind = item.kind === "bug" ? "bug" : "idea";
+  const badgeLbl = kind === "bug" ? t("feedbackKindBug") : t("feedbackKindIdea");
+  const rawTs = item.archivedAt || item.createdAt || item.updatedAt;
+  const dtStr = rawTs
+    ? new Date(rawTs).toLocaleDateString(loc, { month: "short", day: "numeric" })
+    : "";
+  const statusBadge = archived
+    ? `<span class="feedback-done-badge">✓ ${escapeHtml(item.doneVersion ? `v${item.doneVersion}` : t("doneTag"))}</span>`
+    : `<span class="feedback-kind-tag feedback-kind-${kind}">${escapeHtml(badgeLbl)}</span>`;
+  return `
+  <div class="feedback-row${archived ? " is-archived" : ""}">
+    <div class="feedback-meta">
+      ${statusBadge}
+      <span class="feedback-text">${escapeHtml(item.text)}</span>
+      ${dtStr ? `<span class="feedback-date">${escapeHtml(dtStr)}</span>` : ""}
+    </div>
+    <button type="button" class="text-btn" style="color:var(--rose)" data-del-feedback="${escapeHtml(item.id)}" aria-label="×">×</button>
+  </div>`;
+}
+
 function renderFeedbackList() {
   const listEl = document.getElementById("feedbackList");
   if (!listEl) return;
   const items = getFeedbackItems();
-  if (items.length === 0) {
+  const openItems = items.filter((it) => it.status !== "done");
+  const archivedItems = items.filter((it) => it.status === "done");
+
+  if (openItems.length === 0 && archivedItems.length === 0) {
     listEl.innerHTML = `<p class="helper-text">${escapeHtml(t("feedbackEmpty"))}</p>`;
     return;
   }
-  const loc = getLocale();
-  listEl.innerHTML = items
-    .map((item) => {
-      const kind = item.kind === "bug" ? "bug" : "idea";
-      const badgeLbl = kind === "bug" ? t("feedbackKindBug") : t("feedbackKindIdea");
-      const rawTs = item.createdAt || item.updatedAt;
-      const dtStr = rawTs
-        ? new Date(rawTs).toLocaleDateString(loc, { month: "short", day: "numeric" })
-        : "";
-      return `
-      <div class="feedback-row">
-        <div class="feedback-meta">
-          <span class="feedback-kind-tag feedback-kind-${kind}">${escapeHtml(badgeLbl)}</span>
-          <span class="feedback-text">${escapeHtml(item.text)}</span>
-          ${dtStr ? `<span class="feedback-date">${escapeHtml(dtStr)}</span>` : ""}
-        </div>
-        <button type="button" class="text-btn" style="color:var(--rose)" data-del-feedback="${escapeHtml(item.id)}" aria-label="×">×</button>
-      </div>`;
-    })
-    .join("");
+
+  let html = openItems.map((it) => renderFeedbackRowHtml(it, false)).join("");
+  if (archivedItems.length > 0) {
+    html += `
+    <details class="feedback-archive-details">
+      <summary>${escapeHtml(t("archivedIdeasHeading", { n: archivedItems.length }))}</summary>
+      <div class="feedback-archive-list">
+        ${archivedItems.map((it) => renderFeedbackRowHtml(it, true)).join("")}
+      </div>
+    </details>`;
+  }
+  listEl.innerHTML = html;
 }
 
 function renderErrorLogList() {
@@ -2468,8 +2488,10 @@ function updateDriveStatusLabels(settings = getSettings()) {
       : t("driveNotLinked");
   const w = document.getElementById("driveSyncStatusWeek");
   const st = document.getElementById("driveSyncStatusSettings");
+  const top = document.getElementById("driveSyncStatusTop");
   if (w) w.textContent = txt;
   if (st) st.textContent = txt;
+  if (top) top.textContent = txt;
 }
 
 async function runDriveSync() {
@@ -2482,8 +2504,10 @@ async function runDriveSync() {
   }
   const weekBtn = document.getElementById("weekDriveSyncBtn");
   const setBtn = document.getElementById("settingsDriveSyncBtn");
+  const topBtn = document.getElementById("topDriveSyncBtn");
   if (weekBtn) weekBtn.disabled = true;
   if (setBtn) setBtn.disabled = true;
+  if (topBtn) topBtn.disabled = true;
   showToast(t("syncingDrive"));
 
   try {
@@ -2505,6 +2529,7 @@ async function runDriveSync() {
   } finally {
     if (weekBtn) weekBtn.disabled = false;
     if (setBtn) setBtn.disabled = false;
+    if (topBtn) topBtn.disabled = false;
   }
 }
 
@@ -3033,6 +3058,19 @@ function initEvents() {
         if (el !== clickedCard) el.classList.remove("is-expanded");
       });
       clickedCard.classList.toggle("is-expanded", willOpen);
+      if (willOpen) {
+        requestAnimationFrame(() => {
+          const rect = clickedCard.getBoundingClientRect();
+          const navH = document.querySelector(".bottom-nav")?.offsetHeight || 64;
+          const maxBottom = window.innerHeight - navH - 14;
+          if (rect.bottom > maxBottom) {
+            const shift = Math.min(rect.bottom - maxBottom, Math.max(0, rect.top - 16));
+            if (shift > 0) window.scrollBy({ top: shift, behavior: "smooth" });
+          } else if (rect.top < 14) {
+            window.scrollBy({ top: rect.top - 14, behavior: "smooth" });
+          }
+        });
+      }
     }
   });
 
@@ -3930,8 +3968,24 @@ function initEvents() {
     showToast(t("feedbackSavedToast"));
   });
 
-  document.getElementById("feedbackInput").addEventListener("keydown", (e) => {
+  document.getElementById("userNameInput").addEventListener("change", (e) => {
+    const cur = getSettings();
+    saveSettings({ ...cur, userName: e.target.value.trim() });
+    renderToday();
+    showToast(t("nameSavedToast"));
+  });
+
+  document.getElementById("userNameInput").addEventListener("keydown", (e) => {
     if (e.key === "Enter") {
+      e.preventDefault();
+      e.currentTarget.blur();
+    }
+  });
+
+  document.getElementById("topDriveSyncBtn").addEventListener("click", runDriveSync);
+
+  document.getElementById("feedbackInput").addEventListener("keydown", (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
       e.preventDefault();
       document.getElementById("saveFeedbackBtn").click();
     }
