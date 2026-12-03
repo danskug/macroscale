@@ -25,9 +25,14 @@
             <h1 class="view-title today-greeting" id="todayHeading">Hej Daniel</h1>
           </div>
 
-          <div class="mode-switch" role="group" aria-label="Dagstyp">
-            <button type="button" class="mode-btn" id="modeRestBtn" data-mode="rest" data-i18n="modeRest">Vila</button>
-            <button type="button" class="mode-btn" id="modeTrainBtn" data-mode="training" data-i18n="modeTraining">Träning</button>
+          <div class="today-header-right">
+            <button type="button" class="today-sync-btn hidden" id="todayQuickSyncBtn" title="Synka till Google Drive" aria-label="Synka till Google Drive">
+              <svg class="svg-ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+            </button>
+            <div class="mode-switch" role="group" aria-label="Dagstyp">
+              <button type="button" class="mode-btn" id="modeRestBtn" data-mode="rest" data-i18n="modeRest">Vila</button>
+              <button type="button" class="mode-btn" id="modeTrainBtn" data-mode="training" data-i18n="modeTraining">Träning</button>
+            </div>
           </div>
         </header>
 
@@ -52,7 +57,7 @@
               </div>
               <div class="protein-hero">
                 <div class="protein-hero-head">
-                  <span class="hero-label" style="color:var(--emerald)" data-i18n="protein">Protein</span>
+                  <span class="hero-label macro-head-lbl" style="color:var(--macro-protein)"><svg class="macro-head-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 6.5L17.5 17.5"/><path d="M21 21l-1-1"/><path d="M3 3l1 1"/><path d="M18 22l4-4"/><path d="M2 6l4-4"/><path d="M3 10l7-7"/><path d="M14 21l7-7"/></svg><span data-i18n="protein">Protein</span></span>
                   <span class="macro-val" id="proteinVal">0 / 140 g</span>
                 </div>
                 <div class="bar-track bar-track-lg"><div class="bar-fill bar-protein" id="proteinBar"></div></div>
@@ -64,21 +69,21 @@
           <div class="mini-macros-row">
             <div class="mini-macro">
               <div class="mini-macro-head">
-                <span data-i18n="carbsShort">Kolh.</span>
+                <span class="macro-head-lbl"><svg class="macro-head-ico" style="color:var(--macro-carbs)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 22L16 8"/><path d="M3.47 12.53L5 11l1.53 1.53a3.5 3.5 0 0 1 0 4.94L5 19l-1.53-1.53a3.5 3.5 0 0 1 0-4.94Z"/><path d="M7.47 8.53L9 7l1.53 1.53a3.5 3.5 0 0 1 0 4.94L9 15l-1.53-1.53a3.5 3.5 0 0 1 0-4.94Z"/><path d="M11.47 4.53L13 3l1.53 1.53a3.5 3.5 0 0 1 0 4.94L13 11l-1.53-1.53a3.5 3.5 0 0 1 0-4.94Z"/></svg><span data-i18n="carbsShort">Kolh.</span></span>
                 <span id="carbsVal">0/245 g</span>
               </div>
               <div class="bar-track bar-track-sm"><div class="bar-fill bar-carbs" id="carbsBar"></div></div>
             </div>
             <div class="mini-macro">
               <div class="mini-macro-head">
-                <span data-i18n="fat">Fett</span>
+                <span class="macro-head-lbl"><svg class="macro-head-ico" style="color:var(--macro-fat)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg><span data-i18n="fat">Fett</span></span>
                 <span id="fatVal">0/75 g</span>
               </div>
               <div class="bar-track bar-track-sm"><div class="bar-fill bar-fat" id="fatBar"></div></div>
             </div>
             <div class="mini-macro">
               <div class="mini-macro-head">
-                <span data-i18n="fiber">Fiber</span>
+                <span class="macro-head-lbl"><svg class="macro-head-ico" style="color:var(--macro-fiber)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/></svg><span data-i18n="fiber">Fiber</span></span>
                 <span id="fiberVal">0/30 g</span>
               </div>
               <div class="bar-track bar-track-sm"><div class="bar-fill bar-fiber" id="fiberBar"></div></div>
@@ -236,10 +241,10 @@
           <!-- Live Meal Total Strip -->
           <div class="review-totals" id="reviewTotalsStrip">
             <div><strong id="revKcal">0</strong><span data-i18n="kcalUnit">kcal</span></div>
-            <div><strong id="revProtein">0 g</strong><span data-i18n="proteinUnit">protein</span></div>
-            <div><strong id="revCarbs">0 g</strong><span data-i18n="carbsUnit">kolh.</span></div>
-            <div><strong id="revFat">0 g</strong><span data-i18n="fatUnit">fett</span></div>
-            <div><strong id="revFiber">0 g</strong><span data-i18n="fiberUnit">fiber</span></div>
+            <div><strong id="revProtein">0 g</strong><span class="macro-head-lbl macro-lbl-center"><svg class="macro-head-ico" style="color:var(--macro-protein)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 6.5L17.5 17.5"/><path d="M21 21l-1-1"/><path d="M3 3l1 1"/><path d="M18 22l4-4"/><path d="M2 6l4-4"/><path d="M3 10l7-7"/><path d="M14 21l7-7"/></svg><span data-i18n="proteinUnit">protein</span></span></div>
+            <div><strong id="revCarbs">0 g</strong><span class="macro-head-lbl macro-lbl-center"><svg class="macro-head-ico" style="color:var(--macro-carbs)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 22L16 8"/><path d="M3.47 12.53L5 11l1.53 1.53a3.5 3.5 0 0 1 0 4.94L5 19l-1.53-1.53a3.5 3.5 0 0 1 0-4.94Z"/><path d="M7.47 8.53L9 7l1.53 1.53a3.5 3.5 0 0 1 0 4.94L9 15l-1.53-1.53a3.5 3.5 0 0 1 0-4.94Z"/><path d="M11.47 4.53L13 3l1.53 1.53a3.5 3.5 0 0 1 0 4.94L13 11l-1.53-1.53a3.5 3.5 0 0 1 0-4.94Z"/></svg><span data-i18n="carbsUnit">kolh.</span></span></div>
+            <div><strong id="revFat">0 g</strong><span class="macro-head-lbl macro-lbl-center"><svg class="macro-head-ico" style="color:var(--macro-fat)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg><span data-i18n="fatUnit">fett</span></span></div>
+            <div><strong id="revFiber">0 g</strong><span class="macro-head-lbl macro-lbl-center"><svg class="macro-head-ico" style="color:var(--macro-fiber)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/></svg><span data-i18n="fiberUnit">fiber</span></span></div>
           </div>
 
           <!-- Compact Ingredient Items -->
@@ -294,6 +299,21 @@
             </div>
           </div>
 
+          <div id="recipeCategoryChips" class="chips-scroll recipe-filter-chips"></div>
+
+          <div class="recipe-toolbar-row">
+            <select id="recipeSortSelect" class="unit-select recipe-sort-select" aria-label="Sortera recept">
+              <option value="recent" data-i18n="recipeSortRecent">Senast använt</option>
+              <option value="name" data-i18n="recipeSortName">A–Ö</option>
+              <option value="nutri" data-i18n="recipeSortNutri">Nutri-Score</option>
+              <option value="kcal" data-i18n="recipeSortKcal">Lägst kcal</option>
+            </select>
+            <div class="mode-switch recipe-view-toggle" role="group" aria-label="Vy">
+              <button type="button" class="mode-btn active" id="recipeViewCompactBtn" data-recipe-view="compact" data-i18n="recipeViewCompact">Lista</button>
+              <button type="button" class="mode-btn" id="recipeViewCardsBtn" data-recipe-view="cards" data-i18n="recipeViewCards">Kort</button>
+            </div>
+          </div>
+
           <div id="recipesList" class="recipes-list"></div>
         </div>
 
@@ -323,6 +343,16 @@
             <div class="recipe-weight-hint-row">
               <span class="muted-hint" id="recipeRawWeightHint">Råvikt: 0 g</span>
               <button type="button" class="text-btn" id="useRawWeightBtn" data-i18n="useRawWeightBtn">Använd råvikt</button>
+            </div>
+
+            <label class="field-label" data-i18n="recipeCategoriesLabel">Kategorier / taggar</label>
+            <div id="recipeTagsPicker" class="recipe-tags-picker"></div>
+
+            <div class="recipe-ai-fill-row">
+              <button type="button" class="btn btn-secondary btn-sm btn-full" id="recipeAiFillTextBtn">
+                <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.8L19.5 10l-5.6 1.2L12 17l-1.9-5.8L4.5 10l5.6-1.2L12 3z"/></svg>
+                <span id="recipeAiFillTextLabel" data-i18n="recipeAiFillBtn">Fyll i text med AI</span>
+              </button>
             </div>
 
             <label class="field-label" for="recipeNotesInput" data-i18n="recipeNotesLabel">Anteckning (valfritt)</label>
@@ -486,7 +516,7 @@
       <section class="tab-panel" id="tabSettings" data-tab="settings">
         <header class="view-header">
           <h1 class="view-title" data-i18n="settingsTitle">Inställningar</h1>
-          <span class="version-pill">v3.4</span>
+          <span class="version-pill">v3.5</span>
         </header>
 
         <!-- SECTION 1: Användare & mål -->
@@ -513,6 +543,20 @@
               <button type="button" class="mode-btn" id="themeDarkBtn" data-theme-choice="dark" data-i18n="themeDark">Mörkt</button>
             </div>
           </div>
+          <div class="lang-row accent-row">
+            <span class="acc-title" data-i18n="accentLightLabel">Accentfärg (ljust)</span>
+            <div class="accent-picker-wrap">
+              <div class="accent-swatches" id="accentLightSwatches"></div>
+              <input type="color" id="accentLightCustom" class="accent-color-custom" value="#1f8f3d" aria-label="Accentfärg ljust">
+            </div>
+          </div>
+          <div class="lang-row accent-row">
+            <span class="acc-title" data-i18n="accentDarkLabel">Accentfärg (mörkt)</span>
+            <div class="accent-picker-wrap">
+              <div class="accent-swatches" id="accentDarkSwatches"></div>
+              <input type="color" id="accentDarkCustom" class="accent-color-custom" value="#30d158" aria-label="Accentfärg mörkt">
+            </div>
+          </div>
         </div>
 
         <!-- Daily Targets -->
@@ -520,14 +564,14 @@
           <summary class="accordion-sum">
             <span class="acc-title" data-i18n="accTargetsTitle">Dagliga mål</span>
             <span class="acc-meta-wrap">
-              <span class="acc-status" id="accTargetsStatus">2300 / 2550 kcal</span>
+              <span class="acc-status" id="accTargetsStatus">2275 / 2515 kcal</span>
               <svg class="acc-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
             </span>
           </summary>
           <div class="accordion-body">
             <h3 class="subhead" style="margin-top:4px" data-i18n="restDayLabel">Vilodag</h3>
             <div class="target-grid">
-              <div><label class="mini-label" for="restKcal" data-i18n="kcalHeader">Kcal</label><input type="number" id="restKcal" class="input-field"></div>
+              <div><label class="mini-label"><span data-i18n="kcalHeader">Kcal</span> (<span data-i18n="autoTag">Auto</span>)</label><input type="number" id="restKcal" class="input-field input-readonly" readonly></div>
               <div><label class="mini-label" for="restProtein" data-i18n="protein">Protein</label><input type="number" id="restProtein" class="input-field"></div>
               <div><label class="mini-label" for="restCarbs" data-i18n="carbsHeader">Kolh.</label><input type="number" id="restCarbs" class="input-field"></div>
               <div><label class="mini-label" for="restFat" data-i18n="fatHeader">Fett</label><input type="number" id="restFat" class="input-field"></div>
@@ -536,12 +580,14 @@
 
             <h3 class="subhead" data-i18n="trainDayLabel">Träningsdag</h3>
             <div class="target-grid">
-              <div><label class="mini-label" for="trainKcal" data-i18n="kcalHeader">Kcal</label><input type="number" id="trainKcal" class="input-field"></div>
+              <div><label class="mini-label"><span data-i18n="kcalHeader">Kcal</span> (<span data-i18n="autoTag">Auto</span>)</label><input type="number" id="trainKcal" class="input-field input-readonly" readonly></div>
               <div><label class="mini-label" for="trainProtein" data-i18n="protein">Protein</label><input type="number" id="trainProtein" class="input-field"></div>
               <div><label class="mini-label" for="trainCarbs" data-i18n="carbsHeader">Kolh.</label><input type="number" id="trainCarbs" class="input-field"></div>
               <div><label class="mini-label" for="trainFat" data-i18n="fatHeader">Fett</label><input type="number" id="trainFat" class="input-field"></div>
               <div><label class="mini-label" for="trainFiber" data-i18n="fiberHeader">Fiber</label><input type="number" id="trainFiber" class="input-field"></div>
             </div>
+
+            <p class="helper-text" data-i18n="targetsAutoHint">Kalorimålet räknas automatiskt från makrona (4×P + 4×K + 9×F + 2×Fib).</p>
 
             <div class="btn-pair">
               <button type="button" class="btn btn-primary" id="saveTargetsBtn" data-i18n="saveTargetsBtn">Spara mål</button>
@@ -668,6 +714,7 @@
               <button type="button" class="btn btn-secondary btn-sm" id="copyErrorLogBtn" data-i18n="copyLogBtn">Kopiera logg</button>
               <button type="button" class="btn btn-ghost btn-sm" id="clearErrorLogBtn" data-i18n="clearLogBtn">Rensa logg</button>
             </div>
+            <p class="helper-text" style="margin-top:8px" data-i18n="errorLogSyncHint">Felloggen synkas automatiskt till Google Drive vid synkronisering.</p>
           </div>
         </details>
 
@@ -683,33 +730,33 @@
         </div>
       </section>
     </main>
-
-    <!-- Bottom Navigation -->
-    <nav class="bottom-nav" aria-label="Huvudmeny">
-      <button type="button" class="nav-btn active" data-nav="today">
-        <svg class="nav-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg>
-        <span class="nav-label" data-i18n="navToday">Idag</span>
-      </button>
-      <button type="button" class="nav-btn" data-nav="week">
-        <svg class="nav-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
-        <span class="nav-label" data-i18n="navWeek">Vecka</span>
-      </button>
-      <button type="button" class="nav-btn nav-btn-center" data-nav="log">
-        <span class="nav-add-circle" aria-hidden="true">
-          <svg class="nav-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-        </span>
-        <span class="nav-label" data-i18n="navLog">Logga</span>
-      </button>
-      <button type="button" class="nav-btn" data-nav="recipes">
-        <svg class="nav-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
-        <span class="nav-label" data-i18n="navRecipes">Recept</span>
-      </button>
-      <button type="button" class="nav-btn" data-nav="settings">
-        <svg class="nav-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-        <span class="nav-label" data-i18n="navSettings">Inställn.</span>
-      </button>
-    </nav>
   </div>
+
+  <!-- Bottom Navigation (direct body child for stable iOS fixed positioning) -->
+  <nav class="bottom-nav" aria-label="Huvudmeny">
+    <button type="button" class="nav-btn active" data-nav="today">
+      <svg class="nav-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg>
+      <span class="nav-label" data-i18n="navToday">Idag</span>
+    </button>
+    <button type="button" class="nav-btn" data-nav="week">
+      <svg class="nav-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+      <span class="nav-label" data-i18n="navWeek">Vecka</span>
+    </button>
+    <button type="button" class="nav-btn nav-btn-center" data-nav="log">
+      <span class="nav-add-circle" aria-hidden="true">
+        <svg class="nav-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      </span>
+      <span class="nav-label" data-i18n="navLog">Logga</span>
+    </button>
+    <button type="button" class="nav-btn" data-nav="recipes">
+      <svg class="nav-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+      <span class="nav-label" data-i18n="navRecipes">Recept</span>
+    </button>
+    <button type="button" class="nav-btn" data-nav="settings">
+      <svg class="nav-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      <span class="nav-label" data-i18n="navSettings">Inställn.</span>
+    </button>
+  </nav>
 
   <!-- Calendar Modal -->
   <div class="modal-backdrop hidden" id="calendarModal" role="dialog" aria-modal="true" aria-labelledby="calMonthLabel">
@@ -758,7 +805,13 @@
         <div class="laser-line" aria-hidden="true"></div>
       </div>
       <p class="helper-text" id="barcodeStatus">Startar kamera...</p>
-      <button type="button" class="btn btn-secondary btn-full btn-sm" id="barcodeSnapAiBtn" style="margin-top:8px" data-i18n="readDigitsAiBtn">Läs av siffror med AI</button>
+      <div class="btn-pair" style="margin-top:8px">
+        <button type="button" class="btn btn-secondary btn-sm" id="barcodeSnapAiBtn" data-i18n="readDigitsAiBtn">Läs av siffror med AI</button>
+        <button type="button" class="btn btn-primary btn-sm" id="barcodePhotoProductBtn">
+          <svg class="svg-ico-sm" style="opacity:1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+          <span data-i18n="photoProductAiBtn">Fota burk / produkt med AI</span>
+        </button>
+      </div>
       <div class="recalc-row" style="margin-top:10px">
         <input type="text" inputmode="numeric" id="manualEanInput" class="input-field" data-i18n-placeholder="manualEanPlaceholder" placeholder="Eller skriv EAN-kod manuellt...">
         <button type="button" class="btn btn-secondary" id="manualEanBtn" data-i18n="fetchBtn">Hämta</button>
@@ -808,10 +861,10 @@
 
       <div class="review-totals" style="margin-top:14px">
         <div><strong id="baKcal">0</strong><span data-i18n="kcalUnit">kcal</span></div>
-        <div><strong id="baProtein">0 g</strong><span data-i18n="proteinUnit">protein</span></div>
-        <div><strong id="baCarbs">0 g</strong><span data-i18n="carbsUnit">kolh.</span></div>
-        <div><strong id="baFat">0 g</strong><span data-i18n="fatUnit">fett</span></div>
-        <div><strong id="baFiber">0 g</strong><span data-i18n="fiberUnit">fiber</span></div>
+        <div><strong id="baProtein">0 g</strong><span class="macro-head-lbl macro-lbl-center"><svg class="macro-head-ico" style="color:var(--macro-protein)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 6.5L17.5 17.5"/><path d="M21 21l-1-1"/><path d="M3 3l1 1"/><path d="M18 22l4-4"/><path d="M2 6l4-4"/><path d="M3 10l7-7"/><path d="M14 21l7-7"/></svg><span data-i18n="proteinUnit">protein</span></span></div>
+        <div><strong id="baCarbs">0 g</strong><span class="macro-head-lbl macro-lbl-center"><svg class="macro-head-ico" style="color:var(--macro-carbs)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 22L16 8"/><path d="M3.47 12.53L5 11l1.53 1.53a3.5 3.5 0 0 1 0 4.94L5 19l-1.53-1.53a3.5 3.5 0 0 1 0-4.94Z"/><path d="M7.47 8.53L9 7l1.53 1.53a3.5 3.5 0 0 1 0 4.94L9 15l-1.53-1.53a3.5 3.5 0 0 1 0-4.94Z"/><path d="M11.47 4.53L13 3l1.53 1.53a3.5 3.5 0 0 1 0 4.94L13 11l-1.53-1.53a3.5 3.5 0 0 1 0-4.94Z"/></svg><span data-i18n="carbsUnit">kolh.</span></span></div>
+        <div><strong id="baFat">0 g</strong><span class="macro-head-lbl macro-lbl-center"><svg class="macro-head-ico" style="color:var(--macro-fat)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg><span data-i18n="fatUnit">fett</span></span></div>
+        <div><strong id="baFiber">0 g</strong><span class="macro-head-lbl macro-lbl-center"><svg class="macro-head-ico" style="color:var(--macro-fiber)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/></svg><span data-i18n="fiberUnit">fiber</span></span></div>
       </div>
 
       <p class="helper-text" id="baGramsHint" style="text-align:center;margin-top:8px"></p>
@@ -832,7 +885,7 @@
   <div class="modal-backdrop hidden" id="cameraModal" role="dialog" aria-modal="true" aria-label="Seriekamera">
     <div class="modal-sheet camera-sheet">
       <div class="card-title-row">
-        <h3 class="cal-month-title" data-i18n="cameraTitle">Ta bilder i följd</h3>
+        <h3 class="cal-month-title" id="cameraModalTitle" data-i18n="cameraTitle">Ta bilder i följd</h3>
         <button type="button" class="icon-circle-btn" id="camCloseBtn" aria-label="Stäng kamera">
           <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
         </button>
@@ -887,10 +940,10 @@
 
       <div class="review-totals" style="margin-top:14px">
         <div><strong id="rlKcal">0</strong><span data-i18n="kcalUnit">kcal</span></div>
-        <div><strong id="rlProtein">0g</strong><span data-i18n="proteinUnit">protein</span></div>
-        <div><strong id="rlCarbs">0g</strong><span data-i18n="carbsUnit">kolh.</span></div>
-        <div><strong id="rlFat">0g</strong><span data-i18n="fatUnit">fett</span></div>
-        <div><strong id="rlFiber">0g</strong><span data-i18n="fiberUnit">fiber</span></div>
+        <div><strong id="rlProtein">0 g</strong><span class="macro-head-lbl macro-lbl-center"><svg class="macro-head-ico" style="color:var(--macro-protein)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 6.5L17.5 17.5"/><path d="M21 21l-1-1"/><path d="M3 3l1 1"/><path d="M18 22l4-4"/><path d="M2 6l4-4"/><path d="M3 10l7-7"/><path d="M14 21l7-7"/></svg><span data-i18n="proteinUnit">protein</span></span></div>
+        <div><strong id="rlCarbs">0 g</strong><span class="macro-head-lbl macro-lbl-center"><svg class="macro-head-ico" style="color:var(--macro-carbs)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 22L16 8"/><path d="M3.47 12.53L5 11l1.53 1.53a3.5 3.5 0 0 1 0 4.94L5 19l-1.53-1.53a3.5 3.5 0 0 1 0-4.94Z"/><path d="M7.47 8.53L9 7l1.53 1.53a3.5 3.5 0 0 1 0 4.94L9 15l-1.53-1.53a3.5 3.5 0 0 1 0-4.94Z"/><path d="M11.47 4.53L13 3l1.53 1.53a3.5 3.5 0 0 1 0 4.94L13 11l-1.53-1.53a3.5 3.5 0 0 1 0-4.94Z"/></svg><span data-i18n="carbsUnit">kolh.</span></span></div>
+        <div><strong id="rlFat">0 g</strong><span class="macro-head-lbl macro-lbl-center"><svg class="macro-head-ico" style="color:var(--macro-fat)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg><span data-i18n="fatUnit">fett</span></span></div>
+        <div><strong id="rlFiber">0 g</strong><span class="macro-head-lbl macro-lbl-center"><svg class="macro-head-ico" style="color:var(--macro-fiber)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/></svg><span data-i18n="fiberUnit">fiber</span></span></div>
       </div>
 
       <p class="helper-text" id="recipeLogRatioText" style="text-align:center;margin-top:8px"></p>
@@ -922,6 +975,13 @@
   <div class="toast hidden" id="toastBox" role="status" aria-live="polite">
     <span id="toastMsg"></span>
     <button type="button" class="toast-undo-btn hidden" id="toastUndoBtn">Ångra</button>
+  </div>
+
+  <!-- Portrait Lock Overlay (mobile landscape) -->
+  <div class="portrait-lock-overlay" id="portraitLockOverlay" aria-hidden="true">
+    <svg class="portrait-lock-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2" width="10" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
+    <strong data-i18n="portraitLockTitle">Stående läge</strong>
+    <p data-i18n="portraitLockBody">Vrid telefonen till stående läge för att använda MacroScale.</p>
   </div>
 
   <script type="module" src="./app.js"></script>

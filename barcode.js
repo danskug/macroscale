@@ -191,11 +191,13 @@ export async function lookupBarcode(rawCode, lang = "sv") {
   const url = `https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(ean)}.json?fields=${fields}`;
   const res = await fetch(url);
   if (res.status === 404) {
-    throw new Error(
+    const err = new Error(
       lang === "fi"
-        ? `Viivakoodia (${ean}) ei löytynyt Open Food Factsista – kuvaa ravintoarvomerkintä niin tekoäly lukee sen.`
-        : `Streckkoden (${ean}) hittades inte i Open Food Facts – fota näringsetiketten istället så läser AI av den.`
+        ? `Viivakoodia (${ean}) ei löytynyt Open Food Factsista – kuvaa purkki tai ravintoarvomerkintä niin tekoäly lukee sen.`
+        : `Streckkoden (${ean}) hittades inte i Open Food Facts – fota burken eller näringsetiketten så läser AI av den.`
     );
+    err.code = "NOT_FOUND";
+    throw err;
   }
   if (!res.ok) {
     throw new Error(
@@ -207,11 +209,13 @@ export async function lookupBarcode(rawCode, lang = "sv") {
 
   const data = await res.json();
   if (data.status !== 1 || !data.product) {
-    throw new Error(
+    const err = new Error(
       lang === "fi"
-        ? `Viivakoodia (${ean}) ei löytynyt Open Food Factsista – kuvaa ravintoarvomerkintä niin tekoäly lukee sen.`
-        : `Streckkoden (${ean}) hittades inte i Open Food Facts – fota näringsetiketten istället så läser AI av den.`
+        ? `Viivakoodia (${ean}) ei löytynyt Open Food Factsista – kuvaa purkki tai ravintoarvomerkintä niin tekoäly lukee sen.`
+        : `Streckkoden (${ean}) hittades inte i Open Food Facts – fota burken eller näringsetiketten så läser AI av den.`
     );
+    err.code = "NOT_FOUND";
+    throw err;
   }
 
   const p = data.product;
@@ -261,6 +265,22 @@ export async function lookupBarcode(rawCode, lang = "sv") {
   writeCache(cache);
   recordRecentBarcode(product);
   return product;
+}
+
+export function cacheCustomBarcodeProduct(ean, product) {
+  if (!product) return;
+  const cleanEan = String(ean || "").replace(/\D/g, "");
+  const normalized = {
+    ...product,
+    ean: cleanEan.length >= 7 ? cleanEan : (product.ean || `ai_${Date.now()}`),
+    nutriscore: normalizeNutriscore(product.nutriscore),
+  };
+  if (cleanEan.length >= 7) {
+    const cache = readCache();
+    cache[cleanEan] = normalized;
+    writeCache(cache);
+  }
+  recordRecentBarcode(normalized);
 }
 
 export function getBarcodeVideoEl(elementId = "barcodeReader") {

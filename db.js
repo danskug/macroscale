@@ -5,12 +5,31 @@ const DB_VERSION = 2;
 const SETTINGS_KEY = "macroscale_settings_v1";
 const DELETED_KEY = "macroscale_deleted_v1";
 const ERROR_LOG_KEY = "macroscale_error_log_v1";
+const ERROR_LOG_CLEARED_KEY = "macroscale_error_log_cleared_v1";
 const FEEDBACK_KEY = "macroscale_feedback_v1";
 const RETIRED_MODELS = new Set(["gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.0-flash"]);
+
+export const APP_VERSION = "3.5";
+
+function sanitizeHexColor(val, fallback) {
+  const s = String(val || "").trim();
+  return /^#[0-9a-fA-F]{6}$/.test(s) ? s.toLowerCase() : fallback;
+}
+
+export function computeKcalFromMacros({ protein = 0, carbs = 0, fat = 0, fiber = 0 } = {}) {
+  return Math.round(
+    (Number(protein) || 0) * 4 +
+      (Number(carbs) || 0) * 4 +
+      (Number(fat) || 0) * 9 +
+      (Number(fiber) || 0) * 2
+  );
+}
 
 export const DEFAULT_SETTINGS = {
   language: "sv",
   theme: "auto",
+  accentDark: "#30d158",
+  accentLight: "#1f8f3d",
   userName: "",
   userNameUpdatedAt: 0,
   apiKey: "",
@@ -18,14 +37,14 @@ export const DEFAULT_SETTINGS = {
   googleClientId: "",
   lastDriveSync: "",
   restTargets: {
-    kcal: 2300,
+    kcal: 2275,
     protein: 140,
     carbs: 245,
     fat: 75,
     fiber: 30,
   },
   trainingTargets: {
-    kcal: 2550,
+    kcal: 2515,
     protein: 140,
     carbs: 305,
     fat: 75,
@@ -45,6 +64,8 @@ export function getSettings() {
     return {
       language: parsed.language === "fi" ? "fi" : "sv",
       theme,
+      accentDark: sanitizeHexColor(parsed.accentDark, DEFAULT_SETTINGS.accentDark),
+      accentLight: sanitizeHexColor(parsed.accentLight, DEFAULT_SETTINGS.accentLight),
       userName: typeof parsed.userName === "string" ? parsed.userName.trim() : "",
       userNameUpdatedAt: Number(parsed.userNameUpdatedAt) || 0,
       apiKey: typeof parsed.apiKey === "string" ? parsed.apiKey : "",
@@ -64,6 +85,8 @@ export function saveSettings(next) {
   const merged = {
     language: next.language === "fi" ? "fi" : "sv",
     theme,
+    accentDark: sanitizeHexColor(next.accentDark, DEFAULT_SETTINGS.accentDark),
+    accentLight: sanitizeHexColor(next.accentLight, DEFAULT_SETTINGS.accentLight),
     userName: typeof next.userName === "string" ? next.userName.trim() : "",
     userNameUpdatedAt: Number(next.userNameUpdatedAt) || 0,
     apiKey: typeof next.apiKey === "string" ? next.apiKey.trim() : "",
@@ -265,6 +288,23 @@ function sanitizeErrorText(str) {
     .slice(0, 300);
 }
 
+export function getErrorLogClearedAt() {
+  try {
+    return Number(localStorage.getItem(ERROR_LOG_CLEARED_KEY)) || 0;
+  } catch {
+    return 0;
+  }
+}
+
+export function setErrorLogClearedAt(ts) {
+  try {
+    const val = Number(ts) || 0;
+    if (val > 0) localStorage.setItem(ERROR_LOG_CLEARED_KEY, String(val));
+  } catch {
+    // ignore
+  }
+}
+
 export function getErrorLog() {
   try {
     const raw = JSON.parse(localStorage.getItem(ERROR_LOG_KEY) || "[]");
@@ -281,7 +321,7 @@ export function logAppError(category, errOrMsg, meta = {}) {
       id: `err_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       ts: Date.now(),
       iso: new Date().toISOString(),
-      version: "3.4",
+      version: APP_VERSION,
       category: String(category || "app").slice(0, 32),
       code: sanitizeErrorText(errOrMsg?.name || meta?.code || ""),
       message: sanitizeErrorText(msg),
@@ -298,6 +338,7 @@ export function logAppError(category, errOrMsg, meta = {}) {
 export function clearErrorLog() {
   try {
     localStorage.removeItem(ERROR_LOG_KEY);
+    setErrorLogClearedAt(Date.now());
   } catch {
     // ignore
   }
@@ -323,7 +364,7 @@ export function saveFeedbackItem({ kind = "idea", text }) {
     kind: kind === "bug" ? "bug" : "idea",
     text: clean.slice(0, 1000),
     status: "open",
-    appVersion: "3.4",
+    appVersion: APP_VERSION,
     createdAt: now,
     updatedAt: now,
   };
@@ -502,12 +543,15 @@ export async function getSyncSnapshot() {
     dayModes,
     feedbackItems: getFeedbackItems(),
     errorLog: getErrorLog(),
+    errorLogClearedAt: getErrorLogClearedAt(),
     deletedMealIds: del.meals,
     deletedFavIds: del.favorites,
     deletedRecipeIds: del.recipes,
     deletedFeedbackIds: del.feedback,
     userName: settings.userName || "",
     userNameUpdatedAt: settings.userNameUpdatedAt || 0,
+    accentDark: settings.accentDark,
+    accentLight: settings.accentLight,
     targets: {
       rest: settings.restTargets,
       training: settings.trainingTargets,
@@ -521,6 +565,7 @@ export async function applySyncedState({
   recipes,
   feedbackItems,
   errorLog,
+  errorLogClearedAt,
   dayModes,
   deletedMealIds,
   deletedFavIds,
@@ -528,6 +573,8 @@ export async function applySyncedState({
   deletedFeedbackIds,
   userName,
   userNameUpdatedAt,
+  accentDark,
+  accentLight,
   targets,
   syncedAt,
 }) {
@@ -570,6 +617,9 @@ export async function applySyncedState({
   if (Array.isArray(errorLog)) {
     localStorage.setItem(ERROR_LOG_KEY, JSON.stringify(errorLog.slice(0, 120)));
   }
+  if (Number(errorLogClearedAt) > 0) {
+    setErrorLogClearedAt(Number(errorLogClearedAt));
+  }
 
   const cur = getSettings();
   const incomingName = typeof userName === "string" ? userName.trim() : "";
@@ -581,6 +631,8 @@ export async function applySyncedState({
     ...cur,
     userName: shouldTakeIncomingName ? incomingName : cur.userName,
     userNameUpdatedAt: shouldTakeIncomingName ? incomingNameTs : localNameTs,
+    accentDark: sanitizeHexColor(accentDark, cur.accentDark),
+    accentLight: sanitizeHexColor(accentLight, cur.accentLight),
     lastDriveSync: syncedAt || new Date().toISOString(),
     restTargets: targets?.rest || cur.restTargets,
     trainingTargets: targets?.training || cur.trainingTargets,

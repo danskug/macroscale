@@ -30,6 +30,11 @@ export const STRINGS = {
     greetDay: "Hej",
     greetEvening: "Godkväll",
     greetNight: "Godnatt",
+    greetingsMorning: ["Godmorgon", "Morgon", "Morjens", "Moro", "Hej", "Halloj"],
+    greetingsDay: ["Morjens", "Morientes", "Tja", "Moro", "Hej", "Halloj", "Tjena", "Hejsan", "Mors"],
+    greetingsEvening: ["Godkväll", "Morjens", "Morientes", "Tja", "Moro", "Halloj", "Hej", "Tjena"],
+    greetingsNight: ["Godnatt", "Tja", "Moro", "Hej"],
+    todaySyncTitle: "Över 3 dagar sedan synk – tryck för att synka",
     favBtn: "Favorit",
     editBtn: "Redigera",
     deleteBtn: "Ta bort",
@@ -305,6 +310,41 @@ export const STRINGS = {
     clearLogBtn: "Rensa logg",
     errorLogCopiedToast: "Fellogg kopierad",
     errorLogClearedToast: "Fellogg rensad",
+    errorLogSyncHint: "Felloggen synkas automatiskt till Google Drive vid synkronisering.",
+    showMoreIdeasBtn: "Visa fler ({n} till)",
+    showLessIdeasBtn: "Visa färre",
+    accentLightLabel: "Accentfärg (ljust)",
+    accentDarkLabel: "Accentfärg (mörkt)",
+    accentCustomTitle: "Egen färg",
+    targetsAutoHint: "Kalorimålet räknas automatiskt från makrona (4×P + 4×K + 9×F + 2×Fib).",
+    autoTag: "Auto",
+    photoProductAiBtn: "Fota burk / produkt med AI",
+    barcodeNotFoundOpenCamToast: "EAN hittades inte — fota burken eller etiketten så läser AI av den",
+    camProductTitle: "Fota produkt / etikett",
+    camProductHint: "Fota burken och/eller näringsdeklarationen, tryck sedan Analysera.",
+    camAnalyzeCountBtn: "Analysera ({n})",
+    analyzingProductToast: "AI läser av produkten...",
+    productAiAddedToast: "AI identifierade {name}",
+    recipeAiFillBtn: "Fyll i text med AI",
+    recipeAiFillingBtn: "Genererar text...",
+    recipeAiFilledToast: "AI fyllde i recepttexterna",
+    recipeCatAll: "Alla",
+    recipeCatStorkok: "Storkok",
+    recipeCatVarmratt: "Varmrätt",
+    recipeCatSoppa: "Soppa & gryta",
+    recipeCatFrukost: "Frukost",
+    recipeCatMellanmal: "Mellanmål",
+    recipeCatSnabbt: "Snabbt",
+    recipeCategoriesLabel: "Kategorier / taggar",
+    recipeSortRecent: "Senast använt",
+    recipeSortName: "A–Ö",
+    recipeSortNutri: "Nutri-Score",
+    recipeSortKcal: "Lägst kcal",
+    recipeViewCompact: "Lista",
+    recipeViewCards: "Kort",
+    noRecipesInCategory: "Inga recept i denna kategori.",
+    portraitLockTitle: "Stående läge",
+    portraitLockBody: "Vrid telefonen till stående läge för att använda MacroScale.",
 
     // Toasts / status
     syncingDrive: "Synkar med Google Drive...",
@@ -401,6 +441,11 @@ export const STRINGS = {
     greetDay: "Moi",
     greetEvening: "Iltaa",
     greetNight: "Hyvää yötä",
+    greetingsMorning: ["Huomenta", "Morjens", "Moro", "Moi", "Moikka", "Terve"],
+    greetingsDay: ["Morjens", "Morientes", "Moro", "Moi", "Moikka", "Terve", "Heippa"],
+    greetingsEvening: ["Iltaa", "Morjens", "Morientes", "Moro", "Moi", "Moikka"],
+    greetingsNight: ["Hyvää yötä", "Moi", "Moro"],
+    todaySyncTitle: "Yli 3 päivää synkronoinnista – napauta synkataksesi",
     favBtn: "Suosikki",
     editBtn: "Muokkaa",
     deleteBtn: "Poista",
@@ -676,6 +721,41 @@ export const STRINGS = {
     clearLogBtn: "Tyhjennä loki",
     errorLogCopiedToast: "Virheloki kopioitu",
     errorLogClearedToast: "Virheloki tyhjennetty",
+    errorLogSyncHint: "Virheloki synkronoituu automaattisesti Google Driveen.",
+    showMoreIdeasBtn: "Näytä lisää ({n} lisää)",
+    showLessIdeasBtn: "Näytä vähemmän",
+    accentLightLabel: "Korostusväri (vaalea)",
+    accentDarkLabel: "Korostusväri (tumma)",
+    accentCustomTitle: "Oma väri",
+    targetsAutoHint: "Kaloritavoite lasketaan automaattisesti makroista (4×P + 4×H + 9×R + 2×K).",
+    autoTag: "Auto",
+    photoProductAiBtn: "Kuvaa purkki / tuote AI:lla",
+    barcodeNotFoundOpenCamToast: "EAN-koodia ei löytynyt — kuvaa purkki tai ravintoarvot niin AI lukee sen",
+    camProductTitle: "Kuvaa tuote / etiketti",
+    camProductHint: "Kuvaa purkki ja/tai ravintoarvotaulukko, paina sitten Analysoi.",
+    camAnalyzeCountBtn: "Analysoi ({n})",
+    analyzingProductToast: "AI tunnistaa tuotetta...",
+    productAiAddedToast: "AI tunnisti tuotteen: {name}",
+    recipeAiFillBtn: "Täytä tekstit AI:lla",
+    recipeAiFillingBtn: "Luodaan tekstiä...",
+    recipeAiFilledToast: "AI täytti reseptin tekstit",
+    recipeCatAll: "Kaikki",
+    recipeCatStorkok: "Meal prep",
+    recipeCatVarmratt: "Pääruoka",
+    recipeCatSoppa: "Keitto & pata",
+    recipeCatFrukost: "Aamiainen",
+    recipeCatMellanmal: "Välipala",
+    recipeCatSnabbt: "Nopea",
+    recipeCategoriesLabel: "Kategoriat / tunnisteet",
+    recipeSortRecent: "Viimeksi käytetty",
+    recipeSortName: "A–Ö",
+    recipeSortNutri: "Nutri-Score",
+    recipeSortKcal: "Vähiten kcal",
+    recipeViewCompact: "Lista",
+    recipeViewCards: "Kortit",
+    noRecipesInCategory: "Ei reseptejä tässä kategoriassa.",
+    portraitLockTitle: "Pystyasento",
+    portraitLockBody: "Käännä puhelin pystyasentoon käyttääksesi MacroScalea.",
 
     // Toasts / status
     syncingDrive: "Synkronoidaan Google Driven kanssa...",
@@ -772,10 +852,17 @@ export function getLocale() {
 export function t(key, vars = {}) {
   const dict = STRINGS[activeLang] || STRINGS.sv;
   let str = dict[key] ?? STRINGS.sv[key] ?? key;
+  if (Array.isArray(str)) return str;
   for (const [k, v] of Object.entries(vars)) {
     str = str.replaceAll(`{${k}}`, String(v));
   }
   return str;
+}
+
+export function getGreetingPool(key) {
+  const dict = STRINGS[activeLang] || STRINGS.sv;
+  const val = dict[key] ?? STRINGS.sv[key];
+  return Array.isArray(val) && val.length > 0 ? val : [String(val || "Hej")];
 }
 
 export function displayMealType(canonicalType) {

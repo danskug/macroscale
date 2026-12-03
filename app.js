@@ -1,5 +1,6 @@
 import {
   DEFAULT_SETTINGS,
+  computeKcalFromMacros,
   getSettings,
   saveSettings,
   getMealsByDate,
@@ -39,11 +40,14 @@ import {
   extractPhotoTimestamp,
   analyzeMealImages,
   analyzeRecipeIngredients,
+  analyzeProductPackage,
+  generateRecipeDetails,
   readBarcodeDigitsFromImage,
   testApiKey,
 } from "./gemini.js";
 import {
   lookupBarcode,
+  cacheCustomBarcodeProduct,
   getRecentBarcodes,
   getRecentBarcodesForMealType,
   recordRecentBarcode,
@@ -57,6 +61,7 @@ import {
   getActiveLang,
   getLocale,
   t,
+  getGreetingPool,
   displayMealType,
   applyStaticTranslations,
 } from "./i18n.js";
@@ -143,7 +148,9 @@ const state = {
   buckets: [initialBucket],
   activeBucketId: initialBucket.id,
   recipeQueuedImages: [],
-  cameraTarget: "bucket", // "bucket" | "recipe"
+  productAiImages: [],
+  productAiContext: null,
+  cameraTarget: "bucket", // "bucket" | "recipe" | "product-ai"
   barcodeTarget: "bucket", // "bucket" | "review" | "recipe"
   editingMealId: null,
   editingMealCreatedAt: null,
@@ -153,11 +160,18 @@ const state = {
   reviewScaleSummary: "",
   reviewConfidence: "medel",
   recipeView: "list", // "list" | "editor"
+  recipeViewMode: "compact", // "compact" | "cards"
+  recipeCategoryFilter: "all",
+  recipeSort: "recent",
   recipeDraft: null,
   recipeLogContext: null,
   barcodeAmountContext: null,
   feedbackKind: "idea",
   editingFeedbackId: null,
+  showAllOpenFeedback: false,
+  showAllArchivedFeedback: false,
+  greetingSeed: Math.floor(Math.random() * 10000),
+  lastHiddenAt: 0,
   isAnalyzing: false,
 };
 
@@ -196,7 +210,55 @@ function getLocalizedRecipeField(recipe, baseKey) {
   return recipe[baseKey] || "";
 }
 
-function applyTheme(theme = getSettings().theme) {
+const MACRO_ICONS = {
+  protein: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 6.5L17.5 17.5"/><path d="M21 21l-1-1"/><path d="M3 3l1 1"/><path d="M18 22l4-4"/><path d="M2 6l4-4"/><path d="M3 10l7-7"/><path d="M14 21l7-7"/></svg>`,
+  carbs: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 22L16 8"/><path d="M3.47 12.53L5 11l1.53 1.53a3.5 3.5 0 0 1 0 4.94L5 19l-1.53-1.53a3.5 3.5 0 0 1 0-4.94Z"/><path d="M7.47 8.53L9 7l1.53 1.53a3.5 3.5 0 0 1 0 4.94L9 15l-1.53-1.53a3.5 3.5 0 0 1 0-4.94Z"/><path d="M11.47 4.53L13 3l1.53 1.53a3.5 3.5 0 0 1 0 4.94L13 11l-1.53-1.53a3.5 3.5 0 0 1 0-4.94Z"/></svg>`,
+  fat: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>`,
+  fiber: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/></svg>`,
+};
+
+const MACRO_LABEL_KEYS = {
+  protein: "protein",
+  carbs: "carbsShort",
+  fat: "fat",
+  fiber: "fiber",
+};
+
+function macroBadge(type, valueText) {
+  const ico = MACRO_ICONS[type] || "";
+  const lbl = t(MACRO_LABEL_KEYS[type] || type);
+  return `<span class="macro-tag macro-tag-${type}" title="${escapeHtml(lbl)}">${ico}<span>${escapeHtml(valueText)}</span></span>`;
+}
+
+function macroChipsSummary({ protein, carbs, fat, fiber } = {}) {
+  const parts = [];
+  if (protein !== undefined) parts.push(macroBadge("protein", `${round1(protein)} g`));
+  if (carbs !== undefined) parts.push(macroBadge("carbs", `${round1(carbs)} g`));
+  if (fat !== undefined) parts.push(macroBadge("fat", `${round1(fat)} g`));
+  if (fiber !== undefined) parts.push(macroBadge("fiber", `${round1(fiber)} g`));
+  return parts.join("");
+}
+
+const ACCENT_PRESETS_DARK = ["#30d158", "#64d2ff", "#0a84ff", "#bf5af2", "#ff9f0a", "#ff375f", "#5e5ce6"];
+const ACCENT_PRESETS_LIGHT = ["#1f8f3d", "#007aff", "#0891b2", "#9333ea", "#d97706", "#e11d48", "#4f46e5"];
+
+function hexToRgb(hex) {
+  const clean = String(hex || "").replace("#", "");
+  if (clean.length !== 6) return { r: 48, g: 209, b: 88 };
+  return {
+    r: parseInt(clean.slice(0, 2), 16) || 0,
+    g: parseInt(clean.slice(2, 4), 16) || 0,
+    b: parseInt(clean.slice(4, 6), 16) || 0,
+  };
+}
+
+function contrastOnColor(hex) {
+  const { r, g, b } = hexToRgb(hex);
+  const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return lum > 0.6 ? "#03220d" : "#ffffff";
+}
+
+function applyTheme(theme = getSettings().theme, settings = getSettings()) {
   const mode = ["auto", "light", "dark"].includes(theme) ? theme : "auto";
   if (mode === "auto") {
     document.documentElement.removeAttribute("data-theme");
@@ -209,6 +271,16 @@ function applyTheme(theme = getSettings().theme) {
   document.querySelectorAll('meta[name="theme-color"]').forEach((m) => {
     m.setAttribute("content", isDark ? "#11161F" : "#F5F6F8");
   });
+
+  const accent = isDark
+    ? (settings.accentDark || DEFAULT_SETTINGS.accentDark)
+    : (settings.accentLight || DEFAULT_SETTINGS.accentLight);
+  const { r, g, b } = hexToRgb(accent);
+  const rootStyle = document.documentElement.style;
+  rootStyle.setProperty("--emerald", accent);
+  rootStyle.setProperty("--emerald-dim", `rgba(${r}, ${g}, ${b}, ${isDark ? 0.16 : 0.12})`);
+  rootStyle.setProperty("--emerald-glow", `rgba(${r}, ${g}, ${b}, ${isDark ? 0.36 : 0.28})`);
+  rootStyle.setProperty("--on-emerald", contrastOnColor(accent));
 }
 
 let scanAudioCtx = null;
@@ -247,6 +319,56 @@ function playScanBlip() {
   }
 }
 
+function playCameraPlupp() {
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    if (!scanAudioCtx) scanAudioCtx = new AC();
+    if (scanAudioCtx.state === "suspended") scanAudioCtx.resume().catch(() => {});
+    const now = scanAudioCtx.currentTime;
+    const osc = scanAudioCtx.createOscillator();
+    const gain = scanAudioCtx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(320, now);
+    osc.frequency.exponentialRampToValueAtTime(640, now + 0.065);
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.18, now + 0.008);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.085);
+    osc.connect(gain);
+    gain.connect(scanAudioCtx.destination);
+    osc.start(now);
+    osc.stop(now + 0.09);
+  } catch {
+    // ignore audio errors
+  }
+}
+
+function pickGreeting(poolKey) {
+  const pool = getGreetingPool(poolKey);
+  return pool[Math.abs(state.greetingSeed) % pool.length];
+}
+
+function updateTodaySyncButton(settings = getSettings()) {
+  const btn = document.getElementById("todayQuickSyncBtn");
+  if (!btn) return;
+  const hasClient = Boolean(settings.googleClientId);
+  const lastMs = settings.lastDriveSync ? Date.parse(settings.lastDriveSync) : NaN;
+  const isStale = !settings.lastDriveSync || Number.isNaN(lastMs) || Date.now() - lastMs > 3 * 24 * 60 * 60 * 1000;
+  btn.classList.toggle("hidden", !(hasClient && isStale));
+  btn.title = t("todaySyncTitle");
+}
+
+function updatePortraitLock() {
+  const isCoarse = window.matchMedia?.("(pointer: coarse)")?.matches;
+  const minScreen = Math.min(window.screen?.width || 999, window.screen?.height || 999);
+  const isPhone = Boolean(isCoarse && minScreen <= 600);
+  const oriType = window.screen?.orientation?.type || "";
+  const isLandscape = oriType
+    ? oriType.startsWith("landscape")
+    : Math.abs(window.orientation || 0) === 90;
+  document.body.classList.toggle("is-landscape-locked", Boolean(isPhone && isLandscape));
+}
+
 function updateTodayHeader(dateKey) {
   const todayKey = toDateKey(new Date());
   const yestKey = addDays(todayKey, -1);
@@ -262,10 +384,10 @@ function updateTodayHeader(dateKey) {
   let heading = capitalizeWord(dt.toLocaleDateString(loc, { weekday: "long" }));
   if (dateKey === todayKey) {
     const h = new Date().getHours();
-    if (h >= 5 && h <= 9) heading = t("greetMorning");
-    else if (h >= 10 && h <= 16) heading = t("greetDay");
-    else if (h >= 17 && h <= 22) heading = t("greetEvening");
-    else heading = t("greetNight");
+    if (h >= 5 && h <= 9) heading = pickGreeting("greetingsMorning");
+    else if (h >= 10 && h <= 16) heading = pickGreeting("greetingsDay");
+    else if (h >= 17 && h <= 22) heading = pickGreeting("greetingsEvening");
+    else heading = pickGreeting("greetingsNight");
     const name = (getSettings().userName || "").trim();
     if (name) heading = `${heading} ${name}`;
   } else if (dateKey === yestKey) {
@@ -301,6 +423,7 @@ async function renderToday() {
   const meals = await getMealsByDate(state.selectedDate);
 
   updateTodayHeader(state.selectedDate);
+  updateTodaySyncButton(settings);
   document.getElementById("todayDateText").textContent = formatDateLabel(state.selectedDate);
   document.getElementById("modeRestBtn").classList.toggle("active", state.dayMode === "rest");
   document.getElementById("modeTrainBtn").classList.toggle("active", state.dayMode === "training");
@@ -388,6 +511,11 @@ async function renderToday() {
   const editSvg = `<svg class="svg-ico-sm" style="opacity:1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>`;
   const trashSvg = `<svg class="svg-ico-sm" style="opacity:1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>`;
 
+  const recentImageByName = new Map();
+  for (const rb of getRecentBarcodes(getActiveLang())) {
+    if (rb.name && rb.imageUrl) recentImageByName.set(rb.name.toLowerCase(), rb.imageUrl);
+  }
+
   listEl.innerHTML = meals
     .map((m) => {
       const thumbHtml =
@@ -397,16 +525,23 @@ async function renderToday() {
       const timeStr = m.timeStr || "";
       const typeIcon = mealTypeIcons[m.mealType] || mealTypeIcons.Middag;
       const itemsHtml = (m.items || [])
-        .map(
-          (it) => `
+        .map((it) => {
+          const itemImg = it.imageUrl || recentImageByName.get(String(it.name || "").toLowerCase()) || "";
+          const itemImgHtml = itemImg
+            ? `<img class="meal-ing-thumb" src="${escapeHtml(itemImg)}" alt="" loading="lazy" onerror="this.style.display='none'">`
+            : "";
+          return `
           <div class="meal-ing-row">
-            <span class="meal-ing-name">${escapeHtml(it.name)}</span>
+            <span class="meal-ing-left">
+              ${itemImgHtml}
+              <span class="meal-ing-name">${escapeHtml(it.name)}</span>
+            </span>
             <span class="meal-ing-right">
               <span>${Math.round(it.grams)} g · ${Math.round(it.kcal)} kcal</span>
               ${renderNutriscoreBadge(it.nutriscore, true, { placeholder: true, estimated: Boolean(it.nutriscoreEstimated) })}
             </span>
-          </div>`
-        )
+          </div>`;
+        })
         .join("");
 
       const cardHtml = `
@@ -422,12 +557,12 @@ async function renderToday() {
           </div>
           <div class="meal-right-nums">
             <span class="meal-kcal-num">${Math.round(m.totals.kcal)} kcal</span>
-            <span class="meal-prot-num">${round1(m.totals.protein)} g P</span>
+            ${macroBadge("protein", `${round1(m.totals.protein)} g`)}
           </div>
         </div>
         <div class="meal-drawer">
           ${itemsHtml ? `<div class="meal-ing-list">${itemsHtml}</div>` : ""}
-          <div class="meal-items-preview">K ${round1(m.totals.carbs)} g · F ${round1(m.totals.fat)} g · Fib ${round1(m.totals.fiber)} g</div>
+          <div class="meal-items-preview macro-inline-row">${macroBadge("carbs", `${round1(m.totals.carbs)} g`)}${macroBadge("fat", `${round1(m.totals.fat)} g`)}${macroBadge("fiber", `${round1(m.totals.fiber)} g`)}</div>
           <div class="meal-actions-row">
             <button type="button" class="icon-action-btn" data-action="edit" data-id="${escapeHtml(m.id)}">${editSvg}<span>${escapeHtml(t("editBtn"))}</span></button>
             <button type="button" class="icon-action-btn" style="color:var(--rose)" data-action="del" data-id="${escapeHtml(m.id)}">${trashSvg}<span>${escapeHtml(t("deleteBtn"))}</span></button>
@@ -728,6 +863,7 @@ function productToItem(prod, grams) {
     fiber: round1(prod.per100g.fiber * ratio),
     basis: "streckkod",
     nutriscore: prod.nutriscore || "",
+    imageUrl: prod.imageUrl || "",
   };
 }
 
@@ -747,11 +883,11 @@ function resolveScannedGrams(sp) {
 function formatScannedHint(sp) {
   const mode = sp?.amountMode || "pkt";
   const resolved = resolveScannedGrams(sp);
-  const baseStr = t("per100g", { kcal: sp.per100g.kcal, p: sp.per100g.protein });
-  if (resolved) return `${baseStr} · = ${resolved} g`;
-  if (mode === "pkt") return `${baseStr} · ${t("hintWholePkg")}`;
-  if (mode === "st") return `${baseStr} · ${t("hintAiPiece")}`;
-  return `${baseStr} · ${t("hintFromScale")}`;
+  const baseHtml = `<span>${Math.round(sp.per100g.kcal)} kcal/100 g</span> ${macroBadge("protein", `${round1(sp.per100g.protein)} g`)}`;
+  if (resolved) return `${baseHtml} <span>· = ${resolved} g</span>`;
+  if (mode === "pkt") return `${baseHtml} <span>· ${escapeHtml(t("hintWholePkg"))}</span>`;
+  if (mode === "st") return `${baseHtml} <span>· ${escapeHtml(t("hintAiPiece"))}</span>`;
+  return `${baseHtml} <span>· ${escapeHtml(t("hintFromScale"))}</span>`;
 }
 
 function updateLogActionsVisibility() {
@@ -838,7 +974,7 @@ function renderBuckets() {
                   <button type="button" class="text-btn" style="color:var(--rose)" data-bucket-id="${b.id}" data-remove-scan="${i}" aria-label="×">×</button>
                 </div>
                 <div class="scanned-bottom-row">
-                  <div class="scanned-sub" data-scan-hint="${b.id}:${i}">${escapeHtml(formatScannedHint(p))}</div>
+                  <div class="scanned-sub macro-inline-row" data-scan-hint="${b.id}:${i}">${formatScannedHint(p)}</div>
                   <div class="unit-controls">
                     <input type="number" inputmode="decimal" step="any" class="unit-num-input" data-bucket-id="${b.id}" data-scan-val="${i}" value="${escapeHtml(valStr)}" placeholder="${mode === "g" ? t("scaleGPlaceholder") : t("qtyPlaceholder")}">
                     <select class="unit-select" data-bucket-id="${b.id}" data-scan-unit="${i}">
@@ -978,9 +1114,13 @@ function updateReviewTotalsOnly() {
 }
 
 function renderItemEditorRow(it, idx) {
+  const thumbHtml = it.imageUrl
+    ? `<img class="item-row-thumb" src="${escapeHtml(it.imageUrl)}" alt="" loading="lazy" onerror="this.style.display='none'">`
+    : "";
   return `
     <div class="item-editor" data-item-idx="${idx}">
       <div class="item-compact-row">
+        ${thumbHtml}
         <input type="text" class="item-name-input" data-field="name" data-idx="${idx}" value="${escapeHtml(it.name)}">
         <div class="item-grams-wrap">
           <input type="number" step="1" class="item-grams-input" data-field="grams" data-idx="${idx}" value="${round1(it.grams)}">
@@ -988,17 +1128,17 @@ function renderItemEditorRow(it, idx) {
         </div>
       </div>
       <div class="item-inline-meta">
-        <span class="item-inline-summary" data-summary-idx="${idx}">${Math.round(it.kcal)} kcal · ${round1(it.protein)} g P</span>
+        <span class="item-inline-summary macro-inline-row" data-summary-idx="${idx}"><span>${Math.round(it.kcal)} kcal</span> ${macroBadge("protein", `${round1(it.protein)} g`)}</span>
         ${renderNutriscoreBadge(it.nutriscore, true)}
         <button type="button" class="text-btn" data-toggle-adv="${idx}">${escapeHtml(t("editMacrosBtn"))}</button>
       </div>
       <div class="item-adv-drawer">
         <div class="item-macros-grid">
-          <div class="mini-macro-box"><label>Kcal</label><input type="number" class="mini-macro-input" data-field="kcal" data-idx="${idx}" value="${Math.round(it.kcal)}"></div>
-          <div class="mini-macro-box"><label>P (g)</label><input type="number" step="0.1" class="mini-macro-input" data-field="protein" data-idx="${idx}" value="${round1(it.protein)}"></div>
-          <div class="mini-macro-box"><label>K (g)</label><input type="number" step="0.1" class="mini-macro-input" data-field="carbs" data-idx="${idx}" value="${round1(it.carbs)}"></div>
-          <div class="mini-macro-box"><label>F (g)</label><input type="number" step="0.1" class="mini-macro-input" data-field="fat" data-idx="${idx}" value="${round1(it.fat)}"></div>
-          <div class="mini-macro-box"><label>Fib (g)</label><input type="number" step="0.1" class="mini-macro-input" data-field="fiber" data-idx="${idx}" value="${round1(it.fiber)}"></div>
+          <div class="mini-macro-box"><label>${escapeHtml(t("kcalHeader"))}</label><input type="number" class="mini-macro-input" data-field="kcal" data-idx="${idx}" value="${Math.round(it.kcal)}"></div>
+          <div class="mini-macro-box"><label class="macro-head-lbl" style="color:var(--macro-protein)"><svg class="macro-head-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 6.5L17.5 17.5"/><path d="M21 21l-1-1"/><path d="M3 3l1 1"/><path d="M18 22l4-4"/><path d="M2 6l4-4"/><path d="M3 10l7-7"/><path d="M14 21l7-7"/></svg>g</label><input type="number" step="0.1" class="mini-macro-input" data-field="protein" data-idx="${idx}" value="${round1(it.protein)}"></div>
+          <div class="mini-macro-box"><label class="macro-head-lbl" style="color:var(--macro-carbs)"><svg class="macro-head-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 22L16 8"/><path d="M3.47 12.53L5 11l1.53 1.53a3.5 3.5 0 0 1 0 4.94L5 19l-1.53-1.53a3.5 3.5 0 0 1 0-4.94Z"/><path d="M7.47 8.53L9 7l1.53 1.53a3.5 3.5 0 0 1 0 4.94L9 15l-1.53-1.53a3.5 3.5 0 0 1 0-4.94Z"/><path d="M11.47 4.53L13 3l1.53 1.53a3.5 3.5 0 0 1 0 4.94L13 11l-1.53-1.53a3.5 3.5 0 0 1 0-4.94Z"/></svg>g</label><input type="number" step="0.1" class="mini-macro-input" data-field="carbs" data-idx="${idx}" value="${round1(it.carbs)}"></div>
+          <div class="mini-macro-box"><label class="macro-head-lbl" style="color:var(--macro-fat)"><svg class="macro-head-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>g</label><input type="number" step="0.1" class="mini-macro-input" data-field="fat" data-idx="${idx}" value="${round1(it.fat)}"></div>
+          <div class="mini-macro-box"><label class="macro-head-lbl" style="color:var(--macro-fiber)"><svg class="macro-head-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/></svg>g</label><input type="number" step="0.1" class="mini-macro-input" data-field="fiber" data-idx="${idx}" value="${round1(it.fiber)}"></div>
         </div>
         <div class="item-foot-row">
           <span>${escapeHtml(t("sourceLabel"))}: ${escapeHtml(it.basis || "uppskattning")}</span>
@@ -1052,7 +1192,7 @@ function handleItemEditorInput(items, inp, onAfterChange) {
   }
 
   const sumSpan = card.querySelector(`[data-summary-idx="${idx}"]`);
-  if (sumSpan) sumSpan.textContent = `${Math.round(item.kcal)} kcal · ${round1(item.protein)} g P`;
+  if (sumSpan) sumSpan.innerHTML = `<span>${Math.round(item.kcal)} kcal</span> ${macroBadge("protein", `${round1(item.protein)} g`)}`;
   onAfterChange({ nameOnly: false });
 }
 
@@ -1326,9 +1466,9 @@ async function renderWeekTab() {
           <strong>${escapeHtml(label)}</strong>
           <span class="muted-hint"> · ${escapeHtml(d.mode === "training" ? t("trainDayLabel") : t("restDayLabel"))}</span>
         </div>
-        <div>
+        <div class="macro-inline-row">
           <strong>${Math.round(d.kcal)} kcal</strong>
-          <span style="color:var(--emerald)"> · ${round1(d.protein)} g P</span>
+          ${macroBadge("protein", `${round1(d.protein)} g`)}
         </div>
       </div>`;
     })
@@ -1419,6 +1559,33 @@ function buildCsv(meals, dayModes) {
   return "\uFEFF" + [header, ...rows].join("\n");
 }
 
+function renderAccentSwatches(containerId, presets, activeHex, customInputId, settingKey) {
+  const el = document.getElementById(containerId);
+  const custom = document.getElementById(customInputId);
+  if (custom) custom.value = activeHex;
+  if (!el) return;
+  const lower = String(activeHex || "").toLowerCase();
+  el.innerHTML = presets
+    .map(
+      (hex) =>
+        `<button type="button" class="accent-swatch${hex.toLowerCase() === lower ? " active" : ""}" data-accent-key="${settingKey}" data-accent-hex="${hex}" style="background:${hex}" aria-label="${hex}"></button>`
+    )
+    .join("");
+}
+
+function syncTargetKcal(prefix) {
+  const kcalEl = document.getElementById(`${prefix}Kcal`);
+  if (!kcalEl) return;
+  const kcal = computeKcalFromMacros({
+    protein: document.getElementById(`${prefix}Protein`)?.value,
+    carbs: document.getElementById(`${prefix}Carbs`)?.value,
+    fat: document.getElementById(`${prefix}Fat`)?.value,
+    fiber: document.getElementById(`${prefix}Fiber`)?.value,
+  });
+  kcalEl.value = kcal;
+  return kcal;
+}
+
 // ---------- Settings View ----------
 async function renderSettingsTab() {
   const s = getSettings();
@@ -1427,10 +1594,13 @@ async function renderSettingsTab() {
   document.getElementById("langFiBtn").classList.toggle("active", lang === "fi");
 
   const theme = s.theme || "auto";
-  applyTheme(theme);
+  applyTheme(theme, s);
   document.getElementById("themeAutoBtn").classList.toggle("active", theme === "auto");
   document.getElementById("themeLightBtn").classList.toggle("active", theme === "light");
   document.getElementById("themeDarkBtn").classList.toggle("active", theme === "dark");
+
+  renderAccentSwatches("accentLightSwatches", ACCENT_PRESETS_LIGHT, s.accentLight, "accentLightCustom", "accentLight");
+  renderAccentSwatches("accentDarkSwatches", ACCENT_PRESETS_DARK, s.accentDark, "accentDarkCustom", "accentDark");
 
   document.getElementById("apiKeyInput").value = s.apiKey || "";
   document.getElementById("userNameInput").value = s.userName || "";
@@ -1445,20 +1615,21 @@ async function renderSettingsTab() {
     ? (s.lastDriveSync ? t("driveSynced") : t("driveReady"))
     : t("driveNotLinked");
 
-  document.getElementById("accTargetsStatus").textContent = `${s.restTargets.kcal} / ${s.trainingTargets.kcal}`;
   updateDriveStatusLabels(s);
 
-  document.getElementById("restKcal").value = s.restTargets.kcal;
   document.getElementById("restProtein").value = s.restTargets.protein;
   document.getElementById("restCarbs").value = s.restTargets.carbs;
   document.getElementById("restFat").value = s.restTargets.fat;
   document.getElementById("restFiber").value = s.restTargets.fiber;
+  const restAutoKcal = syncTargetKcal("rest");
 
-  document.getElementById("trainKcal").value = s.trainingTargets.kcal;
   document.getElementById("trainProtein").value = s.trainingTargets.protein;
   document.getElementById("trainCarbs").value = s.trainingTargets.carbs;
   document.getElementById("trainFat").value = s.trainingTargets.fat;
   document.getElementById("trainFiber").value = s.trainingTargets.fiber;
+  const trainAutoKcal = syncTargetKcal("train");
+
+  document.getElementById("accTargetsStatus").textContent = `${restAutoKcal} / ${trainAutoKcal} kcal`;
 
   const favs = await getFavorites();
   document.getElementById("accFavsStatus").textContent = `${favs.length}`;
@@ -1472,7 +1643,7 @@ async function renderSettingsTab() {
       <div class="fav-manage-row">
         <div>
           <strong>${escapeHtml(f.title)}</strong>
-          <div class="muted-hint">${Math.round(f.totals.kcal)} kcal · ${round1(f.totals.protein)} g P</div>
+          <div class="muted-hint macro-inline-row"><span>${Math.round(f.totals.kcal)} kcal</span> ${macroBadge("protein", `${round1(f.totals.protein)} g`)}</div>
         </div>
         <button type="button" class="text-btn" style="color:var(--rose)" data-del-fav="${escapeHtml(f.id)}">${escapeHtml(t("deleteBtn"))}</button>
       </div>`
@@ -1524,13 +1695,31 @@ function renderFeedbackList() {
     return;
   }
 
-  let html = openItems.map((it) => renderFeedbackRowHtml(it, false)).join("");
+  const visibleOpen = state.showAllOpenFeedback ? openItems : openItems.slice(0, 3);
+  let html = visibleOpen.map((it) => renderFeedbackRowHtml(it, false)).join("");
+  if (openItems.length > 3) {
+    const moreLbl = state.showAllOpenFeedback
+      ? t("showLessIdeasBtn")
+      : t("showMoreIdeasBtn", { n: openItems.length - 3 });
+    html += `<button type="button" class="btn btn-ghost btn-sm btn-full feedback-more-btn" data-toggle-feedback-more="open">${escapeHtml(moreLbl)}</button>`;
+  }
+
   if (archivedItems.length > 0) {
+    const visibleArch = state.showAllArchivedFeedback ? archivedItems : archivedItems.slice(0, 3);
+    const archMoreBtn =
+      archivedItems.length > 3
+        ? `<button type="button" class="btn btn-ghost btn-sm btn-full feedback-more-btn" data-toggle-feedback-more="archived">${escapeHtml(
+            state.showAllArchivedFeedback
+              ? t("showLessIdeasBtn")
+              : t("showMoreIdeasBtn", { n: archivedItems.length - 3 })
+          )}</button>`
+        : "";
     html += `
-    <details class="feedback-archive-details">
+    <details class="feedback-archive-details"${state.showAllArchivedFeedback ? " open" : ""}>
       <summary>${escapeHtml(t("archivedIdeasHeading", { n: archivedItems.length }))}</summary>
       <div class="feedback-archive-list">
-        ${archivedItems.map((it) => renderFeedbackRowHtml(it, true)).join("")}
+        ${visibleArch.map((it) => renderFeedbackRowHtml(it, true)).join("")}
+        ${archMoreBtn}
       </div>
     </details>`;
   }
@@ -1610,6 +1799,73 @@ function getEffectiveRecipeWeight(recipeOrDraft) {
   return Math.max(0, raw);
 }
 
+const RECIPE_CATEGORIES = [
+  { id: "storkok", labelKey: "recipeCatStorkok" },
+  { id: "varmratt", labelKey: "recipeCatVarmratt" },
+  { id: "soppa", labelKey: "recipeCatSoppa" },
+  { id: "frukost", labelKey: "recipeCatFrukost" },
+  { id: "mellanmal", labelKey: "recipeCatMellanmal" },
+  { id: "snabbt", labelKey: "recipeCatSnabbt" },
+];
+
+const RECIPE_CAT_LABEL_MAP = Object.fromEntries(RECIPE_CATEGORIES.map((c) => [c.id, c.labelKey]));
+
+function getRecipeCategories(recipe) {
+  if (Array.isArray(recipe?.categories) && recipe.categories.length > 0) {
+    return recipe.categories.filter((c) => RECIPE_CAT_LABEL_MAP[c]);
+  }
+  const text = `${recipe?.title || ""} ${recipe?.description || ""}`.toLowerCase();
+  const cats = [];
+  if (/(soppa|keitt|gryt|pata)/.test(text)) cats.push("soppa");
+  if (/(kvarg|rahka|bar|patukka|skål)/.test(text)) {
+    cats.push("mellanmal", "snabbt");
+  }
+  if (/(låda|laatikko|lasagne|limpa|mureke|storkok|mega|sats|quinoa)/.test(text)) {
+    cats.push("storkok");
+  }
+  if (/(kyckling|kana|färs|jauheliha|lasagne|quinoa|soppa|keitt)/.test(text)) {
+    cats.push("varmratt");
+  }
+  if (cats.length === 0) cats.push("varmratt");
+  return [...new Set(cats)];
+}
+
+function sortRecipes(recipes, sortMode = "recent") {
+  const list = [...(recipes || [])];
+  if (sortMode === "name") {
+    return list.sort((a, b) =>
+      getLocalizedRecipeField(a, "title").localeCompare(getLocalizedRecipeField(b, "title"), getLocale())
+    );
+  }
+  if (sortMode === "nutri") {
+    const rank = { a: 1, b: 2, c: 3, d: 4, e: 5 };
+    return list.sort((a, b) => {
+      const na = a.nutriscore || computeRecipeNutriscore(a)?.grade || "z";
+      const nb = b.nutriscore || computeRecipeNutriscore(b)?.grade || "z";
+      return (rank[na] || 9) - (rank[nb] || 9);
+    });
+  }
+  if (sortMode === "kcal") {
+    const kcal100 = (r) => {
+      const effG = getEffectiveRecipeWeight(r) || 1;
+      const tot = r.totals || computeTotalsFromItems(r.items || []);
+      return (Number(tot.kcal) || 0) * (100 / effG);
+    };
+    return list.sort((a, b) => kcal100(a) - kcal100(b));
+  }
+  return sortRecipesRecent(list);
+}
+
+function renderRecipeTagsPicker(selected = []) {
+  const picker = document.getElementById("recipeTagsPicker");
+  if (!picker) return;
+  const set = new Set(selected || []);
+  picker.innerHTML = RECIPE_CATEGORIES.map(
+    (c) =>
+      `<button type="button" class="recipe-tag-pick${set.has(c.id) ? " active" : ""}" data-recipe-tag="${c.id}">${escapeHtml(t(c.labelKey))}</button>`
+  ).join("");
+}
+
 function createEmptyRecipeDraft() {
   return {
     id: null,
@@ -1619,6 +1875,7 @@ function createEmptyRecipeDraft() {
     description: "",
     healthPros: "",
     healthCons: "",
+    categories: [],
     cookedWeightGrams: "",
     servings: 4,
     items: [],
@@ -1652,6 +1909,7 @@ function openRecipeEditor(recipe = null) {
       description: getLocalizedRecipeField(recipe, "description"),
       healthPros: getLocalizedRecipeField(recipe, "healthPros"),
       healthCons: getLocalizedRecipeField(recipe, "healthCons"),
+      categories: getRecipeCategories(recipe),
       cookedWeightGrams: recipe.cookedWeightGrams || "",
       servings: recipe.servings || 4,
       items: attachBase(structuredClone(recipe.items || [])),
@@ -1679,20 +1937,24 @@ function updateRecipeMetrics() {
   document.getElementById("recipeItemCount").textContent = String(items.length);
 
   document.getElementById("recTotKcal").textContent = `${Math.round(totals.kcal)} kcal`;
-  document.getElementById("recTotMacros").textContent = `${round1(totals.protein)} g P · ${round1(totals.carbs)} g K · ${round1(totals.fat)} g F`;
+  document.getElementById("recTotMacros").innerHTML =
+    `<span class="macro-inline-row">${macroBadge("protein", `${round1(totals.protein)} g`)}${macroBadge("carbs", `${round1(totals.carbs)} g`)}${macroBadge("fat", `${round1(totals.fat)} g`)}</span>`;
 
   if (effG > 0) {
     const r100 = 100 / effG;
     document.getElementById("rec100Kcal").textContent = `${Math.round(totals.kcal * r100)} kcal`;
-    document.getElementById("rec100Macros").textContent = `${round1(totals.protein * r100)} g P · ${round1(totals.carbs * r100)} g K · ${round1(totals.fat * r100)} g F`;
+    document.getElementById("rec100Macros").innerHTML =
+      `<span class="macro-inline-row">${macroBadge("protein", `${round1(totals.protein * r100)} g`)}${macroBadge("carbs", `${round1(totals.carbs * r100)} g`)}${macroBadge("fat", `${round1(totals.fat * r100)} g`)}</span>`;
   } else {
     document.getElementById("rec100Kcal").textContent = "0 kcal";
-    document.getElementById("rec100Macros").textContent = "0 g P · 0 g K · 0 g F";
+    document.getElementById("rec100Macros").innerHTML =
+      `<span class="macro-inline-row">${macroBadge("protein", "0 g")}${macroBadge("carbs", "0 g")}${macroBadge("fat", "0 g")}</span>`;
   }
 
   const rPort = 1 / serv;
   document.getElementById("recPortKcal").textContent = `${Math.round(totals.kcal * rPort)} kcal`;
-  document.getElementById("recPortMacros").textContent = `${round1(totals.protein * rPort)} g P · ${round1(totals.carbs * rPort)} g K · ${round1(totals.fat * rPort)} g F`;
+  document.getElementById("recPortMacros").innerHTML =
+    `<span class="macro-inline-row">${macroBadge("protein", `${round1(totals.protein * rPort)} g`)}${macroBadge("carbs", `${round1(totals.carbs * rPort)} g`)}${macroBadge("fat", `${round1(totals.fat * rPort)} g`)}</span>`;
 }
 
 function renderRecipeItemsList() {
@@ -1725,6 +1987,7 @@ async function renderRecipesTab() {
     document.getElementById("recipeDescInput").value = d.description || "";
     document.getElementById("recipeProsInput").value = d.healthPros || "";
     document.getElementById("recipeConsInput").value = d.healthCons || "";
+    renderRecipeTagsPicker(d.categories || []);
     renderRecipePhotoPreview(d.imageUrl || "");
     renderRecipeItemsList();
     return;
@@ -1744,16 +2007,138 @@ async function renderRecipesTab() {
     banner.classList.add("hidden");
   }
 
-  const recipes = sortRecipesRecent(await getRecipes());
+  const allRecipes = await getRecipes();
+  const catChipsEl = document.getElementById("recipeCategoryChips");
+  if (catChipsEl) {
+    const chips = [
+      `<button type="button" class="recipe-cat-chip${state.recipeCategoryFilter === "all" ? " active" : ""}" data-recipe-cat="all">${escapeHtml(t("recipeCatAll"))} (${allRecipes.length})</button>`,
+      ...RECIPE_CATEGORIES.map((c) => {
+        const count = allRecipes.filter((r) => getRecipeCategories(r).includes(c.id)).length;
+        if (count === 0) return "";
+        return `<button type="button" class="recipe-cat-chip${state.recipeCategoryFilter === c.id ? " active" : ""}" data-recipe-cat="${c.id}">${escapeHtml(t(c.labelKey))} (${count})</button>`;
+      }),
+    ].join("");
+    catChipsEl.innerHTML = chips;
+  }
+
+  const sortSel = document.getElementById("recipeSortSelect");
+  if (sortSel) sortSel.value = state.recipeSort || "recent";
+  document.getElementById("recipeViewCompactBtn")?.classList.toggle("active", state.recipeViewMode !== "cards");
+  document.getElementById("recipeViewCardsBtn")?.classList.toggle("active", state.recipeViewMode === "cards");
+
   const container = document.getElementById("recipesList");
-  if (recipes.length === 0) {
+  if (allRecipes.length === 0) {
+    container.className = "recipes-list";
     container.innerHTML = `<div class="empty-state">${t("emptyRecipes")}</div>`;
+    return;
+  }
+
+  const filtered =
+    state.recipeCategoryFilter === "all"
+      ? allRecipes
+      : allRecipes.filter((r) => getRecipeCategories(r).includes(state.recipeCategoryFilter));
+  const recipes = sortRecipes(filtered, state.recipeSort);
+
+  if (recipes.length === 0) {
+    container.className = "recipes-list";
+    container.innerHTML = `<div class="empty-state">${escapeHtml(t("noRecipesInCategory"))}</div>`;
     return;
   }
 
   const editSvg = `<svg class="svg-ico-sm" style="opacity:1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>`;
   const trashSvg = `<svg class="svg-ico-sm" style="opacity:1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>`;
+  const bookPhSvg = `<svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>`;
 
+  if (state.recipeViewMode !== "cards") {
+    container.className = "recipes-compact-list";
+    container.innerHTML = recipes
+      .map((r) => {
+        const totals = r.totals || computeTotalsFromItems(r.items || []);
+        const effG = getEffectiveRecipeWeight(r);
+        const serv = Math.max(0.5, Number(r.servings) || 1);
+        const r100 = effG > 0 ? 100 / effG : 0;
+        const kcal100 = Math.round(totals.kcal * r100);
+        const prot100 = round1(totals.protein * r100);
+        const kcalPort = Math.round(totals.kcal / serv);
+        const protPort = round1(totals.protein / serv);
+        const ingCount = (r.items || []).length;
+        const recTitle = getLocalizedRecipeField(r, "title");
+        const recNotes = getLocalizedRecipeField(r, "notes");
+        const recDesc = getLocalizedRecipeField(r, "description");
+        const recPros = getLocalizedRecipeField(r, "healthPros");
+        const recCons = getLocalizedRecipeField(r, "healthCons");
+        const ns = r.nutriscore
+          ? { grade: r.nutriscore, estimated: Boolean(r.nutriscoreEstimated) }
+          : computeRecipeNutriscore(r);
+        const cats = getRecipeCategories(r);
+        const tagsHtml = cats
+          .slice(0, 2)
+          .map((cid) => `<span class="recipe-mini-tag">${escapeHtml(t(RECIPE_CAT_LABEL_MAP[cid]))}</span>`)
+          .join("");
+        const thumbHtml = r.imageUrl
+          ? `<img class="recipe-compact-thumb" src="${escapeHtml(r.imageUrl)}" alt="${escapeHtml(recTitle)}" loading="lazy" onerror="this.style.display='none'">`
+          : `<div class="recipe-compact-thumb-ph">${bookPhSvg}</div>`;
+        const healthHtml = recPros || recCons
+          ? `<div class="recipe-health-box" style="margin-bottom:0">
+              ${recPros ? `<div class="recipe-health-row"><span class="health-tag health-tag-pro">${escapeHtml(t("healthProsTag"))}</span><span>${escapeHtml(recPros)}</span></div>` : ""}
+              ${recCons ? `<div class="recipe-health-row"><span class="health-tag health-tag-con">${escapeHtml(t("healthConsTag"))}</span><span>${escapeHtml(recCons)}</span></div>` : ""}
+            </div>`
+          : "";
+        const ingRows = (r.items || [])
+          .map(
+            (it) => `<div class="recipe-ing-row"><span>${escapeHtml(it.name)} (${round1(it.grams)} g)</span><span class="macro-inline-row"><span>${Math.round(it.kcal)} kcal</span>${macroBadge("protein", `${round1(it.protein)} g`)}</span></div>`
+          )
+          .join("");
+
+        const cardHtml = `
+        <article class="recipe-compact-row" data-recipe-id="${escapeHtml(r.id)}">
+          <div class="recipe-compact-summary" data-toggle-recipe="${escapeHtml(r.id)}">
+            ${thumbHtml}
+            <div class="recipe-compact-info">
+              <h3 class="recipe-compact-title">${escapeHtml(recTitle)}</h3>
+              <div class="recipe-compact-sub">
+                <span>${kcalPort} kcal/${t("unitPortShort")}</span>
+                ${macroBadge("protein", `${protPort} g`)}
+              </div>
+              ${tagsHtml ? `<div class="recipe-compact-tags">${tagsHtml}</div>` : ""}
+            </div>
+            <div class="recipe-compact-right">
+              ${renderNutriscoreBadge(ns?.grade, false, { estimated: ns?.estimated })}
+              <button type="button" class="recipe-quick-log-btn" data-recipe-action="log" data-id="${escapeHtml(r.id)}" aria-label="${escapeHtml(t("logPortionBtn"))}">+</button>
+            </div>
+          </div>
+          <div class="recipe-compact-drawer">
+            ${recDesc ? `<p class="recipe-desc" style="margin:0">${escapeHtml(recDesc)}</p>` : ""}
+            ${recNotes ? `<div class="recipe-card-notes">${escapeHtml(recNotes)}</div>` : ""}
+            ${healthHtml}
+            <div class="recipe-card-badges">
+              <div class="recipe-badge">
+                <span class="recipe-badge-lbl">${t("per100gLbl")}</span>
+                <span class="recipe-badge-val macro-inline-row"><span>${kcal100} kcal</span>${macroBadge("protein", `${prot100} g`)}</span>
+              </div>
+              <div class="recipe-badge">
+                <span class="recipe-badge-lbl">1 ${t("unitPortShort")} (${effG > 0 ? Math.round(effG / serv) : "?"} g)</span>
+                <span class="recipe-badge-val macro-inline-row"><span>${kcalPort} kcal</span>${macroBadge("protein", `${protPort} g`)}</span>
+              </div>
+            </div>
+            <details class="recipe-ingredients-preview">
+              <summary>${t("showIngredients", { n: ingCount, kcal: Math.round(totals.kcal) })}</summary>
+              <div class="recipe-ing-list">${ingRows}</div>
+            </details>
+            <div class="recipe-card-actions">
+              <button type="button" class="btn btn-primary btn-sm" data-recipe-action="log" data-id="${escapeHtml(r.id)}">${t("logPortionBtn")}</button>
+              <button type="button" class="icon-action-btn" data-recipe-action="edit" data-id="${escapeHtml(r.id)}">${editSvg}<span>${t("editShortBtn")}</span></button>
+              <button type="button" class="icon-action-btn" style="color:var(--rose)" data-recipe-action="del" data-id="${escapeHtml(r.id)}" aria-label="${escapeHtml(t("deleteBtn"))}">${trashSvg}</button>
+            </div>
+          </div>
+        </article>`;
+        return wrapSwipe(cardHtml, `data-swipe-type="recipe" data-swipe-id="${escapeHtml(r.id)}"`, true);
+      })
+      .join("");
+    return;
+  }
+
+  container.className = "recipes-list";
   container.innerHTML = recipes
     .map((r) => {
       const totals = r.totals || computeTotalsFromItems(r.items || []);
@@ -1778,6 +2163,9 @@ async function renderRecipesTab() {
       const nutriHtml = ns?.grade
         ? `<div class="recipe-head-right">${renderNutriscoreBadge(ns.grade, false, { estimated: ns.estimated })}</div>`
         : "";
+      const tagsHtml = getRecipeCategories(r)
+        .map((cid) => `<span class="recipe-mini-tag">${escapeHtml(t(RECIPE_CAT_LABEL_MAP[cid]))}</span>`)
+        .join("");
 
       const coverHtml = r.imageUrl
         ? `<img class="recipe-card-cover" src="${escapeHtml(r.imageUrl)}" alt="${escapeHtml(recTitle)}" loading="lazy" onerror="this.style.display='none'">`
@@ -1791,7 +2179,7 @@ async function renderRecipesTab() {
 
       const ingRows = (r.items || [])
         .map(
-          (it) => `<div class="recipe-ing-row"><span>${escapeHtml(it.name)} (${round1(it.grams)} g)</span><span>${Math.round(it.kcal)} kcal · ${round1(it.protein)} g P</span></div>`
+          (it) => `<div class="recipe-ing-row"><span>${escapeHtml(it.name)} (${round1(it.grams)} g)</span><span class="macro-inline-row"><span>${Math.round(it.kcal)} kcal</span>${macroBadge("protein", `${round1(it.protein)} g`)}</span></div>`
         )
         .join("");
 
@@ -1802,6 +2190,7 @@ async function renderRecipesTab() {
           <div>
             <h3 class="recipe-card-title">${escapeHtml(recTitle)}</h3>
             <p class="recipe-card-sub">${weightLbl} · ${serv} ${t("unitPortShort")} · ${ingCount} ingr.</p>
+            ${tagsHtml ? `<div class="recipe-compact-tags">${tagsHtml}</div>` : ""}
           </div>
           ${nutriHtml}
         </div>
@@ -1811,11 +2200,11 @@ async function renderRecipesTab() {
         <div class="recipe-card-badges">
           <div class="recipe-badge">
             <span class="recipe-badge-lbl">${t("per100gLbl")}</span>
-            <span class="recipe-badge-val">${kcal100} kcal · ${prot100} g P</span>
+            <span class="recipe-badge-val macro-inline-row"><span>${kcal100} kcal</span>${macroBadge("protein", `${prot100} g`)}</span>
           </div>
           <div class="recipe-badge">
             <span class="recipe-badge-lbl">1 ${t("unitPortShort")} (${effG > 0 ? Math.round(effG / serv) : "?"} g)</span>
-            <span class="recipe-badge-val">${kcalPort} kcal · ${protPort} g P</span>
+            <span class="recipe-badge-val macro-inline-row"><span>${kcalPort} kcal</span>${macroBadge("protein", `${protPort} g`)}</span>
           </div>
         </div>
         <details class="recipe-ingredients-preview">
@@ -1867,6 +2256,7 @@ async function saveCurrentRecipe() {
     description,
     healthPros,
     healthCons,
+    categories: Array.isArray(d.categories) ? d.categories.filter((c) => RECIPE_CAT_LABEL_MAP[c]) : [],
     cookedWeightGrams: cookedG,
     servings,
     nutriscore: computedNs?.grade || "",
@@ -1995,6 +2385,7 @@ function buildPortionItemFromContext(ctx) {
       ...mealTotals,
       nutriscore: ns?.grade || "",
       nutriscoreEstimated: Boolean(ns?.estimated),
+      imageUrl: recipe.imageUrl || "",
       basis: mode === "grams" ? "våg" : "uppskattning",
     },
   };
@@ -2020,7 +2411,7 @@ async function openRecipePicker(target = "log") {
         <button type="button" class="recipe-picker-item" data-pick-recipe="${escapeHtml(r.id)}">
           <div>
             <strong>${escapeHtml(getLocalizedRecipeField(r, "title"))}</strong>
-            <span>1 ${t("unitPortShort")} (~${effG > 0 ? Math.round(effG / serv) : "?"} g) · ${kcalPort} kcal · ${protPort} g P</span>
+            <span class="macro-inline-row"><span>1 ${t("unitPortShort")} (~${effG > 0 ? Math.round(effG / serv) : "?"} g) · ${kcalPort} kcal</span>${macroBadge("protein", `${protPort} g`)}</span>
           </div>
           <div style="display:inline-flex;align-items:center;gap:6px;flex-shrink:0">
             ${renderNutriscoreBadge(ns?.grade, true, { estimated: ns?.estimated })}
@@ -2156,7 +2547,7 @@ function renderRecentBarcodes() {
         ${thumbHtml}
         <span class="recent-barcode-info">
           <span class="recent-barcode-name">${escapeHtml(p.name)}</span>
-          <span class="recent-barcode-sub">${pkgText}${kcal100} kcal · ${prot100} g P / 100 g</span>
+          <span class="recent-barcode-sub macro-inline-row"><span>${pkgText}${kcal100} kcal/100 g</span>${macroBadge("protein", `${prot100} g`)}</span>
         </span>
         ${renderNutriscoreBadge(p.nutriscore, true)}
         <span class="recent-barcode-plus">+</span>
@@ -2259,8 +2650,8 @@ function renderBarcodeAmountModal() {
   document.getElementById("baProductName").textContent = prod.name;
   document.getElementById("baNutriSlot").innerHTML = renderNutriscoreBadge(prod.nutriscore, false);
   const pkgInfo = prod.packageGrams ? ` · ${t("pkgSizeHint", { g: prod.packageGrams })}` : "";
-  document.getElementById("baProductMeta").textContent =
-    `${t("per100g", { kcal: prod.per100g.kcal, p: prod.per100g.protein })}${pkgInfo}`;
+  document.getElementById("baProductMeta").innerHTML =
+    `<span class="macro-inline-row"><span>${Math.round(prod.per100g.kcal)} kcal/100 g</span>${macroBadge("protein", `${round1(prod.per100g.protein)} g`)}${pkgInfo ? `<span>${escapeHtml(pkgInfo)}</span>` : ""}</span>`;
 
   document.querySelectorAll("#baModeSwitch [data-bamode]").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.bamode === mode);
@@ -2414,6 +2805,23 @@ async function commitBarcodeAmount(actionMode = "add") {
   }
 }
 
+async function openProductAiCamera({ ean = "", returnTarget = "bucket", bucketId = null } = {}) {
+  const s = getSettings();
+  if (!s.apiKey) {
+    showToast(t("addApiKeySettings"));
+    return;
+  }
+  state.productAiImages = [];
+  state.productAiContext = {
+    ean: String(ean || "").replace(/\D/g, ""),
+    returnTarget: returnTarget || "bucket",
+    bucketId: bucketId || state.activeBucketId,
+  };
+  await closeBarcodeModal();
+  await new Promise((r) => setTimeout(r, 150));
+  await openCameraModal("product-ai");
+}
+
 async function handleEanDetected(rawCode) {
   const statusEl = document.getElementById("barcodeStatus");
   statusEl.textContent = t("searchingProduct", { code: rawCode });
@@ -2426,6 +2834,15 @@ async function handleEanDetected(rawCode) {
     openBarcodeAmountModal(prod);
   } catch (err) {
     logAppError("barcode", err, { context: rawCode });
+    if (err?.code === "NOT_FOUND" && getSettings().apiKey) {
+      showToast(t("barcodeNotFoundOpenCamToast"));
+      await openProductAiCamera({
+        ean: rawCode,
+        returnTarget: state.barcodeTarget || "bucket",
+        bucketId: state.activeBucketId,
+      });
+      return;
+    }
     statusEl.textContent = err.message || t("barcodeNotFound");
   }
 }
@@ -2471,6 +2888,7 @@ let camStream = null;
 
 function getCameraQueue() {
   if (state.cameraTarget === "recipe") return state.recipeQueuedImages;
+  if (state.cameraTarget === "product-ai") return state.productAiImages;
   return getActiveBucket().images;
 }
 
@@ -2478,7 +2896,9 @@ function renderCamStrip() {
   const strip = document.getElementById("camStrip");
   const doneBtn = document.getElementById("camDoneBtn");
   const queue = getCameraQueue();
-  doneBtn.textContent = t("doneCountBtn", { n: queue.length });
+  doneBtn.textContent = state.cameraTarget === "product-ai"
+    ? t("camAnalyzeCountBtn", { n: queue.length })
+    : t("doneCountBtn", { n: queue.length });
   if (queue.length === 0) {
     strip.classList.add("hidden");
     strip.innerHTML = "";
@@ -2492,9 +2912,12 @@ function renderCamStrip() {
 }
 
 async function openCameraModal(target = "bucket", bucketId = null) {
+  unlockScanAudio();
   state.cameraTarget = target;
   if (target === "recipe") {
     state.recipeQueuedImages = [];
+  } else if (target === "product-ai") {
+    if (!Array.isArray(state.productAiImages)) state.productAiImages = [];
   } else if (bucketId) {
     state.activeBucketId = bucketId;
   }
@@ -2507,10 +2930,14 @@ async function openCameraModal(target = "bucket", bucketId = null) {
 
   const modal = document.getElementById("cameraModal");
   const stage = document.getElementById("cameraStage");
+  const titleEl = document.getElementById("cameraModalTitle");
   const statusEl = document.getElementById("camStatusText");
   const fallbackBtn = document.getElementById("camNativeFallbackBtn");
   const shutterBtn = document.getElementById("camShutterBtn");
 
+  if (titleEl) {
+    titleEl.textContent = target === "product-ai" ? t("camProductTitle") : t("cameraTitle");
+  }
   stage.classList.remove("is-error");
   fallbackBtn.className = "btn btn-secondary btn-sm";
   shutterBtn.classList.remove("hidden");
@@ -2551,7 +2978,7 @@ async function openCameraModal(target = "bucket", bucketId = null) {
     });
     await vid.play();
     requestAnimationFrame(() => requestAnimationFrame(() => vid.classList.add("is-ready")));
-    statusEl.textContent = t("camReady");
+    statusEl.textContent = target === "product-ai" ? t("camProductHint") : t("camReady");
   } catch (err) {
     logAppError("camera", err, { context: "openCameraModal" });
     stage.classList.add("is-error");
@@ -2562,7 +2989,7 @@ async function openCameraModal(target = "bucket", bucketId = null) {
   }
 }
 
-async function closeCameraModal(commitRecipe = false) {
+async function closeCameraModal(commit = false) {
   if (camStream) {
     camStream.getTracks().forEach((tr) => tr.stop());
     camStream = null;
@@ -2577,8 +3004,38 @@ async function closeCameraModal(commitRecipe = false) {
   if (state.cameraTarget === "recipe") {
     const imgs = [...state.recipeQueuedImages];
     state.recipeQueuedImages = [];
-    if (commitRecipe && imgs.length > 0) {
+    if (commit && imgs.length > 0) {
       await addRecipeIngredientsFromAi({ images: imgs });
+    }
+  } else if (state.cameraTarget === "product-ai") {
+    const imgs = [...(state.productAiImages || [])];
+    const ctx = state.productAiContext;
+    state.productAiImages = [];
+    state.productAiContext = null;
+    if (commit && imgs.length > 0) {
+      const s = getSettings();
+      if (!s.apiKey) {
+        showToast(t("addApiKeySettings"));
+        return;
+      }
+      showToast(t("analyzingProductToast"), { duration: 4000 });
+      try {
+        const prod = await analyzeProductPackage({
+          apiKey: s.apiKey,
+          model: s.model,
+          images: imgs,
+          ean: ctx?.ean || "",
+          lang: getActiveLang(),
+        });
+        cacheCustomBarcodeProduct(ctx?.ean || prod.ean, prod);
+        state.barcodeTarget = ctx?.returnTarget || "bucket";
+        if (ctx?.bucketId) state.activeBucketId = ctx.bucketId;
+        showToast(t("productAiAddedToast", { name: prod.name }));
+        openBarcodeAmountModal(prod);
+      } catch (err) {
+        logAppError("product-ai", err, { context: ctx?.ean || "camera" });
+        showToast(err.message || t("aiFailed"));
+      }
     }
   } else {
     renderBuckets();
@@ -2594,6 +3051,7 @@ function takeCameraShot() {
   const vid = document.getElementById("cameraVideo");
   if (!vid || !vid.videoWidth) return;
 
+  playCameraPlupp();
   const flash = document.getElementById("cameraFlash");
   flash.classList.remove("hidden");
   setTimeout(() => flash.classList.add("hidden"), 110);
@@ -2616,6 +3074,7 @@ function updateDriveStatusLabels(settings = getSettings()) {
   if (w) w.textContent = txt;
   if (st) st.textContent = txt;
   if (top) top.textContent = txt;
+  updateTodaySyncButton(settings);
 }
 
 async function runDriveSync() {
@@ -2628,8 +3087,12 @@ async function runDriveSync() {
   }
   const weekBtn = document.getElementById("weekDriveSyncBtn");
   const topBtn = document.getElementById("topDriveSyncBtn");
+  const todayBtn = document.getElementById("todayQuickSyncBtn");
+  const todayIco = todayBtn?.querySelector("svg");
   if (weekBtn) weekBtn.disabled = true;
   if (topBtn) topBtn.disabled = true;
+  if (todayBtn) todayBtn.disabled = true;
+  if (todayIco) todayIco.classList.add("spin");
   showToast(t("syncingDrive"));
 
   try {
@@ -2638,7 +3101,9 @@ async function runDriveSync() {
       getLocalState: getSyncSnapshot,
       applyMergedState: applySyncedState,
     });
-    updateDriveStatusLabels();
+    const updatedSettings = getSettings();
+    applyTheme(updatedSettings.theme, updatedSettings);
+    updateDriveStatusLabels(updatedSettings);
     renderToday();
     if (state.activeTab === "recipes") renderRecipesTab();
     if (state.activeTab === "week") renderWeekTab();
@@ -2651,6 +3116,8 @@ async function runDriveSync() {
   } finally {
     if (weekBtn) weekBtn.disabled = false;
     if (topBtn) topBtn.disabled = false;
+    if (todayBtn) todayBtn.disabled = false;
+    if (todayIco) todayIco.classList.remove("spin");
   }
 }
 
@@ -3034,13 +3501,14 @@ function initEvents() {
     btn.addEventListener("click", () => switchTab(btn.dataset.nav));
   });
 
+  document.getElementById("todayQuickSyncBtn")?.addEventListener("click", runDriveSync);
+
   ["modeRestBtn", "modeTrainBtn"].forEach((id) => {
     document.getElementById(id).addEventListener("click", async (e) => {
       const mode = e.currentTarget.dataset.mode;
       await setDayMode(state.selectedDate, mode);
       state.dayMode = mode;
       renderToday();
-      showToast(mode === "training" ? t("modeTrainToast") : t("modeRestToast"));
     });
   });
 
@@ -3316,8 +3784,25 @@ function initEvents() {
 
   document.getElementById("cameraInput").addEventListener("change", async (e) => {
     const target = state.cameraTarget || "bucket";
-    await handleImageFiles(e.target.files, target, state.activeBucketId);
+    const files = Array.from(e.target.files || []);
     e.target.value = "";
+    if (target === "product-ai") {
+      if (!Array.isArray(state.productAiImages)) state.productAiImages = [];
+      for (const file of files.slice(0, Math.max(0, 6 - state.productAiImages.length))) {
+        try {
+          const [compressed, thumbUrl] = await Promise.all([
+            compressImage(file, 1280, 0.82),
+            createThumbnail(file, 220, 0.65),
+          ]);
+          state.productAiImages.push({ ...compressed, thumbUrl });
+        } catch {
+          showToast(t("errorWord"));
+        }
+      }
+      await closeCameraModal(state.productAiImages.length > 0);
+      return;
+    }
+    await handleImageFiles(files, target, state.activeBucketId);
     await closeCameraModal(target === "recipe");
   });
   document.getElementById("logGalleryInput").addEventListener("change", (e) => {
@@ -3399,7 +3884,7 @@ function initEvents() {
           });
         }
         const hintEl = bucketsEl.querySelector(`[data-scan-hint="${bid}:${idx}"]`);
-        if (hintEl) hintEl.textContent = formatScannedHint(sp);
+        if (hintEl) hintEl.innerHTML = formatScannedHint(sp);
         updateLogActionsVisibility();
       }
       return;
@@ -3505,6 +3990,15 @@ function initEvents() {
   });
   document.getElementById("barcodeCloseBtn").addEventListener("click", closeBarcodeModal);
   document.getElementById("barcodeSnapAiBtn").addEventListener("click", snapBarcodeWithAi);
+  document.getElementById("barcodePhotoProductBtn").addEventListener("click", () => {
+    unlockScanAudio();
+    const typedEan = document.getElementById("manualEanInput")?.value.trim() || "";
+    openProductAiCamera({
+      ean: typedEan,
+      returnTarget: state.barcodeTarget || "bucket",
+      bucketId: state.activeBucketId,
+    });
+  });
   document.getElementById("barcodeModal").addEventListener("click", (e) => {
     if (e.target.id === "barcodeModal") closeBarcodeModal();
   });
@@ -3770,21 +4264,146 @@ function initEvents() {
     if (wrap) await triggerInlineUndoDelete(wrap);
   });
 
+  document.getElementById("recipeCategoryChips")?.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-recipe-cat]");
+    if (!btn) return;
+    state.recipeCategoryFilter = btn.dataset.recipeCat || "all";
+    renderRecipesTab();
+  });
+
+  document.getElementById("recipeSortSelect")?.addEventListener("change", (e) => {
+    state.recipeSort = e.target.value || "recent";
+    renderRecipesTab();
+  });
+
+  ["recipeViewCompactBtn", "recipeViewCardsBtn"].forEach((id) => {
+    document.getElementById(id)?.addEventListener("click", (e) => {
+      state.recipeViewMode = e.currentTarget.dataset.recipeView || "compact";
+      renderRecipesTab();
+    });
+  });
+
+  document.getElementById("recipeTagsPicker")?.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-recipe-tag]");
+    if (!btn || !state.recipeDraft) return;
+    const tag = btn.dataset.recipeTag;
+    const cur = new Set(state.recipeDraft.categories || []);
+    if (cur.has(tag)) cur.delete(tag);
+    else cur.add(tag);
+    state.recipeDraft.categories = [...cur];
+    persistRecipeDraft();
+    renderRecipeTagsPicker(state.recipeDraft.categories);
+  });
+
+  document.getElementById("recipeAiFillTextBtn")?.addEventListener("click", async () => {
+    const d = state.recipeDraft;
+    if (!d || !d.items || d.items.length === 0) {
+      showToast(t("needIngredientToast"));
+      return;
+    }
+    const s = getSettings();
+    if (!s.apiKey) {
+      switchTab("settings");
+      showToast(t("addApiKeyToast"));
+      return;
+    }
+    const btn = document.getElementById("recipeAiFillTextBtn");
+    const lbl = document.getElementById("recipeAiFillTextLabel");
+    const ico = btn?.querySelector("svg");
+    btn.disabled = true;
+    if (lbl) lbl.textContent = t("recipeAiFillingBtn");
+    ico?.classList.add("spin");
+    try {
+      const cleanItems = d.items.map(({ _base, ...rest }) => rest);
+      const totals = computeTotalsFromItems(cleanItems);
+      const effG = getEffectiveRecipeWeight(d);
+      const res = await generateRecipeDetails({
+        apiKey: s.apiKey,
+        model: s.model,
+        title: document.getElementById("recipeTitleInput").value.trim(),
+        items: cleanItems,
+        totals,
+        cookedWeightGrams: effG,
+        servings: Number(document.getElementById("recipeServingsInput").value) || 4,
+        lang: getActiveLang(),
+      });
+      if (!document.getElementById("recipeTitleInput").value.trim() && res.suggestedTitle) {
+        document.getElementById("recipeTitleInput").value = res.suggestedTitle;
+        d.title = res.suggestedTitle;
+      }
+      if (res.description) {
+        document.getElementById("recipeDescInput").value = res.description;
+        d.description = res.description;
+      }
+      if (res.healthPros) {
+        document.getElementById("recipeProsInput").value = res.healthPros;
+        d.healthPros = res.healthPros;
+      }
+      if (res.healthCons) {
+        document.getElementById("recipeConsInput").value = res.healthCons;
+        d.healthCons = res.healthCons;
+      }
+      if (!document.getElementById("recipeNotesInput").value.trim() && res.notes) {
+        document.getElementById("recipeNotesInput").value = res.notes;
+        d.notes = res.notes;
+      }
+      if ((!d.categories || d.categories.length === 0) && res.categories?.length) {
+        d.categories = res.categories;
+        renderRecipeTagsPicker(d.categories);
+      }
+      persistRecipeDraft();
+      showToast(t("recipeAiFilledToast"));
+    } catch (err) {
+      logAppError("recipe-ai-text", err, { context: "generateRecipeDetails" });
+      showToast(err.message || t("aiFailed"));
+    } finally {
+      btn.disabled = false;
+      if (lbl) lbl.textContent = t("recipeAiFillBtn");
+      ico?.classList.remove("spin");
+    }
+  });
+
   document.getElementById("recipesList").addEventListener("click", async (e) => {
     const btn = e.target.closest("[data-recipe-action]");
-    if (!btn) return;
-    const action = btn.dataset.recipeAction;
-    const recipes = await getRecipes();
-    const rec = recipes.find((r) => r.id === btn.dataset.id);
-    if (!rec) return;
+    if (btn) {
+      const action = btn.dataset.recipeAction;
+      const recipes = await getRecipes();
+      const rec = recipes.find((r) => r.id === btn.dataset.id);
+      if (!rec) return;
 
-    if (action === "log") {
-      openRecipeLogModal(rec, "direct");
-    } else if (action === "edit") {
-      openRecipeEditor(rec);
-    } else if (action === "del") {
-      const wrap = btn.closest(".swipe-wrap");
-      if (wrap) await triggerInlineUndoDelete(wrap);
+      if (action === "log") {
+        openRecipeLogModal(rec, "direct");
+      } else if (action === "edit") {
+        openRecipeEditor(rec);
+      } else if (action === "del") {
+        const wrap = btn.closest(".swipe-wrap");
+        if (wrap) await triggerInlineUndoDelete(wrap);
+      }
+      return;
+    }
+
+    const summary = e.target.closest("[data-toggle-recipe]");
+    if (summary) {
+      const card = summary.closest(".recipe-compact-row");
+      if (!card) return;
+      const willOpen = !card.classList.contains("is-expanded");
+      document.querySelectorAll("#recipesList .recipe-compact-row.is-expanded").forEach((el) => {
+        if (el !== card) el.classList.remove("is-expanded");
+      });
+      card.classList.toggle("is-expanded", willOpen);
+      if (willOpen) {
+        requestAnimationFrame(() => {
+          const rect = card.getBoundingClientRect();
+          const navH = document.querySelector(".bottom-nav")?.offsetHeight || 64;
+          const maxBottom = window.innerHeight - navH - 14;
+          if (rect.bottom > maxBottom) {
+            const shift = Math.min(rect.bottom - maxBottom, Math.max(0, rect.top - 16));
+            if (shift > 0) window.scrollBy({ top: shift, behavior: "smooth" });
+          } else if (rect.top < 14) {
+            window.scrollBy({ top: rect.top - 14, behavior: "smooth" });
+          }
+        });
+      }
     }
   });
 
@@ -4057,15 +4676,38 @@ function initEvents() {
     }
   });
 
-  // Settings Theme, Language Switch, Feedback & Error Log
+  // Settings Theme, Accent Colors, Language Switch, Feedback & Error Log
   ["themeAutoBtn", "themeLightBtn", "themeDarkBtn"].forEach((id) => {
     document.getElementById(id).addEventListener("click", (e) => {
       const theme = e.currentTarget.dataset.themeChoice || "auto";
       const cur = getSettings();
-      saveSettings({ ...cur, theme });
-      applyTheme(theme);
+      const updated = saveSettings({ ...cur, theme });
+      applyTheme(theme, updated);
       renderSettingsTab();
     });
+  });
+
+  const handleAccentChange = (settingKey, hex) => {
+    if (!/^#[0-9a-fA-F]{6}$/.test(hex)) return;
+    const cur = getSettings();
+    const updated = saveSettings({ ...cur, [settingKey]: hex });
+    applyTheme(updated.theme, updated);
+    renderSettingsTab();
+  };
+
+  ["accentLightSwatches", "accentDarkSwatches"].forEach((id) => {
+    document.getElementById(id)?.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-accent-hex]");
+      if (!btn) return;
+      handleAccentChange(btn.dataset.accentKey, btn.dataset.accentHex);
+    });
+  });
+
+  document.getElementById("accentLightCustom")?.addEventListener("input", (e) => {
+    handleAccentChange("accentLight", e.target.value);
+  });
+  document.getElementById("accentDarkCustom")?.addEventListener("input", (e) => {
+    handleAccentChange("accentDark", e.target.value);
   });
 
   ["fbKindIdeaBtn", "fbKindBugBtn"].forEach((id) => {
@@ -4127,6 +4769,16 @@ function initEvents() {
   });
 
   document.getElementById("feedbackList").addEventListener("click", (e) => {
+    const moreBtn = e.target.closest("[data-toggle-feedback-more]");
+    if (moreBtn) {
+      if (moreBtn.dataset.toggleFeedbackMore === "archived") {
+        state.showAllArchivedFeedback = !state.showAllArchivedFeedback;
+      } else {
+        state.showAllOpenFeedback = !state.showAllOpenFeedback;
+      }
+      renderFeedbackList();
+      return;
+    }
     const editBtn = e.target.closest("[data-edit-feedback]");
     if (editBtn) {
       const id = editBtn.dataset.editFeedback;
@@ -4239,15 +4891,31 @@ function initEvents() {
     }
   });
 
+  ["rest", "train"].forEach((prefix) => {
+    ["Protein", "Carbs", "Fat", "Fiber"].forEach((macro) => {
+      document.getElementById(`${prefix}${macro}`)?.addEventListener("input", () => {
+        const restK = syncTargetKcal("rest");
+        const trainK = syncTargetKcal("train");
+        document.getElementById("accTargetsStatus").textContent = `${restK} / ${trainK} kcal`;
+      });
+    });
+  });
+
   document.getElementById("saveTargetsBtn").addEventListener("click", () => {
     const cur = getSettings();
-    const readGroup = (p) => ({
-      kcal: Number(document.getElementById(`${p}Kcal`).value) || 2000,
-      protein: Number(document.getElementById(`${p}Protein`).value) || 140,
-      carbs: Number(document.getElementById(`${p}Carbs`).value) || 200,
-      fat: Number(document.getElementById(`${p}Fat`).value) || 70,
-      fiber: Number(document.getElementById(`${p}Fiber`).value) || 30,
-    });
+    const readGroup = (p) => {
+      const protein = Number(document.getElementById(`${p}Protein`).value) || 0;
+      const carbs = Number(document.getElementById(`${p}Carbs`).value) || 0;
+      const fat = Number(document.getElementById(`${p}Fat`).value) || 0;
+      const fiber = Number(document.getElementById(`${p}Fiber`).value) || 0;
+      return {
+        kcal: computeKcalFromMacros({ protein, carbs, fat, fiber }),
+        protein,
+        carbs,
+        fat,
+        fiber,
+      };
+    };
     saveSettings({
       ...cur,
       restTargets: readGroup("rest"),
@@ -4334,7 +5002,21 @@ window.addEventListener("pageshow", () => {
 });
 
 window.matchMedia?.("(prefers-color-scheme: dark)")?.addEventListener?.("change", () => {
-  if ((getSettings().theme || "auto") === "auto") applyTheme("auto");
+  const s = getSettings();
+  if ((s.theme || "auto") === "auto") applyTheme("auto", s);
+});
+
+window.addEventListener("orientationchange", updatePortraitLock);
+window.screen?.orientation?.addEventListener?.("change", updatePortraitLock);
+window.addEventListener("resize", updatePortraitLock);
+
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) {
+    state.lastHiddenAt = Date.now();
+  } else if (state.lastHiddenAt && Date.now() - state.lastHiddenAt > 15 * 60 * 1000) {
+    state.greetingSeed = Math.floor(Math.random() * 10000);
+    if (state.activeTab === "today") updateTodayHeader(state.selectedDate);
+  }
 });
 
 // ---------- Bootstrap ----------
@@ -4347,9 +5029,15 @@ if ("serviceWorker" in navigator) {
 
 (async () => {
   const settings = getSettings();
-  applyTheme(settings.theme);
+  applyTheme(settings.theme, settings);
   setActiveLang(settings.language);
   applyStaticTranslations();
+  updatePortraitLock();
+  try {
+    window.screen?.orientation?.lock?.("portrait")?.catch?.(() => {});
+  } catch {
+    // ignore unsupported orientation lock
+  }
   await ensureExampleRecipe();
   initEvents();
   renderToday();

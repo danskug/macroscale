@@ -176,9 +176,16 @@ export async function syncWithGoogleDrive({ clientId, getLocalState, applyMerged
   const mergedRecipes = mergeCollections(local.recipes, remote?.recipes, deletedRecipeIds);
   const mergedFeedbackItems = mergeCollections(local.feedbackItems, remote?.feedbackItems, deletedFeedbackIds);
 
+  const errClearedAt = Math.max(
+    Number(local.errorLogClearedAt) || 0,
+    Number(remote?.errorLogClearedAt) || 0
+  );
   const errMap = new Map();
   for (const e of [...(local.errorLog || []), ...(remote?.errorLog || [])]) {
-    if (e && e.id && !errMap.has(e.id)) errMap.set(e.id, e);
+    if (!e || !e.id) continue;
+    const ts = Number(e.ts) || 0;
+    if (errClearedAt > 0 && ts <= errClearedAt) continue;
+    if (!errMap.has(e.id)) errMap.set(e.id, e);
   }
   const mergedErrorLog = Array.from(errMap.values())
     .sort((a, b) => (b.ts || 0) - (a.ts || 0))
@@ -186,6 +193,8 @@ export async function syncWithGoogleDrive({ clientId, getLocalState, applyMerged
 
   const mergedDayModes = { ...(remote?.dayModes || {}), ...(local.dayModes || {}) };
   const mergedTargets = local.targets || remote?.targets;
+  const mergedAccentDark = local.accentDark || remote?.accentDark || "";
+  const mergedAccentLight = local.accentLight || remote?.accentLight || "";
   const localName = (local.userName || "").trim();
   const remoteName = (remote?.userName || "").trim();
   const localNameTs = Number(local.userNameUpdatedAt) || 0;
@@ -208,6 +217,7 @@ export async function syncWithGoogleDrive({ clientId, getLocalState, applyMerged
     recipes: mergedRecipes,
     feedbackItems: mergedFeedbackItems,
     errorLog: mergedErrorLog,
+    errorLogClearedAt: errClearedAt,
     dayModes: mergedDayModes,
     deletedMealIds: Array.from(deletedMealIds),
     deletedFavIds: Array.from(deletedFavIds),
@@ -215,9 +225,22 @@ export async function syncWithGoogleDrive({ clientId, getLocalState, applyMerged
     deletedFeedbackIds: Array.from(deletedFeedbackIds),
     userName: mergedUserName,
     userNameUpdatedAt: mergedUserNameUpdatedAt,
+    accentDark: mergedAccentDark,
+    accentLight: mergedAccentLight,
     targets: mergedTargets,
     syncedAt,
   });
+
+  const stripHeavyItemImages = (items) =>
+    Array.isArray(items)
+      ? items.map((it) => {
+          if (it && typeof it.imageUrl === "string" && it.imageUrl.startsWith("data:") && it.imageUrl.length > 20000) {
+            const { imageUrl, ...rest } = it;
+            return rest;
+          }
+          return it;
+        })
+      : items;
 
   // Upload lightweight payload (without thumbnails) to keep Drive file compact
   const uploadPayload = {
@@ -225,17 +248,26 @@ export async function syncWithGoogleDrive({ clientId, getLocalState, applyMerged
     syncedAt,
     userName: mergedUserName,
     userNameUpdatedAt: mergedUserNameUpdatedAt,
+    accentDark: mergedAccentDark,
+    accentLight: mergedAccentLight,
     targets: mergedTargets,
     dayModes: mergedDayModes,
     deletedMealIds: Array.from(deletedMealIds),
     deletedFavIds: Array.from(deletedFavIds),
     deletedRecipeIds: Array.from(deletedRecipeIds),
     deletedFeedbackIds: Array.from(deletedFeedbackIds),
-    meals: mergedMeals.map(({ thumbnails, ...rest }) => rest),
-    favorites: mergedFavorites.map(({ thumbnails, ...rest }) => rest),
+    meals: mergedMeals.map(({ thumbnails, items, ...rest }) => ({
+      ...rest,
+      items: stripHeavyItemImages(items),
+    })),
+    favorites: mergedFavorites.map(({ thumbnails, items, ...rest }) => ({
+      ...rest,
+      items: stripHeavyItemImages(items),
+    })),
     recipes: mergedRecipes,
     feedbackItems: mergedFeedbackItems,
     errorLog: mergedErrorLog,
+    errorLogClearedAt: errClearedAt,
   };
 
   const jsonText = JSON.stringify(uploadPayload, null, 2);

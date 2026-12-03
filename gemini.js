@@ -667,3 +667,202 @@ export async function analyzeRecipeIngredients({
     basis: it.basis || "uppskattning",
   }));
 }
+
+const PRODUCT_PACKAGE_SCHEMA = {
+  type: "OBJECT",
+  properties: {
+    name: { type: "STRING" },
+    packageGrams: { type: "NUMBER" },
+    pieceGrams: { type: "NUMBER" },
+    kcal100g: { type: "NUMBER" },
+    protein100g: { type: "NUMBER" },
+    carbs100g: { type: "NUMBER" },
+    fat100g: { type: "NUMBER" },
+    fiber100g: { type: "NUMBER" },
+    nutriscore: { type: "STRING", enum: ["", "a", "b", "c", "d", "e"] },
+  },
+  required: ["name", "packageGrams", "pieceGrams", "kcal100g", "protein100g", "carbs100g", "fat100g", "fiber100g", "nutriscore"],
+};
+
+export async function analyzeProductPackage({
+  apiKey,
+  model = "gemini-3.5-flash-lite",
+  images = [],
+  ean = "",
+  lang = "sv",
+}) {
+  if (!apiKey || !apiKey.trim()) {
+    throw new Error("Ingen Gemini API-nyckel inlagd. Öppna Inställningar för att lägga in din nyckel.");
+  }
+  const imgs = Array.isArray(images) ? images : [];
+  if (imgs.length === 0) {
+    throw new Error("Fota produkten eller näringsetiketten först.");
+  }
+
+  const cleanEan = String(ean || "").replace(/\D/g, "");
+  const r1 = (n) => Math.max(0, Math.round((Number(n) || 0) * 10) / 10);
+  const promptLines = [
+    "Du är en mycket noggrann livsmedelsexpert med specialkunskap om nordiska/finska/svenska livsmedel (Valio, Arla, Kotimaista, Pirkka, Fazer, Atria, HK, Lidl m.fl.).",
+    "Användaren fotade en livsmedelsprodukt (burk, förpackning och/eller näringsvärdetabell) eftersom streckkoden inte hittades eller inte gick att skanna.",
+    cleanEan ? `Produktens EAN-kod är: ${cleanEan}.` : "",
+    "- Läs av exakt näringsvärde PER 100 g / 100 ml om näringstabell syns på bild (kcal100g, protein100g, carbs100g, fat100g, fiber100g). Om tabellen bara visar per portion, räkna om till per 100 g.",
+    "- Om endast framsidan syns, identifiera produkten så exakt som möjligt och ge korrekta näringsvärden per 100 g.",
+    "- Ange total förpackningsvikt i gram i 'packageGrams' (t.ex. 200 för 200 g eller 250 för 250 ml, eller 0 om okänd). Ange styckvikt i 'pieceGrams' (t.ex. 55 för en bar, annars 0).",
+    "- Uppskatta 'nutriscore' (a-e) om möjligt eller lämna '' om osäker.",
+    lang === "fi"
+      ? "- Skriv 'name' på naturlig finska (märke + produktnamn, kort och tydligt)."
+      : "- Skriv 'name' på naturlig svenska (märke + produktnamn, kort och tydligt).",
+  ].filter(Boolean);
+
+  const parts = [{ text: promptLines.join("\n") }];
+  imgs.forEach((img, idx) => {
+    parts.push({ text: `Produktbild ${idx + 1} av ${imgs.length}:` });
+    parts.push({
+      inline_data: {
+        mime_type: img.mimeType || "image/jpeg",
+        data: img.base64,
+      },
+    });
+  });
+
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey.trim())}`;
+  const res = await fetch(endpoint, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      contents: [{ role: "user", parts }],
+      generationConfig: {
+        temperature: 0.1,
+        responseMimeType: "application/json",
+        responseSchema: PRODUCT_PACKAGE_SCHEMA,
+      },
+    }),
+  });
+
+  const rawText = await res.text();
+  if (!res.ok) {
+    throw new Error(parseGeminiError(res.status, rawText));
+  }
+  const data = JSON.parse(rawText);
+  const partsOut = data?.candidates?.[0]?.content?.parts || [];
+  const answerPart = partsOut.find((p) => p?.text && !p.thought) || [...partsOut].reverse().find((p) => p?.text);
+  const parsed = JSON.parse(answerPart?.text || "{}");
+
+  const name = String(parsed.name || (cleanEan ? `Produkt ${cleanEan}` : "Skannad produkt")).trim();
+  const pkgG = Number(parsed.packageGrams) > 0 ? Math.round(Number(parsed.packageGrams)) : null;
+  const pcG = Number(parsed.pieceGrams) > 0 ? Math.round(Number(parsed.pieceGrams)) : null;
+  const ns = ["a", "b", "c", "d", "e"].includes(String(parsed.nutriscore || "").toLowerCase())
+    ? String(parsed.nutriscore).toLowerCase()
+    : "";
+
+  return {
+    ean: cleanEan || `ai_${Date.now()}`,
+    name,
+    nameSv: name,
+    nameFi: name,
+    imageUrl: imgs[0]?.thumbUrl || imgs[0]?.dataUrl || "",
+    nutriscore: ns,
+    packageGrams: pkgG,
+    packageCount: null,
+    pieceGrams: pcG,
+    quantityLabel: pkgG ? `${pkgG} g` : "",
+    defaultGrams: pkgG || pcG || 100,
+    per100g: {
+      kcal: Math.max(0, Math.round(Number(parsed.kcal100g) || 0)),
+      protein: r1(parsed.protein100g),
+      carbs: r1(parsed.carbs100g),
+      fat: r1(parsed.fat100g),
+      fiber: r1(parsed.fiber100g),
+    },
+  };
+}
+
+const RECIPE_DETAILS_SCHEMA = {
+  type: "OBJECT",
+  properties: {
+    suggestedTitle: { type: "STRING" },
+    description: { type: "STRING" },
+    healthPros: { type: "STRING" },
+    healthCons: { type: "STRING" },
+    notes: { type: "STRING" },
+    categories: {
+      type: "ARRAY",
+      items: {
+        type: "STRING",
+        enum: ["storkok", "varmratt", "soppa", "frukost", "mellanmal", "snabbt"],
+      },
+    },
+  },
+  required: ["suggestedTitle", "description", "healthPros", "healthCons", "notes", "categories"],
+};
+
+export async function generateRecipeDetails({
+  apiKey,
+  model = "gemini-3.5-flash-lite",
+  title = "",
+  items = [],
+  totals = {},
+  cookedWeightGrams = 0,
+  servings = 4,
+  lang = "sv",
+}) {
+  if (!apiKey || !apiKey.trim()) {
+    throw new Error("Ingen Gemini API-nyckel inlagd. Öppna Inställningar för att lägga in din nyckel.");
+  }
+  if (!Array.isArray(items) || items.length === 0) {
+    throw new Error("Lägg till minst en ingrediens först.");
+  }
+
+  const ingList = items.map((it) => `- ${it.name}: ${Math.round(it.grams || 0)} g (${Math.round(it.kcal || 0)} kcal, P ${it.protein || 0} g, K ${it.carbs || 0} g, F ${it.fat || 0} g, Fib ${it.fiber || 0} g)`).join("\n");
+  const prompt = [
+    "Du är en kunnig nordisk kostrådgivare och matskribent.",
+    "Skriv kort, tydlig och hjälpsam recepttext baserat STRIKT på följande ingredienser och näringsvärden:",
+    title ? `Nuvarande titel: "${title}"` : "Titel saknas – föreslå ett bra kort receptnamn.",
+    `Färdig vikt: ${Math.round(cookedWeightGrams || 0)} g · Portioner: ${servings || 4}`,
+    `Hela satsen: ${Math.round(totals.kcal || 0)} kcal, Protein ${totals.protein || 0} g, Kolhydrater ${totals.carbs || 0} g, Fett ${totals.fat || 0} g, Fiber ${totals.fiber || 0} g`,
+    "Ingredienser:",
+    ingList,
+    "",
+    "- 'suggestedTitle': Kort aptitligt receptnamn.",
+    "- 'description': 1–2 korta meningar om rätten och vad den passar till (t.ex. matlådor/vardag/snabbt mellanmål).",
+    "- 'healthPros': Kort punktlista/kommatecken-text om det hälsosamma (t.ex. protein, fibrer, grönsaker, mineraler).",
+    "- 'healthCons': Kort saklig notering om ev. svagheter (t.ex. lite grönsaker, mättat fett, salt eller energiinnehåll).",
+    "- 'notes': Kort praktiskt tips (t.ex. förvaring i kylskåp/matlådor eller enkel tillagning).",
+    "- 'categories': Välj 1–2 passande kategorier ur: storkok, varmratt, soppa, frukost, mellanmal, snabbt.",
+    lang === "fi"
+      ? "- Skriv ALLA textfält (suggestedTitle, description, healthPros, healthCons, notes) på naturlig finska!"
+      : "- Skriv ALLA textfält (suggestedTitle, description, healthPros, healthCons, notes) på naturlig svenska!",
+  ].join("\n");
+
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey.trim())}`;
+  const res = await fetch(endpoint, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      contents: [{ role: "user", parts: [{ text: prompt }] }],
+      generationConfig: {
+        temperature: 0.3,
+        responseMimeType: "application/json",
+        responseSchema: RECIPE_DETAILS_SCHEMA,
+      },
+    }),
+  });
+
+  const rawText = await res.text();
+  if (!res.ok) {
+    throw new Error(parseGeminiError(res.status, rawText));
+  }
+  const data = JSON.parse(rawText);
+  const partsOut = data?.candidates?.[0]?.content?.parts || [];
+  const answerPart = partsOut.find((p) => p?.text && !p.thought) || [...partsOut].reverse().find((p) => p?.text);
+  const parsed = JSON.parse(answerPart?.text || "{}");
+
+  return {
+    suggestedTitle: String(parsed.suggestedTitle || "").trim(),
+    description: String(parsed.description || "").trim(),
+    healthPros: String(parsed.healthPros || "").trim(),
+    healthCons: String(parsed.healthCons || "").trim(),
+    notes: String(parsed.notes || "").trim(),
+    categories: Array.isArray(parsed.categories) ? parsed.categories.slice(0, 3) : [],
+  };
+}
