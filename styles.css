@@ -836,10 +836,10 @@ code {
 }
 
 .meal-ing-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) 50px 62px 24px;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  gap: 7px;
   font-size: 12px;
   color: var(--text);
 }
@@ -849,6 +849,28 @@ code {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.meal-ing-grams,
+.meal-ing-kcal {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  font-size: 11.5px;
+}
+
+.meal-ing-grams {
+  color: var(--muted);
+}
+
+.meal-ing-kcal {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.meal-ing-ns {
+  display: inline-flex;
+  justify-content: flex-end;
 }
 
 .meal-ing-right {
@@ -3495,6 +3517,76 @@ code {
   object-fit: cover;
   background: var(--surface-2);
   flex-shrink: 0;
+}
+
+.meal-ing-thumb-wrap,
+.item-row-thumb-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.meal-ing-thumb-placeholder,
+.item-row-thumb-placeholder {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+  border: 1px solid var(--border);
+}
+
+.meal-ing-thumb-placeholder svg {
+  width: 13px;
+  height: 13px;
+  opacity: 0.72;
+}
+
+.item-row-thumb-placeholder svg {
+  width: 15px;
+  height: 15px;
+  opacity: 0.72;
+}
+
+.review-head-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.meal-time-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.meal-time-input {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  padding: 0;
+  margin: 0;
+  width: auto;
+  min-width: 52px;
+  outline: none;
+  cursor: pointer;
+}
+
+.svg-ico-xs {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+  opacity: 0.75;
 }
 
 .recipe-filter-chips {

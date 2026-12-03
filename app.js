@@ -171,6 +171,7 @@ const state = {
   barcodeTarget: "bucket", // "bucket" | "review" | "recipe"
   editingMealId: null,
   editingMealCreatedAt: null,
+  mealTimeOverride: null,
   mealThumbnails: [],
   recipePickerTarget: "log", // "log" | "review"
   reviewItems: null,
@@ -194,6 +195,52 @@ const state = {
   lastHiddenAt: 0,
   isAnalyzing: false,
 };
+
+const ING_PLACEHOLDER_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/></svg>`;
+
+function renderIngThumbHtml(src, prefix = "meal-ing") {
+  const thumbCls = `${prefix}-thumb`;
+  const phHtml = `<span class="${thumbCls} ${thumbCls}-placeholder" aria-hidden="true">${ING_PLACEHOLDER_SVG}</span>`;
+  if (!src) return phHtml;
+  const fallbackPh = `<span class="${thumbCls} ${thumbCls}-placeholder" style="display:none" aria-hidden="true">${ING_PLACEHOLDER_SVG}</span>`;
+  return `<span class="${thumbCls}-wrap"><img class="${thumbCls}" src="${escapeHtml(src)}" alt="" loading="lazy" onerror="this.style.display='none';if(this.nextElementSibling)this.nextElementSibling.style.display='inline-flex'">${fallbackPh}</span>`;
+}
+
+function formatHHMM(tsOrDate) {
+  const d = tsOrDate instanceof Date ? tsOrDate : new Date(tsOrDate || Date.now());
+  if (Number.isNaN(d.getTime())) return "12:00";
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
+
+function normalizeTimeStrToHHMM(timeStr, fallbackTs) {
+  const m = String(timeStr || "").trim().match(/(\d{1,2})[:.](\d{2})/);
+  if (m) {
+    const hh = Math.min(23, Math.max(0, Number(m[1])));
+    const mm = Math.min(59, Math.max(0, Number(m[2])));
+    return `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`;
+  }
+  return formatHHMM(fallbackTs || Date.now());
+}
+
+function buildMealTimestamp(dateKey, hhmmStr, fallbackCreatedAt) {
+  const tm = String(hhmmStr || "").trim().match(/^(\d{1,2}):(\d{2})$/);
+  const dm = String(dateKey || "").trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (tm && dm) {
+    const dt = new Date(Number(dm[1]), Number(dm[2]) - 1, Number(dm[3]), Number(tm[1]), Number(tm[2]), 0, 0);
+    if (!Number.isNaN(dt.getTime())) {
+      return {
+        createdAt: dt.getTime(),
+        timeStr: dt.toLocaleTimeString(getLocale(), { hour: "2-digit", minute: "2-digit" }),
+      };
+    }
+  }
+  const fb = fallbackCreatedAt || Date.now();
+  const d = new Date(fb);
+  return {
+    createdAt: fb,
+    timeStr: d.toLocaleTimeString(getLocale(), { hour: "2-digit", minute: "2-digit" }),
+  };
+}
 
 let toastTimer = null;
 let pendingUndoFn = null;
@@ -549,19 +596,14 @@ async function renderToday() {
       const itemsHtml = (m.items || [])
         .map((it) => {
           const itemImg = it.imageUrl || recentImageByName.get(String(it.name || "").toLowerCase()) || "";
-          const itemImgHtml = itemImg
-            ? `<img class="meal-ing-thumb" src="${escapeHtml(itemImg)}" alt="" loading="lazy" onerror="this.style.display='none'">`
-            : "";
+          const itemImgHtml = renderIngThumbHtml(itemImg, "meal-ing");
           return `
           <div class="meal-ing-row">
-            <span class="meal-ing-left">
-              ${itemImgHtml}
-              <span class="meal-ing-name">${escapeHtml(it.name)}</span>
-            </span>
-            <span class="meal-ing-right">
-              <span>${Math.round(it.grams)} g · ${Math.round(it.kcal)} kcal</span>
-              ${renderNutriscoreBadge(it.nutriscore, true, { placeholder: true, estimated: Boolean(it.nutriscoreEstimated) })}
-            </span>
+            ${itemImgHtml}
+            <span class="meal-ing-name">${escapeHtml(it.name)}</span>
+            <span class="meal-ing-grams">${Math.round(it.grams)} g</span>
+            <span class="meal-ing-kcal">${Math.round(it.kcal)} kcal</span>
+            <span class="meal-ing-ns">${renderNutriscoreBadge(it.nutriscore, true, { placeholder: true, estimated: Boolean(it.nutriscoreEstimated) })}</span>
           </div>`;
         })
         .join("");
@@ -967,11 +1009,15 @@ function updateLogActionsVisibility() {
   const wrap = document.getElementById("analyzeActionsWrap");
   const analyzeBtn = document.getElementById("analyzeBtn");
   const label = document.getElementById("analyzeBtnLabel");
+  const replaceBtn = document.getElementById("analyzeReplaceBtn");
+  const replaceLabel = document.getElementById("analyzeReplaceLabel");
   const instrInp = document.getElementById("aiInstructionInput");
   const quickBtn = document.getElementById("aiQuickTextBtn");
   const modeHint = document.getElementById("aiInstrModeHint");
   const nonEmpty = (state.buckets || []).filter((b) => isBucketNonEmpty(b));
   const hasBuckets = nonEmpty.length > 0;
+  const canReplaceExisting =
+    hasBuckets && Boolean(state.editingMealId) && Array.isArray(state.reviewItems) && state.reviewItems.length > 0;
 
   if (instrInp) {
     instrInp.placeholder = hasBuckets ? t("aiPhotoNotePlaceholder") : t("aiTextFoodPlaceholder");
@@ -982,11 +1028,29 @@ function updateLogActionsVisibility() {
   if (!hasBuckets) {
     wrap.classList.add("hidden");
     analyzeBtn.className = "btn btn-primary btn-full";
+    if (replaceBtn) replaceBtn.classList.add("hidden");
     return;
   }
 
   wrap.classList.remove("hidden");
-  analyzeBtn.className = "btn btn-primary btn-full";
+  if (replaceBtn) {
+    replaceBtn.classList.toggle("hidden", !canReplaceExisting);
+    if (canReplaceExisting) {
+      replaceBtn.className = "btn btn-primary btn-full";
+      analyzeBtn.className = "btn btn-secondary btn-full";
+      if (!state.isAnalyzing && replaceLabel) {
+        replaceLabel.textContent =
+          nonEmpty.length > 1
+            ? t("analyzeReplaceRoundsBtn", { n: nonEmpty.length })
+            : t("analyzeReplaceMealBtn");
+      }
+    } else {
+      analyzeBtn.className = "btn btn-primary btn-full";
+    }
+  } else {
+    analyzeBtn.className = "btn btn-primary btn-full";
+  }
+
   if (!state.isAnalyzing) {
     label.textContent =
       nonEmpty.length > 1
@@ -1195,9 +1259,7 @@ function updateReviewTotalsOnly() {
 }
 
 function renderItemEditorRow(it, idx) {
-  const thumbHtml = it.imageUrl
-    ? `<img class="item-row-thumb" src="${escapeHtml(it.imageUrl)}" alt="" loading="lazy" onerror="this.style.display='none'">`
-    : "";
+  const thumbHtml = renderIngThumbHtml(it.imageUrl, "item-row");
   return `
     <div class="item-editor" data-item-idx="${idx}">
       <div class="item-compact-row">
@@ -1285,6 +1347,11 @@ function renderReviewCard() {
   }
   card.classList.remove("hidden");
 
+  const timeInp = document.getElementById("mealTimeInput");
+  if (timeInp) {
+    timeInp.value = state.mealTimeOverride || formatHHMM(state.editingMealCreatedAt || Date.now());
+  }
+
   const confBadge = document.getElementById("confidenceBadge");
   confBadge.textContent = state.reviewConfidence ? `Säkerhet: ${state.reviewConfidence}` : "Granska";
 
@@ -1356,7 +1423,7 @@ function flushBucketDrafts() {
   if (flushed) renderBuckets();
 }
 
-async function runAiAnalysis(isRecalc = false) {
+async function runAiAnalysis(isRecalc = false, { replaceExisting = false } = {}) {
   if (state.isAnalyzing) return;
   const settings = getSettings();
   const errBox = document.getElementById("analyzeErrorBox");
@@ -1383,16 +1450,26 @@ async function runAiAnalysis(isRecalc = false) {
   const analyzeBtn = document.getElementById("analyzeBtn");
   const analyzeLabel = document.getElementById("analyzeBtnLabel");
   const analyzeIco = document.getElementById("analyzeBtnIco");
+  const replaceBtn = document.getElementById("analyzeReplaceBtn");
+  const replaceLabel = document.getElementById("analyzeReplaceLabel");
+  const replaceIco = document.getElementById("analyzeReplaceIco");
   const recalcBtn = document.getElementById("recalcBtn");
   state.isAnalyzing = true;
   analyzeBtn.disabled = true;
+  if (replaceBtn) replaceBtn.disabled = true;
   recalcBtn.disabled = true;
-  analyzeIco.classList.add("spin");
-  analyzeLabel.textContent = isRecalc
+  const waitText = isRecalc
     ? t("analyzingWait")
     : nonEmptyBuckets.length > 1
       ? t("analyzingBuckets", { n: nonEmptyBuckets.length })
       : t("analyzingSingle");
+  if (replaceExisting && replaceIco && replaceLabel) {
+    replaceIco.classList.add("spin");
+    replaceLabel.textContent = waitText;
+  } else {
+    analyzeIco.classList.add("spin");
+    analyzeLabel.textContent = waitText;
+  }
 
   try {
     const upfrontNote = document.getElementById("aiInstructionInput")?.value.trim() || "";
@@ -1413,7 +1490,7 @@ async function runAiAnalysis(isRecalc = false) {
       apiKey: settings.apiKey,
       model: settings.model,
       buckets: aiBuckets,
-      stagedRecipeNames: isRecalc ? [] : (state.reviewItems || []).map((r) => r.name),
+      stagedRecipeNames: (isRecalc || replaceExisting || state.editingMealId) ? [] : (state.reviewItems || []).map((r) => r.name),
       picadeliCatalog,
       aiProfile: settings.aiProfile || "",
       lang: getActiveLang(),
@@ -1434,6 +1511,32 @@ async function runAiAnalysis(isRecalc = false) {
       state.reviewItems = attachBase(returnedItems);
       document.getElementById("recalcInput").value = "";
       renderReviewCard();
+    } else if (replaceExisting) {
+      const bucketThumbs = aiBuckets
+        .flatMap((b) => [
+          ...(b.images || []).map((img) => img.thumbUrl || img.dataUrl),
+          ...(b.scannedProducts || []).map((p) => p.imageUrl),
+        ])
+        .filter(Boolean);
+      if (bucketThumbs.length > 0) {
+        state.mealThumbnails = bucketThumbs.slice(0, 2);
+      }
+      state.reviewItems = attachBase(returnedItems);
+      state.reviewScaleSummary = result.scaleSummary || "";
+      state.reviewConfidence = result.confidence || "medel";
+      document.getElementById("reviewMealTitle").value =
+        result.mealTitle || buildShortMealTitle(returnedItems) || document.getElementById("reviewMealTitle").value;
+      state.mealTitleManuallyEdited = false;
+      state.aiTitleGeneratedForCurrentItems = Boolean(result.mealTitle);
+      renderReviewCard();
+
+      const nb = createBucket(1);
+      state.buckets = [nb];
+      state.activeBucketId = nb.id;
+      const instrEl = document.getElementById("aiInstructionInput");
+      if (instrEl) instrEl.value = "";
+      renderBuckets();
+      showToast(t("aiReplacedItemsToast", { n: returnedItems.length }));
     } else {
       const bucketThumbs = aiBuckets
         .flatMap((b) => [
@@ -1471,8 +1574,10 @@ async function runAiAnalysis(isRecalc = false) {
   } finally {
     state.isAnalyzing = false;
     analyzeBtn.disabled = false;
+    if (replaceBtn) replaceBtn.disabled = false;
     recalcBtn.disabled = false;
     analyzeIco.classList.remove("spin");
+    if (replaceIco) replaceIco.classList.remove("spin");
     updateLogActionsVisibility();
   }
 }
@@ -1485,6 +1590,7 @@ function resetLogDraft() {
   state.mealThumbnails = [];
   state.editingMealId = null;
   state.editingMealCreatedAt = null;
+  state.mealTimeOverride = null;
   state.reviewItems = null;
   state.reviewScaleSummary = "";
   state.reviewConfidence = "medel";
@@ -3731,6 +3837,7 @@ function initEvents() {
       } else if (action === "edit") {
         state.editingMealId = meal.id;
         state.editingMealCreatedAt = meal.createdAt;
+        state.mealTimeOverride = normalizeTimeStrToHHMM(meal.timeStr, meal.createdAt);
         state.mealType = meal.mealType || guessMealTypeByHour();
         state.mealThumbnails = [...(meal.thumbnails || [])];
         const b = createBucket(1);
@@ -4217,7 +4324,18 @@ function initEvents() {
   document.getElementById("confirmBarcodeWeighAiBtn").addEventListener("click", () => commitBarcodeAmount("weigh-ai"));
 
   document.getElementById("analyzeBtn").addEventListener("click", () => runAiAnalysis(false));
+  document.getElementById("analyzeReplaceBtn")?.addEventListener("click", () => runAiAnalysis(false, { replaceExisting: true }));
   document.getElementById("recalcBtn").addEventListener("click", () => runAiAnalysis(true));
+
+  const mealTimeEl = document.getElementById("mealTimeInput");
+  if (mealTimeEl) {
+    mealTimeEl.addEventListener("input", (e) => {
+      state.mealTimeOverride = e.target.value || null;
+    });
+    mealTimeEl.addEventListener("change", (e) => {
+      state.mealTimeOverride = e.target.value || null;
+    });
+  }
 
   document.getElementById("manualEntryBtn").addEventListener("click", () => {
     document.getElementById("reviewMealTitle").value = t("defaultFoodName");
@@ -4707,12 +4825,20 @@ function initEvents() {
       cleanItems.length >= 1;
     const now = new Date();
     const thumbs = getAllLogThumbnails();
+    const timeInpVal = document.getElementById("mealTimeInput")?.value || "";
+    const resolvedTime = state.mealTimeOverride || (state.editingMealId ? normalizeTimeStrToHHMM("", state.editingMealCreatedAt) : timeInpVal);
+    const { createdAt, timeStr } = resolvedTime
+      ? buildMealTimestamp(state.selectedDate, resolvedTime, state.editingMealCreatedAt)
+      : {
+          createdAt: state.editingMealCreatedAt || Date.now(),
+          timeStr: now.toLocaleTimeString(getLocale(), { hour: "2-digit", minute: "2-digit" }),
+        };
 
     const meal = {
       id: state.editingMealId || uid(),
       dateKey: state.selectedDate,
-      createdAt: state.editingMealCreatedAt || Date.now(),
-      timeStr: now.toLocaleTimeString(getLocale(), { hour: "2-digit", minute: "2-digit" }),
+      createdAt,
+      timeStr,
       mealType: state.mealType,
       title,
       items: cleanItems,

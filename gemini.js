@@ -186,7 +186,7 @@ const RESPONSE_SCHEMA = {
           fat: { type: "NUMBER" },
           fiber: { type: "NUMBER" },
           basis: { type: "STRING", enum: ["våg", "etikett", "streckkod", "uppskattning"] },
-          nutriscore: { type: "STRING", enum: ["", "a", "b", "c", "d", "e"] },
+          nutriscore: { type: "STRING" },
           picadeliId: { type: "STRING" },
         },
         required: ["name", "grams", "kcal", "protein", "carbs", "fat", "fiber", "basis"],
@@ -236,6 +236,7 @@ function buildPrompt({ mealType, userNote, imageCount, previousItems, correction
       "  * När närbilder utan vågdisplay förekommer (ofta sekunder före/efter en vågbild), använd dem enbart för att identifiera ingredienser som sedan täcks av senare lager (t.ex. blomkål, broccoli, morot, edamamebönor, vindruvor) — DUBBELRÄKNA ALDRIG dem.",
       "  * Skilj noga på grynost/keso/raejuusto (små mjuka vita gryn) och fetaost (fyrkantiga kuber).",
       "- Om en bild visar näringsdeklaration/förpackning: använd exakt värdena per 100 g och sätt basis = 'etikett'.",
+      "- Dela alltid upp sammansatta drycker/rätter i separata rader i 'items' (t.ex. 'Kaffe' och 'Mjölk' var för sig, aldrig sammanslaget som 'Kaffe med mjölk').",
       "- Avrunda makron rimligt (kcal som heltal, övriga med max 1 decimal).",
       outLangLine,
     ];
@@ -373,6 +374,7 @@ function buildPrompt({ mealType, userNote, imageCount, previousItems, correction
     "3. Sätt basis = 'våg' när vikten lästs av från vågdisplay eller angivits tydligt i användarens text, annars 'uppskattning'.",
     "4. Var realistisk kring tillagningsfett/såser om de syns tydligt (t.ex. stekyta, olja, smör, dressing), men hitta inte på stora mängder fett som inte syns eller nämns.",
     "5. Svara alltid på svenska med korta, tydliga ingrediensnamn och avrunda makron rimligt (kcal som heltal, övriga med max 1 decimal).",
+    "6. Dela alltid upp sammansatta drycker/rätter i separata rader i 'items' (t.ex. 'Kaffe' och 'Mjölk' var för sig, aldrig sammanslaget som 'Kaffe med mjölk').",
   ];
 
   if (scannedProducts && scannedProducts.length > 0) {
@@ -696,6 +698,7 @@ export async function analyzeRecipeIngredients({
     lang === "fi"
       ? "4. Skriv 'items[].name' på naturlig finska (behåll dock exakt schema-enum för 'basis')."
       : "4. Svara på svenska med korta tydliga ingrediensnamn, kcal som heltal och makron med max 1 decimal.",
+    "5. Dela alltid upp sammansatta rätter och drycker i separata ingredienser i 'items' (t.ex. 'kaffe med mjölk' → två rader: 'Kaffe' och 'Mjölk'; 'gröt med bär' → 'Havregrynsgröt' och 'Bär').",
   ];
   const aiProfileNote = formatAiProfileNote(aiProfile);
   if (aiProfileNote) {
@@ -767,7 +770,7 @@ const PRODUCT_PACKAGE_SCHEMA = {
     carbs100g: { type: "NUMBER" },
     fat100g: { type: "NUMBER" },
     fiber100g: { type: "NUMBER" },
-    nutriscore: { type: "STRING", enum: ["", "a", "b", "c", "d", "e"] },
+    nutriscore: { type: "STRING" },
   },
   required: ["name", "packageGrams", "pieceGrams", "kcal100g", "protein100g", "carbs100g", "fat100g", "fiber100g", "nutriscore"],
 };

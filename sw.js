@@ -1,4 +1,4 @@
-const CACHE_NAME = "macroscale-v28";
+const CACHE_NAME = "macroscale-v29";
 const IMG_CACHE_NAME = "macroscale-img-cache-v1";
 const APP_SHELL = [
   "./",

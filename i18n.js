@@ -419,6 +419,9 @@ export const STRINGS = {
     aiProfilePlaceholder: "T.ex. Tar aldrig dressing i salladsbar, utan oftast Picadeli Tzatziki. Laktosfri mjölk i kaffe...",
     saveAiProfileBtn: "Spara AI-minne",
     aiProfileSavedToast: "AI-minne sparat",
+    analyzeReplaceMealBtn: "Analysera & ersätt rader",
+    analyzeReplaceRoundsBtn: "Analysera {n} omgångar & ersätt rader",
+    aiReplacedItemsToast: "Ersatte med {n} rader från AI",
   },
 
   fi: {
@@ -839,6 +842,9 @@ export const STRINGS = {
     aiProfilePlaceholder: "Esim. En koskaan ota majoneesikastiketta salaattibaarissa, vaan yleensä Picadeli Tzatzikia. Laktoositon maito kahvissa...",
     saveAiProfileBtn: "Tallenna AI-muisti",
     aiProfileSavedToast: "AI-muisti tallennettu",
+    analyzeReplaceMealBtn: "Analysoi & korvaa rivit",
+    analyzeReplaceRoundsBtn: "Analysoi {n} erää & korvaa rivit",
+    aiReplacedItemsToast: "Korvattu {n} AI-rivillä",
   },
 };
 
