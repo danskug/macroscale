@@ -235,7 +235,12 @@
             <span class="confidence-pill" id="confidenceBadge">Våg</span>
           </div>
 
-          <input type="text" id="reviewMealTitle" class="input-field" data-i18n-placeholder="reviewMealPlaceholder" placeholder="Måltidsnamn">
+          <div class="input-with-btn review-title-row">
+            <input type="text" id="reviewMealTitle" class="input-field" data-i18n-placeholder="reviewMealPlaceholder" placeholder="Måltidsnamn">
+            <button type="button" class="btn btn-secondary btn-icon-sq" id="aiTitleBtn" title="Kort AI-rubrik" aria-label="Kort AI-rubrik">
+              <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.8L19.5 10l-5.6 1.2L12 17l-1.9-5.8L4.5 10l5.6-1.2L12 3z"/></svg>
+            </button>
+          </div>
           <p class="scale-summary hidden" id="scaleSummaryText"></p>
 
           <!-- Live Meal Total Strip -->
@@ -516,7 +521,7 @@
       <section class="tab-panel" id="tabSettings" data-tab="settings">
         <header class="view-header">
           <h1 class="view-title" data-i18n="settingsTitle">Inställningar</h1>
-          <span class="version-pill">v3.5</span>
+          <span class="version-pill">v3.6</span>
         </header>
 
         <!-- SECTION 1: Användare & mål -->

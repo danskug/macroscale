@@ -9,7 +9,7 @@ const ERROR_LOG_CLEARED_KEY = "macroscale_error_log_cleared_v1";
 const FEEDBACK_KEY = "macroscale_feedback_v1";
 const RETIRED_MODELS = new Set(["gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.0-flash"]);
 
-export const APP_VERSION = "3.5";
+export const APP_VERSION = "3.6";
 
 function sanitizeHexColor(val, fallback) {
   const s = String(val || "").trim();

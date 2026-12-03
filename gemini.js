@@ -186,6 +186,8 @@ const RESPONSE_SCHEMA = {
           fat: { type: "NUMBER" },
           fiber: { type: "NUMBER" },
           basis: { type: "STRING", enum: ["våg", "etikett", "streckkod", "uppskattning"] },
+          nutriscore: { type: "STRING", enum: ["", "a", "b", "c", "d", "e"] },
+          picadeliId: { type: "STRING" },
         },
         required: ["name", "grams", "kcal", "protein", "carbs", "fat", "fiber", "basis"],
       },
@@ -194,7 +196,18 @@ const RESPONSE_SCHEMA = {
   required: ["mealTitle", "scaleSummary", "confidence", "items"],
 };
 
-function buildPrompt({ mealType, userNote, imageCount, previousItems, correctionNote, scannedProducts, buckets, stagedRecipeNames = [], lang = "sv" }) {
+function formatExifTime(ts) {
+  if (!ts) return "";
+  try {
+    const d = new Date(ts);
+    if (Number.isNaN(d.getTime())) return "";
+    return d.toTimeString().slice(0, 8);
+  } catch {
+    return "";
+  }
+}
+
+function buildPrompt({ mealType, userNote, imageCount, previousItems, correctionNote, scannedProducts, buckets, stagedRecipeNames = [], picadeliCatalog = [], lang = "sv" }) {
   const outLangLine = lang === "fi"
     ? "- SVARSSPRÅK / VASTAUSKIELI: Skriv ALL text för användaren ('mealTitle', 'scaleSummary', och varje 'items[].name') på naturlig finska! Behåll dock exakt JSON-schemats enum-värden ('basis': 'våg'/'etikett'/'streckkod'/'uppskattning' och 'confidence': 'hög'/'medel'/'låg')."
     : "- Svara alltid på svenska med korta, tydliga ingrediensnamn och avrunda makron rimligt (kcal som heltal, övriga med max 1 decimal).";
@@ -206,9 +219,15 @@ function buildPrompt({ mealType, userNote, imageCount, previousItems, correction
       "",
       "GRUNDREGLER FÖR VÄGOMGÅNGAR (BUCKETS):",
       "- Varje vägomgång nedan är en EGEN tallrik, skål eller uppvägningssekvens. Blanda ALDRIG ihop vågsiffror från en omgång med en annan omgång.",
-      "- Kombinera alla ingredienser från samtliga omgångar till EN samlad lista i 'items' och ge en kort beskrivande titel i 'mealTitle' (ENDAST matens namn, upprepa INTE måltidstypen som Frukost/Lunch/Middag i titeln).",
-      "- I 'scaleSummary': sammanfatta kort vad vågen visade per omgång.",
-      "- BUTIKSVÅG & SALLADSBAR (t.ex. Prisma Bizerba / Picadeli): Om en vågdisplay visar kilogram med decimal (t.ex. '0,104 kg' = 104 g), räkna om till gram. Om bilden visar en salladsbar-skål i kartong/plast på en butiksvåg där Taara är tom/0, dra endast av ca 25 g för pappskålen (inte 250-600 g som för porslinstallrik).",
+      "- Kombinera alla ingredienser från samtliga omgångar till EN samlad lista i 'items'.",
+      "- STRIKT TITELREGEL ('mealTitle'): Skriv en kort, aptitlig rubrik på 2–5 ord (t.ex. 'Laxsallad med grynost'), utan måltidstyp (Frukost/Lunch/Middag) och utan varumärken. Nämn ENDAST råvaror som faktiskt finns i 'items' — hitta ALDRIG på ingredienser som inte ingår i 'items'!",
+      "- I 'scaleSummary': sammanfatta kort vad vågen visade per steg/omgång.",
+      "- BUTIKSVÅG & SALLADSBAR (t.ex. Prisma Bizerba / Picadeli):",
+      "  * Läs kilogram med decimal som gram (t.ex. '0,032 kg' = 32 g, '0,300 kg' = 300 g, '0,576 kg' = 576 g, '0,594 kg' = 594 g).",
+      "  * Läs tryckt/visad 'PT Taara' (t.ex. '0,036 kg' = 36 g) och 'NET' / 'Nettopaino' (t.ex. '0,594 kg' = 594 g). Om tom skål vägts separat i bild 1 (t.ex. 32 g) eller PT Taara visas, dra av skålens vikt EN gång så summan av 'items[].grams' exakt motsvarar slutlig Nettopaino.",
+      "  * När flera vågbilder visar stigande totalvikt (Steg 1 grönsaksbas -> Steg 2 protein/ost -> Steg 3 dressing), räkna viktökningen mellan stegen (Steg N minus Steg N-1) och sätt basis = 'våg' på de vägda lagren!",
+      "  * När närbilder utan vågdisplay förekommer (ofta sekunder före/efter en vågbild), använd dem enbart för att identifiera ingredienser som sedan täcks av senare lager (t.ex. blomkål, broccoli, morot, edamamebönor, vindruvor) — DUBBELRÄKNA ALDRIG dem.",
+      "  * Skilj noga på grynost/keso/raejuusto (små mjuka vita gryn) och fetaost (fyrkantiga kuber).",
       "- Om en bild visar näringsdeklaration/förpackning: använd exakt värdena per 100 g och sätt basis = 'etikett'.",
       "- Avrunda makron rimligt (kcal som heltal, övriga med max 1 decimal).",
       outLangLine,
@@ -298,6 +317,18 @@ function buildPrompt({ mealType, userNote, imageCount, previousItems, correction
         "ANVÄNDARENS INSTRUKTION / KONTEXT TILL ANALYSEN:",
         `"${correctionNote.trim()}"`
       );
+    }
+
+    if (Array.isArray(picadeliCatalog) && picadeliCatalog.length > 0) {
+      lines.push(
+        "",
+        "OFFICIELL PICADELI-KATALOG (Finland, värden per 100 g — id|namn|kcal|P|K|F|NS):",
+        "Matcha varje Picadeli-ingrediens mot exakt rätt id från listan nedan, sätt 'picadeliId' till id:t, sätt 'nutriscore' till katalogens NS, och räkna makron exakt från katalogens värden per 100 g:"
+      );
+      for (const p of picadeliCatalog) {
+        const aliasPart = p.alias ? ` (${p.alias})` : "";
+        lines.push(`${p.id}|${p.name}${aliasPart}|${p.kcal}|${p.protein}|${p.carbs}|${p.fat}|${p.nutriscore || ""}`);
+      }
     }
 
     return lines.join("\n");
@@ -392,6 +423,7 @@ export async function analyzeMealImages({
   images = [],
   buckets = null,
   stagedRecipeNames = [],
+  picadeliCatalog = [],
   lang = "sv",
   mealType = "Måltid",
   userNote = "",
@@ -433,6 +465,7 @@ export async function analyzeMealImages({
     scannedProducts,
     buckets: activeBuckets && activeBuckets.length > 0 ? activeBuckets : null,
     stagedRecipeNames,
+    picadeliCatalog,
     lang,
   });
 
@@ -441,7 +474,9 @@ export async function analyzeMealImages({
     activeBuckets.forEach((b, bIdx) => {
       const lbl = b.label || `Omgång ${bIdx + 1}`;
       (b.images || []).forEach((img, idx) => {
-        parts.push({ text: `${lbl}, Bild ${idx + 1} av ${b.images.length} (tarad: ${b.plateTared ? "JA" : "NEJ"}):` });
+        const tStr = formatExifTime(img.capturedAt);
+        const timePart = tStr ? `kl ${tStr}, ` : "";
+        parts.push({ text: `${lbl}, Bild ${idx + 1} av ${b.images.length} (${timePart}tarad: ${b.plateTared ? "JA" : "NEJ"}):` });
         parts.push({
           inline_data: {
             mime_type: img.mimeType || "image/jpeg",
@@ -452,7 +487,8 @@ export async function analyzeMealImages({
     });
   } else {
     images.forEach((img, idx) => {
-      parts.push({ text: `Bild ${idx + 1} av ${images.length}:` });
+      const tStr = formatExifTime(img.capturedAt);
+      parts.push({ text: `Bild ${idx + 1} av ${images.length}${tStr ? ` (kl ${tStr})` : ""}:` });
       parts.push({
         inline_data: {
           mime_type: img.mimeType || "image/jpeg",
@@ -490,17 +526,45 @@ export async function analyzeMealImages({
     throw new Error("Inget användbart svar från Gemini. Försök med en tydligare bild eller kommentar.");
   }
 
+  const picadeliById = new Map(
+    (Array.isArray(picadeliCatalog) ? picadeliCatalog : []).map((p) => [String(p.id), p])
+  );
+  const r1 = (n) => Math.max(0, Math.round((Number(n) || 0) * 10) / 10);
+
   const parsed = JSON.parse(candidateText);
-  const cleanItems = (parsed.items || []).map((it) => ({
-    name: String(it.name || "Livsmedel"),
-    grams: Math.max(0, Number(it.grams) || 0),
-    kcal: Math.max(0, Math.round(Number(it.kcal) || 0)),
-    protein: Math.max(0, Math.round((Number(it.protein) || 0) * 10) / 10),
-    carbs: Math.max(0, Math.round((Number(it.carbs) || 0) * 10) / 10),
-    fat: Math.max(0, Math.round((Number(it.fat) || 0) * 10) / 10),
-    fiber: Math.max(0, Math.round((Number(it.fiber) || 0) * 10) / 10),
-    basis: it.basis || "uppskattning",
-  }));
+  const cleanItems = (parsed.items || []).map((it) => {
+    const grams = Math.max(0, Number(it.grams) || 0);
+    const pMatch = it.picadeliId ? picadeliById.get(String(it.picadeliId).trim()) : null;
+    if (pMatch && grams > 0) {
+      const ratio = grams / 100;
+      return {
+        name: String(it.name || pMatch.name || "Livsmedel"),
+        grams,
+        kcal: Math.max(0, Math.round((Number(pMatch.kcal) || 0) * ratio)),
+        protein: r1((Number(pMatch.protein) || 0) * ratio),
+        carbs: r1((Number(pMatch.carbs) || 0) * ratio),
+        fat: r1((Number(pMatch.fat) || 0) * ratio),
+        fiber: Number(pMatch.fiber) > 0 ? r1(Number(pMatch.fiber) * ratio) : r1(it.fiber),
+        basis: it.basis || "våg",
+        nutriscore: pMatch.nutriscore || String(it.nutriscore || "").toLowerCase(),
+        imageUrl: pMatch.imageUrl || "",
+      };
+    }
+    const ns = ["a", "b", "c", "d", "e"].includes(String(it.nutriscore || "").toLowerCase())
+      ? String(it.nutriscore).toLowerCase()
+      : "";
+    return {
+      name: String(it.name || "Livsmedel"),
+      grams,
+      kcal: Math.max(0, Math.round(Number(it.kcal) || 0)),
+      protein: r1(it.protein),
+      carbs: r1(it.carbs),
+      fat: r1(it.fat),
+      fiber: r1(it.fiber),
+      basis: it.basis || "uppskattning",
+      ...(ns ? { nutriscore: ns } : {}),
+    };
+  });
 
   return {
     mealTitle: parsed.mealTitle || mealType,
@@ -865,4 +929,63 @@ export async function generateRecipeDetails({
     notes: String(parsed.notes || "").trim(),
     categories: Array.isArray(parsed.categories) ? parsed.categories.slice(0, 3) : [],
   };
+}
+
+export async function generateMealTitle({
+  apiKey,
+  model = "gemini-3.5-flash-lite",
+  items = [],
+  mealType = "",
+  lang = "sv",
+}) {
+  if (!apiKey || !apiKey.trim()) {
+    throw new Error("Ingen Gemini API-nyckel inlagd.");
+  }
+  if (!Array.isArray(items) || items.length === 0) return "";
+
+  const list = items.map((it) => `- ${it.name} (${Math.round(it.grams || 0)} g)`).join("\n");
+  const prompt = [
+    "Skapa en kort, naturlig och aptitlig måltidsrubrik (2–4 ord) för följande måltid.",
+    "REGLER:",
+    "- Utelämna långa varumärken och märkningar (t.ex. Kotimaista, Valio, Arla, Pirkka, sokeroimaton, laktoositon, rasvaton).",
+    "- Upprepa INTE måltidstypen (Frukost/Lunch/Mellanmål/Middag/Kvällsmål).",
+    "- Nämn ENDAST livsmedel som faktiskt finns i listan nedan.",
+    "- Exempel: 'Kvarg med mysli & kaffe', 'Laxsallad med grynost', 'Makaronilåda med ketchup'.",
+    lang === "fi"
+      ? "- Skriv 'mealTitle' på naturlig finska."
+      : "- Skriv 'mealTitle' på naturlig svenska.",
+    mealType ? `Måltidstyp (upprepa ej): ${mealType}` : "",
+    "Ingredienser:",
+    list,
+  ]
+    .filter(Boolean)
+    .join("\n");
+
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey.trim())}`;
+  const res = await fetch(endpoint, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      contents: [{ role: "user", parts: [{ text: prompt }] }],
+      generationConfig: {
+        temperature: 0.2,
+        responseMimeType: "application/json",
+        responseSchema: {
+          type: "OBJECT",
+          properties: { mealTitle: { type: "STRING" } },
+          required: ["mealTitle"],
+        },
+      },
+    }),
+  });
+
+  const rawText = await res.text();
+  if (!res.ok) {
+    throw new Error(parseGeminiError(res.status, rawText));
+  }
+  const data = JSON.parse(rawText);
+  const partsOut = data?.candidates?.[0]?.content?.parts || [];
+  const answerPart = partsOut.find((p) => p?.text && !p.thought) || [...partsOut].reverse().find((p) => p?.text);
+  const parsed = JSON.parse(answerPart?.text || "{}");
+  return String(parsed.mealTitle || "").trim();
 }

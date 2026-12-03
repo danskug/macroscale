@@ -1,4 +1,5 @@
-const CACHE_NAME = "macroscale-v26";
+const CACHE_NAME = "macroscale-v27";
+const IMG_CACHE_NAME = "macroscale-img-cache-v1";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -9,6 +10,7 @@ const APP_SHELL = [
   "./driveSync.js",
   "./gemini.js",
   "./app.js",
+  "./picadeli.json",
   "./manifest.json",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
@@ -34,7 +36,9 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
       Promise.all(
-        keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))
+        keys
+          .filter((k) => k !== CACHE_NAME && k !== IMG_CACHE_NAME)
+          .map((k) => caches.delete(k))
       )
     )
   );
@@ -44,6 +48,31 @@ self.addEventListener("activate", (event) => {
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
 
+  if (event.request.method !== "GET") {
+    return;
+  }
+
+  // Persistent cache-first strategy for product thumbnails (Open Food Facts & Picadeli)
+  const isProductImage =
+    url.hostname === "images.openfoodfacts.org" ||
+    (url.hostname === "www.picadeli.fi" && url.pathname.includes("/sites/default/files/"));
+  if (isProductImage) {
+    event.respondWith(
+      caches.open(IMG_CACHE_NAME).then((cache) =>
+        cache.match(event.request).then((cached) => {
+          if (cached) return cached;
+          return fetch(event.request).then((response) => {
+            if (response && (response.ok || response.type === "opaque")) {
+              cache.put(event.request, response.clone());
+            }
+            return response;
+          });
+        })
+      )
+    );
+    return;
+  }
+
   // Never intercept or cache external APIs / CDNs
   if (
     url.hostname.includes("generativelanguage.googleapis.com") ||
@@ -52,10 +81,6 @@ self.addEventListener("fetch", (event) => {
     url.hostname.includes("accounts.google.com") ||
     url.hostname.includes("www.googleapis.com")
   ) {
-    return;
-  }
-
-  if (event.request.method !== "GET") {
     return;
   }
 

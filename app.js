@@ -42,6 +42,7 @@ import {
   analyzeRecipeIngredients,
   analyzeProductPackage,
   generateRecipeDetails,
+  generateMealTitle,
   readBarcodeDigitsFromImage,
   testApiKey,
 } from "./gemini.js";
@@ -120,12 +121,28 @@ function uid() {
 }
 
 const RECIPE_DRAFT_KEY = "macroscale_recipe_draft_v1";
+const MAX_BUCKET_PHOTOS = 10;
+
+let picadeliCatalogCache = null;
+async function loadPicadeliCatalog() {
+  if (picadeliCatalogCache) return picadeliCatalogCache;
+  try {
+    const res = await fetch("./picadeli.json");
+    if (!res.ok) return [];
+    const data = await res.json();
+    picadeliCatalogCache = Array.isArray(data?.items) ? data.items : [];
+    return picadeliCatalogCache;
+  } catch {
+    return [];
+  }
+}
 
 function createBucket(index = 1) {
   return {
     id: uid(),
     label: `Omgång ${index}`,
     plateTared: true,
+    picadeliMode: false,
     images: [], // { base64, mimeType, dataUrl, thumbUrl, capturedAt }
     scannedProducts: [], // { ean, name, defaultGrams, packageGrams, pieceGrams, amountMode, amountValue, per100g }
     weighedItems: [], // { id, name, amount, unit }
@@ -159,6 +176,9 @@ const state = {
   reviewItems: null,
   reviewScaleSummary: "",
   reviewConfidence: "medel",
+  mealTitleManuallyEdited: false,
+  aiTitleGeneratedForCurrentItems: false,
+  aiTitleSeq: 0,
   recipeView: "list", // "list" | "editor"
   recipeViewMode: "compact", // "compact" | "cards"
   recipeCategoryFilter: "all",
@@ -389,7 +409,7 @@ function updateTodayHeader(dateKey) {
     else if (h >= 17 && h <= 22) heading = pickGreeting("greetingsEvening");
     else heading = pickGreeting("greetingsNight");
     const name = (getSettings().userName || "").trim();
-    if (name) heading = `${heading} ${name}`;
+    heading = name ? `${heading} ${name}!` : `${heading}!`;
   } else if (dateKey === yestKey) {
     heading = t("yesterdayLabel");
   }
@@ -508,6 +528,8 @@ async function renderToday() {
     Middag: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2v0a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/></svg>`,
     Kvällsmål: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>`,
   };
+  const favSvg = `<svg class="svg-ico-sm" style="opacity:1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`;
+  const copySvg = `<svg class="svg-ico-sm" style="opacity:1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`;
   const editSvg = `<svg class="svg-ico-sm" style="opacity:1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>`;
   const trashSvg = `<svg class="svg-ico-sm" style="opacity:1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>`;
 
@@ -564,6 +586,8 @@ async function renderToday() {
           ${itemsHtml ? `<div class="meal-ing-list">${itemsHtml}</div>` : ""}
           <div class="meal-items-preview macro-inline-row">${macroBadge("carbs", `${round1(m.totals.carbs)} g`)}${macroBadge("fat", `${round1(m.totals.fat)} g`)}${macroBadge("fiber", `${round1(m.totals.fiber)} g`)}</div>
           <div class="meal-actions-row">
+            <button type="button" class="icon-action-btn" data-action="fav" data-id="${escapeHtml(m.id)}">${favSvg}<span>${escapeHtml(t("favBtn"))}</span></button>
+            <button type="button" class="icon-action-btn" data-action="copy" data-id="${escapeHtml(m.id)}">${copySvg}<span>${escapeHtml(t("copyBtn"))}</span></button>
             <button type="button" class="icon-action-btn" data-action="edit" data-id="${escapeHtml(m.id)}">${editSvg}<span>${escapeHtml(t("editBtn"))}</span></button>
             <button type="button" class="icon-action-btn" style="color:var(--rose)" data-action="del" data-id="${escapeHtml(m.id)}">${trashSvg}<span>${escapeHtml(t("deleteBtn"))}</span></button>
           </div>
@@ -647,21 +671,61 @@ async function renderLogRecipeStrip() {
     .join("");
 }
 
+function cleanShortFoodName(rawName) {
+  let s = String(rawName || "").split(" (")[0].trim();
+  s = s.replace(/^(kotimaista|valio|arla|pirkka|rainbow|fazer|vaasan|meira|elovena|lidl|profeel|x-tra|coop|atria|hk|snellman|kariniemen)\s+/i, "");
+  s = s.replace(/\b(sokeroimaton|laktoositon|laktosfri|rasvaton|fettfri|kevyt|luomu|ekologisk|\+kuitu)\b/gi, "");
+  s = s.replace(/\s*\+\s*$/g, "").replace(/\s{2,}/g, " ").trim();
+  if (s.length > 26) {
+    s = s.slice(0, 25).trim() + "…";
+  }
+  return s || String(rawName || "").trim();
+}
+
 function buildShortMealTitle(items) {
   const list = (items || []).filter(Boolean);
   if (list.length === 0) return "";
-  if (list.length === 1) return list[0].name;
-  const head = list.slice(0, 2).map((it) => it.name.split(" (")[0].trim());
+  if (list.length === 1) return cleanShortFoodName(list[0].name);
+  const head = list.slice(0, 2).map((it) => cleanShortFoodName(it.name));
   return `${head.join(" + ")}${list.length > 2 ? "…" : ""}`;
+}
+
+let aiTitleDebounceTimer = null;
+function scheduleAutoAiMealTitle() {
+  clearTimeout(aiTitleDebounceTimer);
+  const settings = getSettings();
+  if (!settings.apiKey || state.mealTitleManuallyEdited || !state.reviewItems?.length) return;
+  const seq = ++state.aiTitleSeq;
+  aiTitleDebounceTimer = setTimeout(async () => {
+    if (seq !== state.aiTitleSeq || state.mealTitleManuallyEdited || !state.reviewItems?.length) return;
+    try {
+      const cleanItems = state.reviewItems.map(({ _base, ...rest }) => rest);
+      const shortTitle = await generateMealTitle({
+        apiKey: settings.apiKey,
+        model: settings.model,
+        items: cleanItems,
+        mealType: state.mealType,
+        lang: getActiveLang(),
+      });
+      if (shortTitle && seq === state.aiTitleSeq && !state.mealTitleManuallyEdited) {
+        const titleEl = document.getElementById("reviewMealTitle");
+        if (titleEl) titleEl.value = shortTitle;
+        state.aiTitleGeneratedForCurrentItems = true;
+      }
+    } catch {
+      // keep local concise title on background failure
+    }
+  }, 850);
 }
 
 function addItemsToLiveMeal(
   newItems,
-  { titleHint = "", scaleSummary = "", confidence = "", thumbUrl = "" } = {}
+  { titleHint = "", scaleSummary = "", confidence = "", thumbUrl = "", skipAutoTitle = false } = {}
 ) {
   if (!Array.isArray(newItems) || newItems.length === 0) return;
   if (!state.reviewItems) state.reviewItems = [];
-  const prevFirstName = state.reviewItems[0]?.name || "";
+  const prevTitle = document.getElementById("reviewMealTitle").value.trim();
+  const prevFirstClean = cleanShortFoodName(state.reviewItems[0]?.name || "");
   state.reviewItems.push(...attachBase(newItems));
 
   if (thumbUrl && !state.mealThumbnails.includes(thumbUrl) && state.mealThumbnails.length < 2) {
@@ -669,12 +733,15 @@ function addItemsToLiveMeal(
   }
 
   const titleEl = document.getElementById("reviewMealTitle");
-  const curTitle = titleEl.value.trim();
   const autoTitle = titleHint || buildShortMealTitle(state.reviewItems);
-  if (!curTitle) {
-    titleEl.value = autoTitle;
-  } else if (state.reviewItems.length > 1 && prevFirstName && curTitle === prevFirstName) {
-    titleEl.value = buildShortMealTitle(state.reviewItems);
+  if (!state.mealTitleManuallyEdited) {
+    if (!prevTitle || prevTitle === prevFirstClean || prevTitle === state.reviewItems[0]?.name) {
+      titleEl.value = autoTitle;
+    } else if (titleHint && state.reviewItems.length === newItems.length) {
+      titleEl.value = titleHint;
+    } else {
+      titleEl.value = buildShortMealTitle(state.reviewItems);
+    }
   }
 
   if (scaleSummary) {
@@ -689,6 +756,12 @@ function addItemsToLiveMeal(
   }
 
   renderReviewCard();
+  if (skipAutoTitle && titleHint) {
+    state.aiTitleGeneratedForCurrentItems = true;
+  } else {
+    state.aiTitleGeneratedForCurrentItems = false;
+    scheduleAutoAiMealTitle();
+  }
 }
 
 // ---------- Log & Review View ----------
@@ -1037,6 +1110,14 @@ function renderBuckets() {
           <span class="tare-hint">${escapeHtml(b.plateTared ? t("taredHint") : t("untaredHint"))}</span>
         </label>
 
+        <label class="tare-row picadeli-toggle-row ${b.picadeliMode ? "is-picadeli" : ""}">
+          <span class="tare-left">
+            <input type="checkbox" data-bucket-picadeli="${b.id}" ${b.picadeliMode ? "checked" : ""}>
+            <span>${escapeHtml(t("picadeliToggleLabel"))}</span>
+          </span>
+          <span class="tare-hint">${escapeHtml(t("picadeliToggleHint"))}</span>
+        </label>
+
         <div class="photo-actions bucket-photo-actions">
           <button type="button" class="photo-btn photo-btn-primary" data-bucket-action="camera" data-bucket-id="${b.id}">
             <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
@@ -1232,16 +1313,21 @@ async function handleImageFiles(fileList, target = "bucket", bucketId = null) {
 
   const bucket = target === "recipe" ? null : getBucketById(bucketId || state.activeBucketId);
   const queue = target === "recipe" ? state.recipeQueuedImages : bucket.images;
-  const remainingSlots = 6 - queue.length;
+  const remainingSlots = MAX_BUCKET_PHOTOS - queue.length;
   if (remainingSlots <= 0) {
-    showToast("Max 6 bilder per omgång.");
+    showToast(t("maxPhotosToast"));
     return;
   }
 
-  for (const file of files.slice(0, remainingSlots)) {
+  const chosen = files.slice(0, remainingSlots);
+  const denseBatch = queue.length + chosen.length > 5;
+  const maxDim = denseBatch ? 1024 : 1280;
+  const quality = denseBatch ? 0.78 : 0.82;
+
+  for (const file of chosen) {
     try {
       const [compressed, thumbUrl, capturedAt] = await Promise.all([
-        compressImage(file, 1280, 0.82),
+        compressImage(file, maxDim, quality),
         createThumbnail(file, 220, 0.65),
         extractPhotoTimestamp(file),
       ]);
@@ -1318,11 +1404,17 @@ async function runAiAnalysis(isRecalc = false) {
         ? state.reviewItems.map(({ _base, ...rest }) => rest)
         : null;
 
+    const usePicadeli =
+      aiBuckets.some((b) => b.picadeliMode) ||
+      /(picadeli|salladsbar|salaattibaari)/i.test(correctionNote || "");
+    const picadeliCatalog = usePicadeli ? await loadPicadeliCatalog() : [];
+
     const result = await analyzeMealImages({
       apiKey: settings.apiKey,
       model: settings.model,
       buckets: aiBuckets,
       stagedRecipeNames: isRecalc ? [] : (state.reviewItems || []).map((r) => r.name),
+      picadeliCatalog,
       lang: getActiveLang(),
       mealType: state.mealType,
       previousItems,
@@ -1331,8 +1423,11 @@ async function runAiAnalysis(isRecalc = false) {
 
     const returnedItems = result.items || [];
     if (isRecalc) {
-      document.getElementById("reviewMealTitle").value =
-        result.mealTitle || document.getElementById("reviewMealTitle").value || buildShortMealTitle(returnedItems);
+      if (!state.mealTitleManuallyEdited) {
+        document.getElementById("reviewMealTitle").value =
+          result.mealTitle || document.getElementById("reviewMealTitle").value || buildShortMealTitle(returnedItems);
+        state.aiTitleGeneratedForCurrentItems = Boolean(result.mealTitle);
+      }
       state.reviewScaleSummary = result.scaleSummary || state.reviewScaleSummary;
       state.reviewConfidence = result.confidence || "medel";
       state.reviewItems = attachBase(returnedItems);
@@ -1355,6 +1450,7 @@ async function runAiAnalysis(isRecalc = false) {
         titleHint: result.mealTitle || "",
         scaleSummary: result.scaleSummary || "",
         confidence: result.confidence || "medel",
+        skipAutoTitle: Boolean(result.mealTitle),
       });
 
       const nb = createBucket(1);
@@ -1381,6 +1477,7 @@ async function runAiAnalysis(isRecalc = false) {
 }
 
 function resetLogDraft() {
+  clearTimeout(aiTitleDebounceTimer);
   const b = createBucket(1);
   state.buckets = [b];
   state.activeBucketId = b.id;
@@ -1390,6 +1487,9 @@ function resetLogDraft() {
   state.reviewItems = null;
   state.reviewScaleSummary = "";
   state.reviewConfidence = "medel";
+  state.mealTitleManuallyEdited = false;
+  state.aiTitleGeneratedForCurrentItems = false;
+  state.aiTitleSeq += 1;
   state.mealType = guessMealTypeByHour();
   document.getElementById("reviewMealTitle").value = "";
   document.getElementById("recalcInput").value = "";
@@ -2045,6 +2145,8 @@ async function renderRecipesTab() {
     return;
   }
 
+  const favSvg = `<svg class="svg-ico-sm" style="opacity:1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`;
+  const copySvg = `<svg class="svg-ico-sm" style="opacity:1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`;
   const editSvg = `<svg class="svg-ico-sm" style="opacity:1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>`;
   const trashSvg = `<svg class="svg-ico-sm" style="opacity:1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>`;
   const bookPhSvg = `<svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>`;
@@ -2922,7 +3024,7 @@ async function openCameraModal(target = "bucket", bucketId = null) {
     state.activeBucketId = bucketId;
   }
   const queue = getCameraQueue();
-  if (queue.length >= 6) {
+  if (queue.length >= MAX_BUCKET_PHOTOS) {
     showToast(t("maxPhotosToast"));
     return;
   }
@@ -3044,7 +3146,7 @@ async function closeCameraModal(commit = false) {
 
 function takeCameraShot() {
   const queue = getCameraQueue();
-  if (queue.length >= 6) {
+  if (queue.length >= MAX_BUCKET_PHOTOS) {
     showToast(t("maxPhotosToast"));
     return;
   }
@@ -3056,7 +3158,8 @@ function takeCameraShot() {
   flash.classList.remove("hidden");
   setTimeout(() => flash.classList.add("hidden"), 110);
 
-  const shot = captureVideoFrame(vid, 1280, 0.84);
+  const denseBatch = queue.length >= 5;
+  const shot = captureVideoFrame(vid, denseBatch ? 1024 : 1280, denseBatch ? 0.78 : 0.84);
   queue.push(shot);
   renderCamStrip();
 }
@@ -3788,7 +3891,7 @@ function initEvents() {
     e.target.value = "";
     if (target === "product-ai") {
       if (!Array.isArray(state.productAiImages)) state.productAiImages = [];
-      for (const file of files.slice(0, Math.max(0, 6 - state.productAiImages.length))) {
+      for (const file of files.slice(0, Math.max(0, MAX_BUCKET_PHOTOS - state.productAiImages.length))) {
         try {
           const [compressed, thumbUrl] = await Promise.all([
             compressImage(file, 1280, 0.82),
@@ -3828,6 +3931,15 @@ function initEvents() {
       row?.classList.toggle("is-untared", !b.plateTared);
       const hint = row?.querySelector(".tare-hint");
       if (hint) hint.textContent = b.plateTared ? t("taredHint") : t("untaredHint");
+      return;
+    }
+
+    const picadeliId = e.target.dataset.bucketPicadeli;
+    if (picadeliId) {
+      const b = getBucketById(picadeliId);
+      b.picadeliMode = e.target.checked;
+      const row = e.target.closest(".picadeli-toggle-row");
+      row?.classList.toggle("is-picadeli", b.picadeliMode);
       return;
     }
 
@@ -4526,6 +4638,50 @@ function initEvents() {
     showToast(t("addedRecipeStageToast"));
   });
 
+  document.getElementById("reviewMealTitle")?.addEventListener("input", () => {
+    state.mealTitleManuallyEdited = true;
+    clearTimeout(aiTitleDebounceTimer);
+  });
+
+  document.getElementById("aiTitleBtn")?.addEventListener("click", async () => {
+    if (!state.reviewItems || state.reviewItems.length === 0) {
+      showToast(t("needIngredientToast"));
+      return;
+    }
+    const settings = getSettings();
+    if (!settings.apiKey) {
+      switchTab("settings");
+      showToast(t("addApiKeyToast"));
+      return;
+    }
+    const btn = document.getElementById("aiTitleBtn");
+    const ico = btn?.querySelector("svg");
+    btn.disabled = true;
+    ico?.classList.add("spin");
+    state.mealTitleManuallyEdited = false;
+    try {
+      const cleanItems = state.reviewItems.map(({ _base, ...rest }) => rest);
+      const shortTitle = await generateMealTitle({
+        apiKey: settings.apiKey,
+        model: settings.model,
+        items: cleanItems,
+        mealType: state.mealType,
+        lang: getActiveLang(),
+      });
+      if (shortTitle) {
+        document.getElementById("reviewMealTitle").value = shortTitle;
+        state.aiTitleGeneratedForCurrentItems = true;
+        showToast(t("aiTitleUpdatedToast"));
+      }
+    } catch (err) {
+      logAppError("ai-title", err, { context: "aiTitleBtn" });
+      showToast(err.message || t("aiFailed"));
+    } finally {
+      btn.disabled = false;
+      ico?.classList.remove("spin");
+    }
+  });
+
   // Save meal
   document.getElementById("saveMealBtn").addEventListener("click", async () => {
     await flushPendingInlineDeletes();
@@ -4539,6 +4695,11 @@ function initEvents() {
       document.getElementById("reviewMealTitle").value.trim() ||
       buildShortMealTitle(cleanItems) ||
       displayMealType(state.mealType);
+    const shouldEnrichTitleBg =
+      !state.mealTitleManuallyEdited &&
+      !state.aiTitleGeneratedForCurrentItems &&
+      Boolean(getSettings().apiKey) &&
+      cleanItems.length >= 1;
     const now = new Date();
     const thumbs = getAllLogThumbnails();
 
@@ -4561,6 +4722,25 @@ function initEvents() {
     };
 
     await saveMeal(meal);
+
+    if (shouldEnrichTitleBg) {
+      const bgSettings = getSettings();
+      const bgLang = getActiveLang();
+      generateMealTitle({
+        apiKey: bgSettings.apiKey,
+        model: bgSettings.model,
+        items: cleanItems,
+        mealType: meal.mealType,
+        lang: bgLang,
+      })
+        .then(async (shortTitle) => {
+          if (shortTitle && shortTitle !== meal.title) {
+            await saveMeal({ ...meal, title: shortTitle });
+            if (state.activeTab === "today") renderToday();
+          }
+        })
+        .catch(() => {});
+    }
 
     for (const b of state.buckets || []) {
       for (const p of b.scannedProducts || []) {

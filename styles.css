@@ -863,7 +863,8 @@ code {
 .meal-actions-row {
   display: flex;
   justify-content: flex-end;
-  gap: 14px;
+  flex-wrap: wrap;
+  gap: 10px 14px;
 }
 
 .icon-action-btn {
@@ -3792,4 +3793,32 @@ code {
 
 body.is-landscape-locked .portrait-lock-overlay {
   display: flex;
+}
+
+/* v3.6 Additions: Review AI Title Button & Picadeli Bucket Toggle */
+.review-title-row {
+  gap: 8px;
+  align-items: center;
+}
+
+.btn-icon-sq {
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0 !important;
+  flex-shrink: 0;
+}
+
+.picadeli-toggle-row {
+  margin-top: 6px;
+}
+
+.picadeli-toggle-row.is-picadeli {
+  background: var(--emerald-dim);
+  color: var(--emerald);
+}
+
+.picadeli-toggle-row.is-picadeli .tare-hint {
+  color: var(--emerald);
 }
