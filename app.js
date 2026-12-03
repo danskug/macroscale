@@ -1415,6 +1415,7 @@ async function runAiAnalysis(isRecalc = false) {
       buckets: aiBuckets,
       stagedRecipeNames: isRecalc ? [] : (state.reviewItems || []).map((r) => r.name),
       picadeliCatalog,
+      aiProfile: settings.aiProfile || "",
       lang: getActiveLang(),
       mealType: state.mealType,
       previousItems,
@@ -1704,6 +1705,8 @@ async function renderSettingsTab() {
 
   document.getElementById("apiKeyInput").value = s.apiKey || "";
   document.getElementById("userNameInput").value = s.userName || "";
+  const aiProfEl = document.getElementById("aiProfileInput");
+  if (aiProfEl) aiProfEl.value = s.aiProfile || "";
   document.getElementById("modelSelect").value = s.model || "gemini-3.5-flash-lite";
   document.getElementById("googleClientIdInput").value = s.googleClientId || "";
 
@@ -2405,6 +2408,7 @@ async function addRecipeIngredientsFromAi({ text = "", images = [] }) {
       model: settings.model,
       text,
       images,
+      aiProfile: settings.aiProfile || "",
       lang: getActiveLang(),
     });
     if (!newItems || newItems.length === 0) {
@@ -3846,6 +3850,7 @@ function initEvents() {
         model: settings.model,
         text,
         images: [],
+        aiProfile: settings.aiProfile || "",
         lang: getActiveLang(),
       });
       if (!items || items.length === 0) {
@@ -4940,6 +4945,27 @@ function initEvents() {
   });
 
   document.getElementById("topDriveSyncBtn").addEventListener("click", runDriveSync);
+
+  const saveAiProfileFromInput = () => {
+    const inp = document.getElementById("aiProfileInput");
+    if (!inp) return;
+    const cur = getSettings();
+    const cleaned = inp.value.trim();
+    inp.value = cleaned;
+    saveSettings({
+      ...cur,
+      aiProfile: cleaned,
+      aiProfileUpdatedAt: Date.now(),
+    });
+    showToast(t("aiProfileSavedToast"));
+  };
+  document.getElementById("saveAiProfileBtn").addEventListener("click", saveAiProfileFromInput);
+  document.getElementById("aiProfileInput").addEventListener("keydown", (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+      e.preventDefault();
+      saveAiProfileFromInput();
+    }
+  });
 
   document.getElementById("feedbackInput").addEventListener("keydown", (e) => {
     if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {

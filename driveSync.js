@@ -209,6 +209,20 @@ export async function syncWithGoogleDrive({ clientId, getLocalState, applyMerged
     mergedUserNameUpdatedAt = localNameTs;
   }
 
+  const localAiProfile = (local.aiProfile || "").trim();
+  const remoteAiProfile = (remote?.aiProfile || "").trim();
+  const localAiTs = Number(local.aiProfileUpdatedAt) || 0;
+  const remoteAiTs = Number(remote?.aiProfileUpdatedAt) || 0;
+  let mergedAiProfile = localAiProfile || remoteAiProfile;
+  let mergedAiProfileUpdatedAt = Math.max(localAiTs, remoteAiTs);
+  if (remoteAiTs > localAiTs || (!localAiProfile && remoteAiProfile && localAiTs === 0)) {
+    mergedAiProfile = remoteAiProfile;
+    mergedAiProfileUpdatedAt = remoteAiTs;
+  } else if (localAiTs >= remoteAiTs && (localAiProfile || localAiTs > 0)) {
+    mergedAiProfile = localAiProfile;
+    mergedAiProfileUpdatedAt = localAiTs;
+  }
+
   const syncedAt = new Date().toISOString();
 
   await applyMergedState({
@@ -225,6 +239,8 @@ export async function syncWithGoogleDrive({ clientId, getLocalState, applyMerged
     deletedFeedbackIds: Array.from(deletedFeedbackIds),
     userName: mergedUserName,
     userNameUpdatedAt: mergedUserNameUpdatedAt,
+    aiProfile: mergedAiProfile,
+    aiProfileUpdatedAt: mergedAiProfileUpdatedAt,
     accentDark: mergedAccentDark,
     accentLight: mergedAccentLight,
     targets: mergedTargets,
@@ -248,6 +264,8 @@ export async function syncWithGoogleDrive({ clientId, getLocalState, applyMerged
     syncedAt,
     userName: mergedUserName,
     userNameUpdatedAt: mergedUserNameUpdatedAt,
+    aiProfile: mergedAiProfile,
+    aiProfileUpdatedAt: mergedAiProfileUpdatedAt,
     accentDark: mergedAccentDark,
     accentLight: mergedAccentLight,
     targets: mergedTargets,

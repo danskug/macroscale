@@ -414,6 +414,11 @@ export const STRINGS = {
     testNetErr: "Nätverksfel vid test.",
     importErr: "Kunde inte importera filen.",
     errorWord: "Fel",
+    aiProfileTitle: "AI-minne / Mina matvanor",
+    aiProfileHint: "Skickas automatiskt med i varje AI-analys och synkas till Drive.",
+    aiProfilePlaceholder: "T.ex. Tar aldrig dressing i salladsbar, utan oftast Picadeli Tzatziki. Laktosfri mjölk i kaffe...",
+    saveAiProfileBtn: "Spara AI-minne",
+    aiProfileSavedToast: "AI-minne sparat",
   },
 
   fi: {
@@ -829,6 +834,11 @@ export const STRINGS = {
     testNetErr: "Verkkovirhe testissä.",
     importErr: "Tiedoston tuonti epäonnistui.",
     errorWord: "Virhe",
+    aiProfileTitle: "AI-muisti / Ruokailutottumukset",
+    aiProfileHint: "Lähetetään automaattisesti jokaiseen AI-analyysiin ja synkronoidaan Driveen.",
+    aiProfilePlaceholder: "Esim. En koskaan ota majoneesikastiketta salaattibaarissa, vaan yleensä Picadeli Tzatzikia. Laktoositon maito kahvissa...",
+    saveAiProfileBtn: "Tallenna AI-muisti",
+    aiProfileSavedToast: "AI-muisti tallennettu",
   },
 };
 

@@ -521,7 +521,7 @@
       <section class="tab-panel" id="tabSettings" data-tab="settings">
         <header class="view-header">
           <h1 class="view-title" data-i18n="settingsTitle">Inställningar</h1>
-          <span class="version-pill">v3.6</span>
+          <span class="version-pill">v3.6.1</span>
         </header>
 
         <!-- SECTION 1: Användare & mål -->
@@ -678,6 +678,16 @@
             <p class="helper-text" data-i18n="apiKeyHelper">Nyckel skapas i Google AI Studio och sparas enbart lokalt.</p>
           </div>
         </details>
+
+        <!-- AI Memory / Eating Habits (synced to Drive) -->
+        <div class="card" id="aiProfileCard">
+          <span class="acc-title" data-i18n="aiProfileTitle">AI-minne / Mina matvanor</span>
+          <p class="helper-text" style="margin-top:2px" data-i18n="aiProfileHint">Skickas automatiskt med i varje AI-analys och synkas till Drive.</p>
+          <div class="feedback-form-stack">
+            <textarea id="aiProfileInput" class="input-field feedback-textarea" rows="3" data-i18n-placeholder="aiProfilePlaceholder" placeholder="T.ex. Tar aldrig dressing i salladsbar, utan oftast Picadeli Tzatziki. Laktosfri mjölk i kaffe..."></textarea>
+            <button type="button" class="btn btn-secondary btn-full" id="saveAiProfileBtn" data-i18n="saveAiProfileBtn">Spara AI-minne</button>
+          </div>
+        </div>
 
         <!-- SECTION 3: Utveckling -->
         <div class="settings-sec-head" data-i18n="settingsSecDev">Utveckling</div>

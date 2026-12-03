@@ -9,7 +9,7 @@ const ERROR_LOG_CLEARED_KEY = "macroscale_error_log_cleared_v1";
 const FEEDBACK_KEY = "macroscale_feedback_v1";
 const RETIRED_MODELS = new Set(["gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.0-flash"]);
 
-export const APP_VERSION = "3.6";
+export const APP_VERSION = "3.6.1";
 
 function sanitizeHexColor(val, fallback) {
   const s = String(val || "").trim();
@@ -32,6 +32,8 @@ export const DEFAULT_SETTINGS = {
   accentLight: "#1f8f3d",
   userName: "",
   userNameUpdatedAt: 0,
+  aiProfile: "",
+  aiProfileUpdatedAt: 0,
   apiKey: "",
   model: "gemini-3.5-flash-lite",
   googleClientId: "",
@@ -68,6 +70,8 @@ export function getSettings() {
       accentLight: sanitizeHexColor(parsed.accentLight, DEFAULT_SETTINGS.accentLight),
       userName: typeof parsed.userName === "string" ? parsed.userName.trim() : "",
       userNameUpdatedAt: Number(parsed.userNameUpdatedAt) || 0,
+      aiProfile: typeof parsed.aiProfile === "string" ? parsed.aiProfile.trim() : "",
+      aiProfileUpdatedAt: Number(parsed.aiProfileUpdatedAt) || 0,
       apiKey: typeof parsed.apiKey === "string" ? parsed.apiKey : "",
       model,
       googleClientId: typeof parsed.googleClientId === "string" ? parsed.googleClientId : "",
@@ -89,6 +93,8 @@ export function saveSettings(next) {
     accentLight: sanitizeHexColor(next.accentLight, DEFAULT_SETTINGS.accentLight),
     userName: typeof next.userName === "string" ? next.userName.trim() : "",
     userNameUpdatedAt: Number(next.userNameUpdatedAt) || 0,
+    aiProfile: typeof next.aiProfile === "string" ? next.aiProfile.trim() : "",
+    aiProfileUpdatedAt: Number(next.aiProfileUpdatedAt) || 0,
     apiKey: typeof next.apiKey === "string" ? next.apiKey.trim() : "",
     model: next.model || DEFAULT_SETTINGS.model,
     googleClientId: typeof next.googleClientId === "string" ? next.googleClientId.trim() : "",
@@ -550,6 +556,8 @@ export async function getSyncSnapshot() {
     deletedFeedbackIds: del.feedback,
     userName: settings.userName || "",
     userNameUpdatedAt: settings.userNameUpdatedAt || 0,
+    aiProfile: settings.aiProfile || "",
+    aiProfileUpdatedAt: settings.aiProfileUpdatedAt || 0,
     accentDark: settings.accentDark,
     accentLight: settings.accentLight,
     targets: {
@@ -573,6 +581,8 @@ export async function applySyncedState({
   deletedFeedbackIds,
   userName,
   userNameUpdatedAt,
+  aiProfile,
+  aiProfileUpdatedAt,
   accentDark,
   accentLight,
   targets,
@@ -627,10 +637,18 @@ export async function applySyncedState({
   const localNameTs = Number(cur.userNameUpdatedAt) || 0;
   const shouldTakeIncomingName =
     incomingName && (incomingNameTs >= localNameTs || !cur.userName);
+  const incomingAi = typeof aiProfile === "string" ? aiProfile.trim() : "";
+  const incomingAiTs = Number(aiProfileUpdatedAt) || 0;
+  const localAiTs = Number(cur.aiProfileUpdatedAt) || 0;
+  const shouldTakeIncomingAi =
+    incomingAiTs > localAiTs ||
+    (incomingAiTs === localAiTs && incomingAi && !cur.aiProfile);
   saveSettings({
     ...cur,
     userName: shouldTakeIncomingName ? incomingName : cur.userName,
     userNameUpdatedAt: shouldTakeIncomingName ? incomingNameTs : localNameTs,
+    aiProfile: shouldTakeIncomingAi ? incomingAi : cur.aiProfile,
+    aiProfileUpdatedAt: shouldTakeIncomingAi ? incomingAiTs : localAiTs,
     accentDark: sanitizeHexColor(accentDark, cur.accentDark),
     accentLight: sanitizeHexColor(accentLight, cur.accentLight),
     lastDriveSync: syncedAt || new Date().toISOString(),

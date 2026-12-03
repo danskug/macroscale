@@ -207,7 +207,14 @@ function formatExifTime(ts) {
   }
 }
 
-function buildPrompt({ mealType, userNote, imageCount, previousItems, correctionNote, scannedProducts, buckets, stagedRecipeNames = [], picadeliCatalog = [], lang = "sv" }) {
+function formatAiProfileNote(aiProfile) {
+  const clean = typeof aiProfile === "string" ? aiProfile.trim() : "";
+  if (!clean) return "";
+  return `ANVÄNDARENS PERSONLIGA MATVANOR / AI-MINNE (prioritera dessa vid tvetydiga bilder, t.ex. sås/dressing, mejeri, kaffe):\n${clean}`;
+}
+
+function buildPrompt({ mealType, userNote, imageCount, previousItems, correctionNote, scannedProducts, buckets, stagedRecipeNames = [], picadeliCatalog = [], aiProfile = "", lang = "sv" }) {
+  const aiProfileNote = formatAiProfileNote(aiProfile);
   const outLangLine = lang === "fi"
     ? "- SVARSSPRÅK / VASTAUSKIELI: Skriv ALL text för användaren ('mealTitle', 'scaleSummary', och varje 'items[].name') på naturlig finska! Behåll dock exakt JSON-schemats enum-värden ('basis': 'våg'/'etikett'/'streckkod'/'uppskattning' och 'confidence': 'hög'/'medel'/'låg')."
     : "- Svara alltid på svenska med korta, tydliga ingrediensnamn och avrunda makron rimligt (kcal som heltal, övriga med max 1 decimal).";
@@ -232,6 +239,10 @@ function buildPrompt({ mealType, userNote, imageCount, previousItems, correction
       "- Avrunda makron rimligt (kcal som heltal, övriga med max 1 decimal).",
       outLangLine,
     ];
+
+    if (aiProfileNote) {
+      lines.push("", aiProfileNote);
+    }
 
     if (Array.isArray(stagedRecipeNames) && stagedRecipeNames.length > 0) {
       lines.push(
@@ -335,7 +346,7 @@ function buildPrompt({ mealType, userNote, imageCount, previousItems, correction
   }
 
   if (previousItems && previousItems.length > 0 && correctionNote && correctionNote.trim()) {
-    return [
+    const recalcLines = [
       "Du är en mycket noggrann dietist och livsmedelsexpert med specialkunskap om finska och svenska livsmedel.",
       `Användaren vill uppdatera en befintlig måltid (${mealType}) utifrån en rättelse/kommentar.`,
       `Tidigare ingredienslista: ${JSON.stringify(previousItems)}`,
@@ -344,7 +355,9 @@ function buildPrompt({ mealType, userNote, imageCount, previousItems, correction
       "- Returnera hela den uppdaterade ingredienslistan i 'items' med kcal och makron.",
       "- Skriv ENBART matens korta namn i 'mealTitle' (upprepa INTE måltidstypen).",
       outLangLine,
-    ].join("\n");
+    ];
+    if (aiProfileNote) recalcLines.push("", aiProfileNote);
+    return recalcLines.join("\n");
   }
 
   const lines = [
@@ -374,6 +387,10 @@ function buildPrompt({ mealType, userNote, imageCount, previousItems, correction
         `- ${sp.name} (${gInfo}) | Per 100 g: ${sp.per100g.kcal} kcal, P ${sp.per100g.protein} g, K ${sp.per100g.carbs} g, F ${sp.per100g.fat} g, Fiber ${sp.per100g.fiber} g`
       );
     }
+  }
+
+  if (aiProfileNote) {
+    lines.push("", aiProfileNote);
   }
 
   if (userNote && userNote.trim()) {
@@ -424,6 +441,7 @@ export async function analyzeMealImages({
   buckets = null,
   stagedRecipeNames = [],
   picadeliCatalog = [],
+  aiProfile = "",
   lang = "sv",
   mealType = "Måltid",
   userNote = "",
@@ -466,6 +484,7 @@ export async function analyzeMealImages({
     buckets: activeBuckets && activeBuckets.length > 0 ? activeBuckets : null,
     stagedRecipeNames,
     picadeliCatalog,
+    aiProfile,
     lang,
   });
 
@@ -655,6 +674,7 @@ export async function analyzeRecipeIngredients({
   model = "gemini-3.5-flash-lite",
   text = "",
   images = [],
+  aiProfile = "",
   lang = "sv",
 }) {
   if (!apiKey || !apiKey.trim()) {
@@ -677,6 +697,10 @@ export async function analyzeRecipeIngredients({
       ? "4. Skriv 'items[].name' på naturlig finska (behåll dock exakt schema-enum för 'basis')."
       : "4. Svara på svenska med korta tydliga ingrediensnamn, kcal som heltal och makron med max 1 decimal.",
   ];
+  const aiProfileNote = formatAiProfileNote(aiProfile);
+  if (aiProfileNote) {
+    promptLines.push("", aiProfileNote);
+  }
   if (cleanText) {
     promptLines.push("", `INGREDIENSER ATT TOLKA: "${cleanText}"`);
   }
