@@ -550,8 +550,8 @@ function renderEnergyTimeline(meals, dateKey) {
   const w = 360;
   const padL = 12;
   const padR = 12;
-  const padT = 16;
-  const baseY = 66;
+  const padT = 15;
+  const baseY = 56;
   const plotH = baseY - padT;
   const plotW = w - padL - padR;
   const toX = (h) => padL + ((Math.min(endH, Math.max(startH, h)) - startH) / spanH) * plotW;
@@ -560,14 +560,16 @@ function renderEnergyTimeline(meals, dateKey) {
   const now = new Date();
   const nowH = now.getHours() + now.getMinutes() / 60;
 
-  const mealWaves = (meals || []).map((m) => {
-    const kcal = Number(m.totals?.kcal) || 0;
-    const prot = Number(m.totals?.protein) || 0;
-    const fib = Number(m.totals?.fiber) || 0;
-    const dur = Math.min(5.5, Math.max(1.8, 1.9 + kcal / 450 + (prot / 45) * 0.55 + (fib / 14) * 0.45));
-    const amp = Math.min(0.95, Math.max(0.28, kcal / 650 + prot / 90));
-    return { h: parseMealHourFloat(m), dur, amp, timeStr: m.timeStr || formatHHMM(m.createdAt) };
-  });
+  const mealWaves = (meals || [])
+    .map((m) => {
+      const kcal = Number(m.totals?.kcal) || 0;
+      const prot = Number(m.totals?.protein) || 0;
+      const fib = Number(m.totals?.fiber) || 0;
+      const dur = Math.min(5.5, Math.max(1.8, 1.9 + kcal / 450 + (prot / 45) * 0.55 + (fib / 14) * 0.45));
+      const amp = Math.min(0.95, Math.max(0.28, kcal / 650 + prot / 90));
+      return { h: parseMealHourFloat(m), dur, amp, timeStr: m.timeStr || formatHHMM(m.createdAt) };
+    })
+    .sort((a, b) => a.h - b.h);
 
   if (mealWaves.length === 0) {
     statusEl.textContent = t("timelineEmpty");
@@ -615,11 +617,30 @@ function renderEnergyTimeline(meals, dateKey) {
     out += `<path d="${areaD}" fill="url(#tlFillGrad)"/>`;
     out += `<path d="${lineD}" fill="none" stroke="var(--macro-protein)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`;
 
-    mealWaves.forEach((mw) => {
+    const mealPts = mealWaves.map((mw) => {
       const cx = toX(mw.h);
       const cy = baseY - computeEnergyCurveAt(mw.h + 0.15, mealWaves) * plotH;
-      out += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="3.4" fill="var(--surface)" stroke="var(--macro-protein)" stroke-width="2"/>`;
-      out += `<text class="tl-dot-lbl" x="${cx.toFixed(1)}" y="${Math.max(9, cy - 6).toFixed(1)}" text-anchor="middle">${escapeHtml(mw.timeStr)}</text>`;
+      return { cx, cy, timeStr: mw.timeStr };
+    });
+
+    const placedLabels = [];
+    const hitsLabel = (x, y) => placedLabels.some((p) => Math.abs(p.x - x) < 32 && Math.abs(p.y - y) < 15);
+    const hitsDot = (x, y) => mealPts.some((d) => Math.abs(d.cx - x) < 15 && y >= d.cy - 4 && y <= d.cy + 8);
+    const collides = (x, y) => hitsLabel(x, y) || hitsDot(x, y);
+
+    mealPts.forEach((pt) => {
+      out += `<circle cx="${pt.cx.toFixed(1)}" cy="${pt.cy.toFixed(1)}" r="3.4" fill="var(--surface)" stroke="var(--macro-protein)" stroke-width="2"><title>${escapeHtml(pt.timeStr)}</title></circle>`;
+      const lx = Math.min(w - padR - 15, Math.max(padL + 15, pt.cx));
+      const yAbove = Math.max(10, pt.cy - 8);
+      const yBelow = pt.cy < baseY - 15 ? Math.min(baseY - 3, pt.cy + 13) : null;
+      let labelY = null;
+      if (!collides(lx, yAbove)) labelY = yAbove;
+      else if (yBelow !== null && !collides(lx, yBelow)) labelY = yBelow;
+
+      if (labelY !== null) {
+        placedLabels.push({ x: lx, y: labelY });
+        out += `<text class="tl-dot-lbl" x="${lx.toFixed(1)}" y="${labelY.toFixed(1)}" text-anchor="middle">${escapeHtml(pt.timeStr)}</text>`;
+      }
     });
   }
 
@@ -848,19 +869,18 @@ async function renderToday() {
   ring.style.stroke = isOver ? "var(--rose)" : "var(--emerald)";
 
   // Integrated 4 Colored Macro Rings (r = 22 -> circumference = 138.23)
-  const setMacroRing = (ringId, numId, valId, cur, tgt, showOneDec = false) => {
+  const setMacroRing = (ringId, numId, valId, cur, tgt) => {
     const ringEl = document.getElementById(ringId);
     const numEl = document.getElementById(numId);
     const valEl = document.getElementById(valId);
-    const cNum = showOneDec ? round1(cur) : Math.round(cur);
     if (numEl) numEl.textContent = String(Math.round(cur));
-    if (valEl) valEl.textContent = `${cNum} / ${Math.round(tgt)} g`;
+    if (valEl) valEl.textContent = `/${Math.round(tgt)}`;
     if (ringEl) {
       const ratioM = Math.min(1, Math.max(0, cur / Math.max(1, tgt)));
       ringEl.style.strokeDashoffset = String(138.23 * (1 - ratioM));
     }
   };
-  setMacroRing("macroRingProtein", "proteinNum", "proteinVal", totals.protein, targets.protein, true);
+  setMacroRing("macroRingProtein", "proteinNum", "proteinVal", totals.protein, targets.protein);
   setMacroRing("macroRingCarbs", "carbsNum", "carbsVal", totals.carbs, targets.carbs);
   setMacroRing("macroRingFat", "fatNum", "fatVal", totals.fat, targets.fat);
   setMacroRing("macroRingFiber", "fiberNum", "fiberVal", totals.fiber, targets.fiber);
@@ -1790,6 +1810,12 @@ async function runAiAnalysis(isRecalc = false, { replaceExisting = false } = {})
     return;
   }
 
+  const recalcText = isRecalc ? (document.getElementById("recalcInput")?.value || "").trim() : "";
+  if (isRecalc && !recalcText && nonEmptyBuckets.length === 0) {
+    showToast(t("needRecalcNoteToast"));
+    return;
+  }
+
   if (!settings.apiKey) {
     switchTab("settings");
     showToast(t("addApiKeyToast"));
@@ -2032,14 +2058,10 @@ async function renderWeekTab() {
       const label = dt.toLocaleDateString(loc, { weekday: "short", day: "numeric", month: "short" });
       return `
       <div class="week-day-row">
-        <div>
-          <strong>${escapeHtml(label)}</strong>
-          <span class="muted-hint"> · ${escapeHtml(d.mode === "training" ? t("trainDayLabel") : t("restDayLabel"))}</span>
-        </div>
-        <div class="macro-inline-row">
-          <strong>${Math.round(d.kcal)} kcal</strong>
-          ${macroBadge("protein", `${round1(d.protein)} g`)}
-        </div>
+        <span class="wdr-date">${escapeHtml(label)}</span>
+        <span class="wdr-mode${d.mode === "training" ? " is-train" : ""}">${escapeHtml(d.mode === "training" ? t("trainDayLabel") : t("restDayLabel"))}</span>
+        <span class="wdr-kcal">${Math.round(d.kcal)} <small>kcal</small></span>
+        <span class="wdr-prot">${macroBadge("protein", `${round1(d.protein)} g`)}</span>
       </div>`;
     })
     .join("");
@@ -4368,16 +4390,9 @@ function initEvents() {
     if (rec) openRecipeLogModal(rec, "log");
   });
 
-  // Top primary quick actions in Logga
-  document.getElementById("logScanBtn").addEventListener("click", () => {
-    unlockScanAudio();
-    openBarcodeModal("bucket");
-  });
+  // Top primary quick action in Logga
   document.getElementById("logCameraBtn").addEventListener("click", () => {
     openCameraModal("bucket");
-  });
-  document.getElementById("logGalleryBtn").addEventListener("click", () => {
-    document.getElementById("logGalleryInput").click();
   });
 
   async function handleQuickAiTextOrAnalyze() {
@@ -5535,7 +5550,7 @@ function initEvents() {
   const handleAccentChange = (settingKey, hex) => {
     if (!/^#[0-9a-fA-F]{6}$/.test(hex)) return;
     const cur = getSettings();
-    const updated = saveSettings({ ...cur, [settingKey]: hex });
+    const updated = saveSettings({ ...cur, [settingKey]: hex, accentUpdatedAt: Date.now() });
     applyTheme(updated.theme, updated);
     renderSettingsTab();
   };

@@ -39,13 +39,63 @@
           </div>
         </header>
 
-        <!-- Hero Calorie & Macro Card (Unified Studio Card with 4 Colored Macro Rings) -->
+        <!-- Hero Calorie & Macro Card (Unified Studio Card + Macro Rings + Energy Timeline) -->
         <div class="card hero-card">
           <div class="hero-top hero-studio-top">
-            <div class="hero-kcal-main">
-              <strong class="hero-kcal-big" id="kcalRemaining">2 275</strong>
-              <span class="hero-kcal-sub" id="kcalRemLabel" data-i18n="kcalLeftUnit">kcal kvar</span>
+            <div class="hero-left-col">
+              <div class="hero-kcal-main">
+                <strong class="hero-kcal-big" id="kcalRemaining">2 275</strong>
+                <span class="hero-kcal-sub" id="kcalRemLabel" data-i18n="kcalLeftUnit">kcal kvar</span>
+              </div>
+
+              <div class="hero-macros-rings">
+                <div class="macro-ring-col">
+                  <span class="macro-ring-lbl" data-i18n="protein">Protein</span>
+                  <div class="macro-ring-wrap">
+                    <svg viewBox="0 0 56 56" class="macro-mini-svg">
+                      <circle cx="28" cy="28" r="22" class="macro-ring-track"></circle>
+                      <circle cx="28" cy="28" r="22" class="macro-ring-fill" id="macroRingProtein" style="stroke:var(--macro-protein)"></circle>
+                    </svg>
+                    <span class="macro-ring-num" id="proteinNum">0</span>
+                  </div>
+                  <span class="macro-ring-sub" id="proteinVal">/140</span>
+                </div>
+                <div class="macro-ring-col">
+                  <span class="macro-ring-lbl" data-i18n="carbsShort">Kolh.</span>
+                  <div class="macro-ring-wrap">
+                    <svg viewBox="0 0 56 56" class="macro-mini-svg">
+                      <circle cx="28" cy="28" r="22" class="macro-ring-track"></circle>
+                      <circle cx="28" cy="28" r="22" class="macro-ring-fill" id="macroRingCarbs" style="stroke:var(--macro-carbs)"></circle>
+                    </svg>
+                    <span class="macro-ring-num" id="carbsNum">0</span>
+                  </div>
+                  <span class="macro-ring-sub" id="carbsVal">/245</span>
+                </div>
+                <div class="macro-ring-col">
+                  <span class="macro-ring-lbl" data-i18n="fat">Fett</span>
+                  <div class="macro-ring-wrap">
+                    <svg viewBox="0 0 56 56" class="macro-mini-svg">
+                      <circle cx="28" cy="28" r="22" class="macro-ring-track"></circle>
+                      <circle cx="28" cy="28" r="22" class="macro-ring-fill" id="macroRingFat" style="stroke:var(--macro-fat)"></circle>
+                    </svg>
+                    <span class="macro-ring-num" id="fatNum">0</span>
+                  </div>
+                  <span class="macro-ring-sub" id="fatVal">/75</span>
+                </div>
+                <div class="macro-ring-col">
+                  <span class="macro-ring-lbl" data-i18n="fiber">Fiber</span>
+                  <div class="macro-ring-wrap">
+                    <svg viewBox="0 0 56 56" class="macro-mini-svg">
+                      <circle cx="28" cy="28" r="22" class="macro-ring-track"></circle>
+                      <circle cx="28" cy="28" r="22" class="macro-ring-fill" id="macroRingFiber" style="stroke:var(--macro-fiber)"></circle>
+                    </svg>
+                    <span class="macro-ring-num" id="fiberNum">0</span>
+                  </div>
+                  <span class="macro-ring-sub" id="fiberVal">/30</span>
+                </div>
+              </div>
             </div>
+
             <div class="ring-wrap">
               <svg viewBox="0 0 120 120" class="kcal-ring">
                 <circle cx="60" cy="60" r="52" class="ring-track"></circle>
@@ -58,51 +108,12 @@
             </div>
           </div>
 
-          <div class="hero-macros-rings">
-            <div class="macro-ring-col">
-              <span class="macro-ring-lbl" data-i18n="protein">Protein</span>
-              <div class="macro-ring-wrap">
-                <svg viewBox="0 0 56 56" class="macro-mini-svg">
-                  <circle cx="28" cy="28" r="22" class="macro-ring-track"></circle>
-                  <circle cx="28" cy="28" r="22" class="macro-ring-fill" id="macroRingProtein" style="stroke:var(--macro-protein)"></circle>
-                </svg>
-                <span class="macro-ring-num" id="proteinNum">0</span>
-              </div>
-              <span class="macro-ring-sub" id="proteinVal">0 / 140 g</span>
+          <div class="hero-timeline-section" id="energyTimelineCard">
+            <div class="timeline-head">
+              <span class="timeline-title" data-i18n="timelineHeading">Dagstidslinje · Energi</span>
+              <span class="timeline-status" id="timelineStatusPill"></span>
             </div>
-            <div class="macro-ring-col">
-              <span class="macro-ring-lbl" data-i18n="carbsShort">Kolh.</span>
-              <div class="macro-ring-wrap">
-                <svg viewBox="0 0 56 56" class="macro-mini-svg">
-                  <circle cx="28" cy="28" r="22" class="macro-ring-track"></circle>
-                  <circle cx="28" cy="28" r="22" class="macro-ring-fill" id="macroRingCarbs" style="stroke:var(--macro-carbs)"></circle>
-                </svg>
-                <span class="macro-ring-num" id="carbsNum">0</span>
-              </div>
-              <span class="macro-ring-sub" id="carbsVal">0 / 245 g</span>
-            </div>
-            <div class="macro-ring-col">
-              <span class="macro-ring-lbl" data-i18n="fat">Fett</span>
-              <div class="macro-ring-wrap">
-                <svg viewBox="0 0 56 56" class="macro-mini-svg">
-                  <circle cx="28" cy="28" r="22" class="macro-ring-track"></circle>
-                  <circle cx="28" cy="28" r="22" class="macro-ring-fill" id="macroRingFat" style="stroke:var(--macro-fat)"></circle>
-                </svg>
-                <span class="macro-ring-num" id="fatNum">0</span>
-              </div>
-              <span class="macro-ring-sub" id="fatVal">0 / 75 g</span>
-            </div>
-            <div class="macro-ring-col">
-              <span class="macro-ring-lbl" data-i18n="fiber">Fiber</span>
-              <div class="macro-ring-wrap">
-                <svg viewBox="0 0 56 56" class="macro-mini-svg">
-                  <circle cx="28" cy="28" r="22" class="macro-ring-track"></circle>
-                  <circle cx="28" cy="28" r="22" class="macro-ring-fill" id="macroRingFiber" style="stroke:var(--macro-fiber)"></circle>
-                </svg>
-                <span class="macro-ring-num" id="fiberNum">0</span>
-              </div>
-              <span class="macro-ring-sub" id="fiberVal">0 / 30 g</span>
-            </div>
+            <svg viewBox="0 0 360 76" class="timeline-svg" id="energyTimelineSvg" role="img" aria-label="Dagstidslinje"></svg>
           </div>
         </div>
 
@@ -120,15 +131,6 @@
           <button type="button" class="nav-chevron-btn" id="nextDayBtn" aria-label="Nästa dag">
             <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
           </button>
-        </div>
-
-        <!-- Visual Daily Energy Timeline -->
-        <div class="card timeline-card" id="energyTimelineCard">
-          <div class="timeline-head">
-            <span class="timeline-title" data-i18n="timelineHeading">Dagstidslinje · Energi</span>
-            <span class="timeline-status" id="timelineStatusPill"></span>
-          </div>
-          <svg viewBox="0 0 360 88" class="timeline-svg" id="energyTimelineSvg" role="img" aria-label="Dagstidslinje"></svg>
         </div>
 
         <!-- Smart AI Coach Card -->
@@ -226,7 +228,7 @@
             <div class="chips-scroll" id="logRecipeStrip"></div>
           </div>
 
-          <!-- Primary Studio Actions: Unified Camera Scanner Hero + Barcode & Gallery Pills -->
+          <!-- Primary Studio Action: Unified Camera Scanner Hero -->
           <div class="log-actions-studio" id="logQuickActions">
             <button type="button" class="log-scanner-hero" id="logCameraBtn">
               <span class="log-scanner-ico" aria-hidden="true">
@@ -238,16 +240,6 @@
               </span>
               <svg class="svg-ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
             </button>
-            <div class="log-secondary-pair">
-              <button type="button" class="photo-btn photo-btn-secondary" id="logScanBtn">
-                <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5v14M7 5v14M11 5v14M16 5v14M21 5v14" stroke="currentColor"/><line x1="1" y1="12" x2="23" y2="12" stroke="#ff453a" stroke-width="2.2"/></svg>
-                <span data-i18n="scanCodeBtn">Skanna kod</span>
-              </button>
-              <button type="button" class="photo-btn photo-btn-secondary" id="logGalleryBtn">
-                <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
-                <span data-i18n="chooseImagesBtn">Välj bilder</span>
-              </button>
-            </div>
           </div>
 
           <!-- Always-visible Dynamic AI Food Text / Photo Instruction Bar -->

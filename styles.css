@@ -33,11 +33,11 @@
   --mt-kvallsmal: #a78bfa;
   --mt-kvallsmal-bg: rgba(167, 139, 250, 0.16);
   --nav-bg: rgba(22, 27, 35, 0.88);
-  --glass-nav-bg: linear-gradient(180deg, rgba(36, 44, 58, 0.58) 0%, rgba(16, 20, 28, 0.46) 100%);
-  --glass-nav-border: rgba(255, 255, 255, 0.17);
+  --glass-nav-bg: linear-gradient(180deg, rgba(36, 44, 58, 0.34) 0%, rgba(16, 20, 28, 0.24) 100%);
+  --glass-nav-border: rgba(255, 255, 255, 0.20);
   --glass-nav-shadow: inset 0 1px 0.5px rgba(255, 255, 255, 0.28), inset 0 -1px 2px rgba(0, 0, 0, 0.38), 0 14px 38px rgba(0, 0, 0, 0.46), 0 2px 8px rgba(0, 0, 0, 0.25);
   --glass-active-pill: rgba(255, 255, 255, 0.12);
-  --glass-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.02) 48%, rgba(255, 255, 255, 0) 100%);
+  --glass-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.03) 45%, rgba(255, 255, 255, 0) 100%);
   --card-shadow: 0 2px 14px rgba(0, 0, 0, 0.24);
   --toast-bg: #1f2632;
   --chart-grid: #475569;
@@ -80,11 +80,11 @@
   --mt-kvallsmal: #6d28d9;
   --mt-kvallsmal-bg: rgba(139, 92, 246, 0.14);
   --nav-bg: rgba(255, 255, 255, 0.88);
-  --glass-nav-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.68) 0%, rgba(244, 245, 249, 0.50) 100%);
-  --glass-nav-border: rgba(255, 255, 255, 0.72);
+  --glass-nav-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.42) 0%, rgba(244, 245, 249, 0.26) 100%);
+  --glass-nav-border: rgba(255, 255, 255, 0.68);
   --glass-nav-shadow: inset 0 1.5px 1px rgba(255, 255, 255, 0.92), inset 0 -1px 2px rgba(15, 23, 42, 0.06), 0 12px 34px rgba(15, 23, 42, 0.13), 0 2px 6px rgba(15, 23, 42, 0.06);
   --glass-active-pill: rgba(17, 17, 17, 0.07);
-  --glass-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.55) 0%, rgba(255, 255, 255, 0.08) 48%, rgba(255, 255, 255, 0) 100%);
+  --glass-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.48) 0%, rgba(255, 255, 255, 0.06) 45%, rgba(255, 255, 255, 0) 100%);
   --card-shadow: 0 2px 16px rgba(15, 23, 42, 0.05);
   --toast-bg: #1c1c1e;
   --chart-grid: #c7c7cc;
@@ -143,11 +143,11 @@
     --mt-kvallsmal: #6d28d9;
     --mt-kvallsmal-bg: rgba(139, 92, 246, 0.14);
     --nav-bg: rgba(255, 255, 255, 0.88);
-    --glass-nav-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.68) 0%, rgba(244, 245, 249, 0.50) 100%);
-    --glass-nav-border: rgba(255, 255, 255, 0.72);
+    --glass-nav-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.42) 0%, rgba(244, 245, 249, 0.26) 100%);
+    --glass-nav-border: rgba(255, 255, 255, 0.68);
     --glass-nav-shadow: inset 0 1.5px 1px rgba(255, 255, 255, 0.92), inset 0 -1px 2px rgba(15, 23, 42, 0.06), 0 12px 34px rgba(15, 23, 42, 0.13), 0 2px 6px rgba(15, 23, 42, 0.06);
     --glass-active-pill: rgba(17, 17, 17, 0.07);
-    --glass-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.55) 0%, rgba(255, 255, 255, 0.08) 48%, rgba(255, 255, 255, 0) 100%);
+    --glass-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.48) 0%, rgba(255, 255, 255, 0.06) 45%, rgba(255, 255, 255, 0) 100%);
     --card-shadow: 0 2px 16px rgba(15, 23, 42, 0.05);
     --toast-bg: #1c1c1e;
     --chart-grid: #c7c7cc;
@@ -458,20 +458,20 @@ code {
 
 /* Hero Card (Today — Option A: Crisp Ring + Focus on Protein) */
 .hero-card {
-  padding: 20px 18px 18px;
+  padding: 16px 16px 12px;
 }
 
 .hero-top {
   display: flex;
   align-items: center;
-  gap: 20px;
-  margin-bottom: 18px;
+  gap: 16px;
+  margin-bottom: 14px;
 }
 
 .ring-wrap {
   position: relative;
-  width: 114px;
-  height: 114px;
+  width: 102px;
+  height: 102px;
   flex-shrink: 0;
 }
 
@@ -508,7 +508,7 @@ code {
 }
 
 .ring-value {
-  font-size: 23px;
+  font-size: 21px;
   font-weight: 600;
   letter-spacing: -0.02em;
 }
@@ -520,27 +520,37 @@ code {
 
 .hero-studio-top {
   justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 16px;
+  gap: 12px;
+  margin-bottom: 0;
+}
+
+.hero-left-col {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 
 .hero-kcal-main {
   display: flex;
-  flex-direction: column;
-  gap: 3px;
+  flex-direction: row;
+  align-items: baseline;
+  gap: 6px;
+  flex-wrap: wrap;
   min-width: 0;
 }
 
 .hero-kcal-big {
-  font-size: 40px;
+  font-size: 34px;
   font-weight: 500;
   letter-spacing: -0.03em;
-  line-height: 1.04;
+  line-height: 1.02;
   font-variant-numeric: tabular-nums;
 }
 
 .hero-kcal-sub {
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 500;
   color: var(--muted);
 }
@@ -552,30 +562,35 @@ code {
 
 .hero-macros-rings {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 8px;
-  padding-top: 14px;
-  border-top: 0.5px solid var(--border);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  padding-top: 0;
+  border-top: 0;
 }
 
 .macro-ring-col {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 5px;
+  gap: 3px;
   min-width: 0;
 }
 
 .macro-ring-lbl {
-  font-size: 11.5px;
+  font-size: 9.5px;
   font-weight: 500;
+  line-height: 1.1;
   color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
 }
 
 .macro-ring-wrap {
   position: relative;
-  width: 52px;
-  height: 52px;
+  width: 38px;
+  height: 38px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -590,12 +605,12 @@ code {
 .macro-ring-track {
   fill: none;
   stroke: var(--surface-2);
-  stroke-width: 4.6;
+  stroke-width: 5.2;
 }
 
 .macro-ring-fill {
   fill: none;
-  stroke-width: 4.6;
+  stroke-width: 5.2;
   stroke-linecap: round;
   stroke-dasharray: 138.23;
   stroke-dashoffset: 138.23;
@@ -608,13 +623,14 @@ code {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 13.5px;
+  font-size: 11px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 
 .macro-ring-sub {
-  font-size: 10.5px;
+  font-size: 9.5px;
+  line-height: 1.1;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -1632,13 +1648,59 @@ code {
 }
 
 .week-day-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(96px, 1.3fr) auto minmax(68px, 0.85fr) minmax(66px, 0.8fr);
   align-items: center;
-  justify-content: space-between;
+  gap: 8px;
   padding: 10px 12px;
   background: var(--surface-2);
   border-radius: 11px;
   font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.wdr-date {
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wdr-mode {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  background: var(--surface);
+  border: 0.5px solid var(--border);
+  border-radius: 999px;
+  padding: 2px 8px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.wdr-mode.is-train {
+  color: var(--macro-protein);
+  background: var(--macro-protein-bg);
+  border-color: transparent;
+}
+
+.wdr-kcal {
+  font-weight: 600;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.wdr-kcal small {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.wdr-prot {
+  display: flex;
+  justify-content: flex-end;
+  white-space: nowrap;
 }
 
 .export-btns {
@@ -1752,8 +1814,8 @@ code {
   padding: 6px 10px;
   border-radius: 999px;
   background: var(--glass-nav-bg);
-  backdrop-filter: blur(28px) saturate(210%) brightness(1.04);
-  -webkit-backdrop-filter: blur(28px) saturate(210%) brightness(1.04);
+  backdrop-filter: blur(20px) saturate(220%) brightness(1.06);
+  -webkit-backdrop-filter: blur(20px) saturate(220%) brightness(1.06);
   border: 1px solid var(--glass-nav-border);
   box-shadow: var(--glass-nav-shadow);
   overflow: hidden;
@@ -2297,9 +2359,9 @@ code {
   width: 100%;
   padding: 5px;
   border-radius: 18px;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0.12) 100%);
-  backdrop-filter: blur(26px) saturate(200%);
-  -webkit-backdrop-filter: blur(26px) saturate(200%);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.07) 100%);
+  backdrop-filter: blur(20px) saturate(200%);
+  -webkit-backdrop-filter: blur(20px) saturate(200%);
   border: 1px solid rgba(255, 255, 255, 0.26);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 8px 26px rgba(0, 0, 0, 0.35);
 }
@@ -4474,8 +4536,10 @@ body.is-landscape-locked .portrait-lock-overlay {
 }
 
 /* v4.1 Additions: Energy Timeline, AI Coach Card & Generic Food Tiles */
-.timeline-card {
-  padding: 14px 16px 10px;
+.hero-timeline-section {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 0.5px solid var(--border);
 }
 
 .timeline-head {
@@ -4483,7 +4547,7 @@ body.is-landscape-locked .portrait-lock-overlay {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-bottom: 6px;
+  margin-bottom: 4px;
 }
 
 .timeline-title {
@@ -4522,6 +4586,10 @@ body.is-landscape-locked .portrait-lock-overlay {
   fill: var(--text);
   font-size: 9px;
   font-weight: 600;
+  paint-order: stroke;
+  stroke: var(--surface);
+  stroke-width: 3px;
+  stroke-linejoin: round;
 }
 
 .tl-now-line {

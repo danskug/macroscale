@@ -193,8 +193,31 @@ export async function syncWithGoogleDrive({ clientId, getLocalState, applyMerged
 
   const mergedDayModes = { ...(remote?.dayModes || {}), ...(local.dayModes || {}) };
   const mergedTargets = local.targets || remote?.targets;
-  const mergedAccentDark = local.accentDark || remote?.accentDark || "";
-  const mergedAccentLight = local.accentLight || remote?.accentLight || "";
+  const localAccentTs = Number(local.accentUpdatedAt) || 0;
+  const remoteAccentTs = Number(remote?.accentUpdatedAt) || 0;
+  let mergedAccentDark = local.accentDark || remote?.accentDark || "";
+  let mergedAccentLight = local.accentLight || remote?.accentLight || "";
+  let mergedAccentUpdatedAt = Math.max(localAccentTs, remoteAccentTs);
+  if (remoteAccentTs > localAccentTs && (remote?.accentDark || remote?.accentLight)) {
+    mergedAccentDark = remote.accentDark || mergedAccentDark;
+    mergedAccentLight = remote.accentLight || mergedAccentLight;
+    mergedAccentUpdatedAt = remoteAccentTs;
+  } else if (localAccentTs > remoteAccentTs) {
+    mergedAccentDark = local.accentDark || mergedAccentDark;
+    mergedAccentLight = local.accentLight || mergedAccentLight;
+    mergedAccentUpdatedAt = localAccentTs;
+  } else {
+    const remoteHasCustomAccent =
+      (remote?.accentDark && remote.accentDark.toLowerCase() !== "#f8fafc") ||
+      (remote?.accentLight && remote.accentLight.toLowerCase() !== "#111111");
+    const localIsDefaultAccent =
+      (!local.accentDark || local.accentDark.toLowerCase() === "#f8fafc") &&
+      (!local.accentLight || local.accentLight.toLowerCase() === "#111111");
+    if (remoteHasCustomAccent && localIsDefaultAccent) {
+      mergedAccentDark = remote.accentDark || mergedAccentDark;
+      mergedAccentLight = remote.accentLight || mergedAccentLight;
+    }
+  }
   const localName = (local.userName || "").trim();
   const remoteName = (remote?.userName || "").trim();
   const localNameTs = Number(local.userNameUpdatedAt) || 0;
@@ -243,6 +266,7 @@ export async function syncWithGoogleDrive({ clientId, getLocalState, applyMerged
     aiProfileUpdatedAt: mergedAiProfileUpdatedAt,
     accentDark: mergedAccentDark,
     accentLight: mergedAccentLight,
+    accentUpdatedAt: mergedAccentUpdatedAt,
     targets: mergedTargets,
     syncedAt,
   });
@@ -272,6 +296,7 @@ export async function syncWithGoogleDrive({ clientId, getLocalState, applyMerged
     aiProfileUpdatedAt: mergedAiProfileUpdatedAt,
     accentDark: mergedAccentDark,
     accentLight: mergedAccentLight,
+    accentUpdatedAt: mergedAccentUpdatedAt,
     targets: mergedTargets,
     dayModes: mergedDayModes,
     deletedMealIds: Array.from(deletedMealIds),

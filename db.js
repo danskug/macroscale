@@ -9,7 +9,7 @@ const ERROR_LOG_CLEARED_KEY = "macroscale_error_log_cleared_v1";
 const FEEDBACK_KEY = "macroscale_feedback_v1";
 const RETIRED_MODELS = new Set(["gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.0-flash"]);
 
-export const APP_VERSION = "4.1";
+export const APP_VERSION = "4.2";
 
 function sanitizeHexColor(val, fallback) {
   const s = String(val || "").trim();
@@ -30,6 +30,7 @@ export const DEFAULT_SETTINGS = {
   theme: "auto",
   accentDark: "#f8fafc",
   accentLight: "#111111",
+  accentUpdatedAt: 0,
   userName: "",
   userNameUpdatedAt: 0,
   aiProfile: "",
@@ -85,6 +86,7 @@ export function getSettings() {
       theme,
       accentDark,
       accentLight,
+      accentUpdatedAt: Number(parsed.accentUpdatedAt) || 0,
       userName: typeof parsed.userName === "string" ? parsed.userName.trim() : "",
       userNameUpdatedAt: Number(parsed.userNameUpdatedAt) || 0,
       aiProfile: typeof parsed.aiProfile === "string" ? parsed.aiProfile.trim() : "",
@@ -109,6 +111,7 @@ export function saveSettings(next) {
     theme,
     accentDark: sanitizeHexColor(next.accentDark, DEFAULT_SETTINGS.accentDark),
     accentLight: sanitizeHexColor(next.accentLight, DEFAULT_SETTINGS.accentLight),
+    accentUpdatedAt: Number(next.accentUpdatedAt) || 0,
     userName: typeof next.userName === "string" ? next.userName.trim() : "",
     userNameUpdatedAt: Number(next.userNameUpdatedAt) || 0,
     aiProfile: typeof next.aiProfile === "string" ? next.aiProfile.trim() : "",
@@ -579,6 +582,7 @@ export async function getSyncSnapshot() {
     aiProfileUpdatedAt: settings.aiProfileUpdatedAt || 0,
     accentDark: settings.accentDark,
     accentLight: settings.accentLight,
+    accentUpdatedAt: settings.accentUpdatedAt || 0,
     debugSyncPhotos: Boolean(settings.debugSyncPhotos),
     targets: {
       rest: settings.restTargets,
@@ -605,6 +609,7 @@ export async function applySyncedState({
   aiProfileUpdatedAt,
   accentDark,
   accentLight,
+  accentUpdatedAt,
   targets,
   syncedAt,
 }) {
@@ -663,14 +668,20 @@ export async function applySyncedState({
   const shouldTakeIncomingAi =
     incomingAiTs > localAiTs ||
     (incomingAiTs === localAiTs && incomingAi && !cur.aiProfile);
+  const incomingAccentTs = Number(accentUpdatedAt) || 0;
+  const localAccentTs = Number(cur.accentUpdatedAt) || 0;
+  const shouldTakeIncomingAccent =
+    incomingAccentTs > localAccentTs ||
+    (incomingAccentTs === localAccentTs && (accentDark || accentLight) && localAccentTs === 0);
   saveSettings({
     ...cur,
     userName: shouldTakeIncomingName ? incomingName : cur.userName,
     userNameUpdatedAt: shouldTakeIncomingName ? incomingNameTs : localNameTs,
     aiProfile: shouldTakeIncomingAi ? incomingAi : cur.aiProfile,
     aiProfileUpdatedAt: shouldTakeIncomingAi ? incomingAiTs : localAiTs,
-    accentDark: sanitizeHexColor(accentDark, cur.accentDark),
-    accentLight: sanitizeHexColor(accentLight, cur.accentLight),
+    accentDark: shouldTakeIncomingAccent ? sanitizeHexColor(accentDark, cur.accentDark) : cur.accentDark,
+    accentLight: shouldTakeIncomingAccent ? sanitizeHexColor(accentLight, cur.accentLight) : cur.accentLight,
+    accentUpdatedAt: shouldTakeIncomingAccent ? incomingAccentTs : localAccentTs,
     lastDriveSync: syncedAt || new Date().toISOString(),
     restTargets: targets?.rest || cur.restTargets,
     trainingTargets: targets?.training || cur.trainingTargets,
