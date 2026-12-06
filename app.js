@@ -43,9 +43,11 @@ import {
   analyzeProductPackage,
   generateRecipeDetails,
   generateMealTitle,
+  generateDailyCoach,
   readBarcodeDigitsFromImage,
   testApiKey,
 } from "./gemini.js";
+import { resolveGenericFoodVisual } from "./foodMedia.js";
 import {
   lookupBarcode,
   cacheCustomBarcodeProduct,
@@ -131,6 +133,11 @@ async function loadPicadeliCatalog() {
     if (!res.ok) return [];
     const data = await res.json();
     picadeliCatalogCache = Array.isArray(data?.items) ? data.items : [];
+    for (const p of picadeliCatalogCache) {
+      if (p?.id && p?.imageUrl) {
+        state.picadeliImageMap.set(String(p.id), p.imageUrl);
+      }
+    }
     return picadeliCatalogCache;
   } catch {
     return [];
@@ -194,16 +201,27 @@ const state = {
   greetingSeed: Math.floor(Math.random() * 10000),
   lastHiddenAt: 0,
   isAnalyzing: false,
+  picadeliImageMap: new Map(),
+  coachContext: null,
 };
 
 const ING_PLACEHOLDER_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/></svg>`;
 
-function renderIngThumbHtml(src, prefix = "meal-ing") {
+function renderIngThumbHtml(src, prefix = "meal-ing", itemName = "") {
   const thumbCls = `${prefix}-thumb`;
+  let imgSrc = src || "";
+  if (!imgSrc && itemName) {
+    const generic = resolveGenericFoodVisual(itemName, state.picadeliImageMap);
+    if (generic?.type === "image") {
+      imgSrc = generic.url;
+    } else if (generic?.type === "tile") {
+      return `<span class="${thumbCls} ${thumbCls}-food" style="background:${generic.bg}" aria-hidden="true">${generic.emoji}</span>`;
+    }
+  }
   const phHtml = `<span class="${thumbCls} ${thumbCls}-placeholder" aria-hidden="true">${ING_PLACEHOLDER_SVG}</span>`;
-  if (!src) return phHtml;
+  if (!imgSrc) return phHtml;
   const fallbackPh = `<span class="${thumbCls} ${thumbCls}-placeholder" style="display:none" aria-hidden="true">${ING_PLACEHOLDER_SVG}</span>`;
-  return `<span class="${thumbCls}-wrap"><img class="${thumbCls}" src="${escapeHtml(src)}" alt="" loading="lazy" onerror="this.style.display='none';if(this.nextElementSibling)this.nextElementSibling.style.display='inline-flex'">${fallbackPh}</span>`;
+  return `<span class="${thumbCls}-wrap"><img class="${thumbCls}" src="${escapeHtml(imgSrc)}" alt="" loading="lazy" onerror="this.style.display='none';if(this.nextElementSibling)this.nextElementSibling.style.display='inline-flex'">${fallbackPh}</span>`;
 }
 
 function formatHHMM(tsOrDate) {
@@ -499,6 +517,285 @@ async function switchTab(tabName) {
   if (tabName === "settings") renderSettingsTab();
 }
 
+// ---------- Energy Timeline & Daily AI Coach ----------
+function parseMealHourFloat(meal) {
+  const tm = String(meal?.timeStr || "").match(/(\d{1,2})[:.](\d{2})/);
+  if (tm) return Number(tm[1]) + Number(tm[2]) / 60;
+  if (meal?.createdAt) {
+    const d = new Date(meal.createdAt);
+    if (!Number.isNaN(d.getTime())) return d.getHours() + d.getMinutes() / 60;
+  }
+  return 12;
+}
+
+function computeEnergyCurveAt(hour, mealWaves) {
+  let energy = 0;
+  for (const mw of mealWaves) {
+    const dt = hour - mw.h;
+    if (dt < -0.25 || dt > mw.dur * 1.4) continue;
+    const norm = dt < 0 ? 1 + dt / 0.25 : dt < 0.5 ? dt / 0.5 : Math.exp(-Math.pow((dt - 0.5) / (mw.dur * 0.62), 1.65));
+    energy += mw.amp * Math.max(0, norm);
+  }
+  return Math.min(1.0, energy);
+}
+
+function renderEnergyTimeline(meals, dateKey) {
+  const svg = document.getElementById("energyTimelineSvg");
+  const statusEl = document.getElementById("timelineStatusPill");
+  if (!svg || !statusEl) return;
+
+  const startH = 6;
+  const endH = 23;
+  const spanH = endH - startH;
+  const w = 360;
+  const padL = 12;
+  const padR = 12;
+  const padT = 16;
+  const baseY = 66;
+  const plotH = baseY - padT;
+  const plotW = w - padL - padR;
+  const toX = (h) => padL + ((Math.min(endH, Math.max(startH, h)) - startH) / spanH) * plotW;
+
+  const isToday = dateKey === toDateKey(new Date());
+  const now = new Date();
+  const nowH = now.getHours() + now.getMinutes() / 60;
+
+  const mealWaves = (meals || []).map((m) => {
+    const kcal = Number(m.totals?.kcal) || 0;
+    const prot = Number(m.totals?.protein) || 0;
+    const fib = Number(m.totals?.fiber) || 0;
+    const dur = Math.min(5.5, Math.max(1.8, 1.9 + kcal / 450 + (prot / 45) * 0.55 + (fib / 14) * 0.45));
+    const amp = Math.min(0.95, Math.max(0.28, kcal / 650 + prot / 90));
+    return { h: parseMealHourFloat(m), dur, amp, timeStr: m.timeStr || formatHHMM(m.createdAt) };
+  });
+
+  if (mealWaves.length === 0) {
+    statusEl.textContent = t("timelineEmpty");
+    statusEl.className = "timeline-status is-empty";
+  } else if (!isToday) {
+    statusEl.textContent = t("timelineDoneDay");
+    statusEl.className = "timeline-status is-empty";
+  } else {
+    const curE = computeEnergyCurveAt(nowH, mealWaves);
+    let remHours = 0;
+    for (let dt = 0.25; dt <= 6; dt += 0.25) {
+      if (computeEnergyCurveAt(nowH + dt, mealWaves) >= 0.22) remHours = dt;
+      else if (dt > 0.25) break;
+    }
+    if (curE < 0.22 && remHours === 0) {
+      statusEl.textContent = t("timelineRefuel");
+      statusEl.className = "timeline-status is-low";
+    } else {
+      const hDisp = Math.max(0.5, Math.round(remHours * 2) / 2);
+      statusEl.textContent = t("timelineLeftHours", { h: hDisp });
+      statusEl.className = "timeline-status";
+    }
+  }
+
+  let out = `<defs>
+    <linearGradient id="tlFillGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="var(--macro-protein)" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="var(--macro-protein)" stop-opacity="0.02"/>
+    </linearGradient>
+  </defs>`;
+  out += `<line x1="${padL}" y1="${baseY}" x2="${w - padR}" y2="${baseY}" stroke="var(--border)" stroke-width="1"/>`;
+
+  if (mealWaves.length > 0) {
+    const pts = [];
+    const steps = 42;
+    for (let i = 0; i <= steps; i++) {
+      const h = startH + (spanH * i) / steps;
+      const val = computeEnergyCurveAt(h, mealWaves);
+      const x = toX(h);
+      const y = baseY - val * plotH;
+      pts.push({ x, y });
+    }
+    const lineD = pts.map((p, idx) => `${idx === 0 ? "M" : "L"}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
+    const areaD = `${lineD} L${pts[pts.length - 1].x.toFixed(1)},${baseY} L${pts[0].x.toFixed(1)},${baseY} Z`;
+    out += `<path d="${areaD}" fill="url(#tlFillGrad)"/>`;
+    out += `<path d="${lineD}" fill="none" stroke="var(--macro-protein)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`;
+
+    mealWaves.forEach((mw) => {
+      const cx = toX(mw.h);
+      const cy = baseY - computeEnergyCurveAt(mw.h + 0.15, mealWaves) * plotH;
+      out += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="3.4" fill="var(--surface)" stroke="var(--macro-protein)" stroke-width="2"/>`;
+      out += `<text class="tl-dot-lbl" x="${cx.toFixed(1)}" y="${Math.max(9, cy - 6).toFixed(1)}" text-anchor="middle">${escapeHtml(mw.timeStr)}</text>`;
+    });
+  }
+
+  if (isToday && nowH >= startH && nowH <= endH) {
+    const nx = toX(nowH);
+    out += `<line class="tl-now-line" x1="${nx.toFixed(1)}" y1="${padT - 4}" x2="${nx.toFixed(1)}" y2="${baseY}"/>`;
+    out += `<text class="tl-now-lbl" x="${nx.toFixed(1)}" y="${baseY + 13}" text-anchor="middle">${escapeHtml(t("timelineNowLbl"))}</text>`;
+  }
+
+  [6, 12, 18, 23].forEach((h) => {
+    const hx = toX(h);
+    if (isToday && Math.abs(hx - toX(nowH)) < 22) return;
+    out += `<text class="tl-axis-lbl" x="${hx.toFixed(1)}" y="${baseY + 13}" text-anchor="${h === 6 ? "start" : h === 23 ? "end" : "middle"}">${String(h).padStart(2, "0")}:00</text>`;
+  });
+
+  svg.innerHTML = out;
+}
+
+function renderCoachPayload(payload) {
+  const titleEl = document.getElementById("coachTitle");
+  const summaryEl = document.getElementById("coachSummary");
+  const tipsEl = document.getElementById("coachTipsList");
+  const btnLbl = document.getElementById("coachBtnLabel");
+  if (!titleEl || !summaryEl || !tipsEl) return;
+
+  titleEl.textContent = payload.headline || "";
+  summaryEl.textContent = payload.summary || "";
+  const tips = Array.isArray(payload.tips) ? payload.tips : [];
+  if (tips.length === 0) {
+    tipsEl.classList.add("hidden");
+    tipsEl.innerHTML = "";
+  } else {
+    tipsEl.innerHTML = tips
+      .map(
+        (tip) => `
+      <div class="coach-tip-row">
+        <div class="coach-tip-copy">
+          <strong>${escapeHtml(tip.title)}</strong>
+          <span>${escapeHtml(tip.detail)}</span>
+        </div>
+        ${tip.kcal > 0 || tip.protein > 0
+          ? `<div class="coach-tip-meta"><span>${tip.kcal > 0 ? `${tip.kcal} kcal` : ""}</span><span>${tip.protein > 0 ? `+${tip.protein} g P` : ""}</span></div>`
+          : ""}
+      </div>`
+      )
+      .join("");
+    tipsEl.classList.remove("hidden");
+  }
+  if (btnLbl) btnLbl.textContent = t("coachRefreshBtn");
+}
+
+async function renderCoachCard({ dateKey, meals, totals, targets, settings }) {
+  const card = document.getElementById("coachCard");
+  if (!card) return;
+  const todayKey = toDateKey(new Date());
+  if (!settings.apiKey || dateKey !== todayKey) {
+    card.classList.add("hidden");
+    state.coachContext = null;
+    return;
+  }
+
+  let yestMeals = [];
+  let yestTotals = null;
+  let yestTargets = null;
+  if (meals.length === 0) {
+    const yestKey = addDays(dateKey, -1);
+    yestMeals = await getMealsByDate(yestKey);
+    if (yestMeals.length > 0) {
+      yestTotals = yestMeals.reduce(
+        (acc, m) => {
+          acc.kcal += m.totals?.kcal || 0;
+          acc.protein += m.totals?.protein || 0;
+          acc.carbs += m.totals?.carbs || 0;
+          acc.fat += m.totals?.fat || 0;
+          acc.fiber += m.totals?.fiber || 0;
+          return acc;
+        },
+        { kcal: 0, protein: 0, carbs: 0, fat: 0, fiber: 0 }
+      );
+      const yMode = await getDayMode(yestKey);
+      yestTargets = yMode === "training" ? settings.trainingTargets : settings.restTargets;
+    }
+  }
+
+  if (meals.length === 0 && yestMeals.length === 0) {
+    card.classList.add("hidden");
+    state.coachContext = null;
+    return;
+  }
+
+  const mode = meals.length === 0 ? "morning" : "today";
+  const sig = `${mode}:${meals.length}:${Math.round(totals.kcal)}:${Math.round(totals.protein)}:${yestMeals.length}`;
+  state.coachContext = { dateKey, mode, sig, totals, targets, meals, yestTotals, yestTargets, yestMeals };
+
+  card.classList.remove("hidden");
+  const badgeEl = document.getElementById("coachModeBadge");
+  const titleEl = document.getElementById("coachTitle");
+  const summaryEl = document.getElementById("coachSummary");
+  const tipsEl = document.getElementById("coachTipsList");
+  const btnLbl = document.getElementById("coachBtnLabel");
+  if (badgeEl) badgeEl.textContent = mode === "morning" ? t("coachBadgeMorning") : t("coachBadgeToday");
+
+  try {
+    const cached = JSON.parse(localStorage.getItem(`macroscale_coach_v1_${dateKey}`) || "null");
+    if (cached && cached.sig === sig && cached.data) {
+      renderCoachPayload(cached.data);
+      return;
+    }
+  } catch {
+    // ignore corrupt cache
+  }
+
+  tipsEl?.classList.add("hidden");
+  if (tipsEl) tipsEl.innerHTML = "";
+  if (btnLbl) btnLbl.textContent = t("coachAskBtn");
+  if (mode === "morning") {
+    titleEl.textContent = t("coachMorningPrompt", {
+      kcal: Math.round(yestTotals.kcal),
+      prot: Math.round(yestTotals.protein),
+    });
+    summaryEl.textContent = t("coachMorningHint");
+  } else {
+    const remKcal = Math.round(targets.kcal - totals.kcal);
+    const remProt = Math.max(0, Math.round(targets.protein - totals.protein));
+    titleEl.textContent = t("coachTodayPrompt");
+    summaryEl.textContent = remKcal >= 0
+      ? t("coachTodayHint", { kcal: remKcal, prot: remProt })
+      : t("coachTodayOverHint", { over: Math.abs(remKcal) });
+  }
+}
+
+async function runDailyCoach() {
+  const ctx = state.coachContext;
+  const btn = document.getElementById("coachRefreshBtn");
+  const btnLbl = document.getElementById("coachBtnLabel");
+  if (!ctx || !btn || btn.disabled) return;
+  const settings = getSettings();
+  if (!settings.apiKey) return;
+
+  btn.disabled = true;
+  if (btnLbl) btnLbl.textContent = t("coachLoadingBtn");
+  try {
+    const [favorites, recipes] = await Promise.all([getFavorites(), getRecipes()]);
+    const result = await generateDailyCoach({
+      apiKey: settings.apiKey,
+      model: settings.model,
+      mode: ctx.mode,
+      todayTotals: ctx.totals,
+      todayTargets: ctx.targets,
+      todayMeals: ctx.meals,
+      yesterdayTotals: ctx.yestTotals,
+      yesterdayTargets: ctx.yestTargets,
+      yesterdayMeals: ctx.yestMeals,
+      aiProfile: settings.aiProfile || "",
+      favorites,
+      recipes,
+      lang: getActiveLang(),
+    });
+    try {
+      localStorage.setItem(
+        `macroscale_coach_v1_${ctx.dateKey}`,
+        JSON.stringify({ sig: ctx.sig, data: result })
+      );
+    } catch {
+      // ignore quota error
+    }
+    renderCoachPayload(result);
+  } catch (err) {
+    logAppError("ai-coach", err, { context: ctx.mode });
+    showToast(err.message || t("aiFailed"));
+    if (btnLbl) btnLbl.textContent = t("coachAskBtn");
+  } finally {
+    btn.disabled = false;
+  }
+}
+
 // ---------- Today View ----------
 async function renderToday() {
   const settings = getSettings();
@@ -568,6 +865,9 @@ async function renderToday() {
   setMacroRing("macroRingFat", "fatNum", "fatVal", totals.fat, targets.fat);
   setMacroRing("macroRingFiber", "fiberNum", "fiberVal", totals.fiber, targets.fiber);
 
+  renderEnergyTimeline(meals, state.selectedDate);
+  await renderCoachCard({ dateKey: state.selectedDate, meals, totals, targets, settings });
+
   // Favorites quick strip
   const favs = await getFavorites();
   const favBlock = document.getElementById("favoritesStripBlock");
@@ -631,7 +931,7 @@ async function renderToday() {
       const itemsHtml = (m.items || [])
         .map((it) => {
           const itemImg = it.imageUrl || recentImageByName.get(String(it.name || "").toLowerCase()) || "";
-          const itemImgHtml = renderIngThumbHtml(itemImg, "meal-ing");
+          const itemImgHtml = renderIngThumbHtml(itemImg, "meal-ing", it.name);
           return `
           <div class="meal-ing-row">
             ${itemImgHtml}
@@ -1303,7 +1603,7 @@ function updateReviewTotalsOnly() {
 }
 
 function renderItemEditorRow(it, idx) {
-  const thumbHtml = renderIngThumbHtml(it.imageUrl, "item-row");
+  const thumbHtml = renderIngThumbHtml(it.imageUrl, "item-row", it.name);
   return `
     <div class="item-editor" data-item-idx="${idx}">
       <div class="item-compact-row">
@@ -3216,9 +3516,10 @@ function renderCamStrip() {
   if (countPill) {
     countPill.textContent = t("camPhotoCount", { n: queue.length, max: MAX_BUCKET_PHOTOS });
   }
-  doneBtn.textContent = state.cameraTarget === "product-ai"
-    ? t("camAnalyzeCountBtn", { n: queue.length })
-    : t("doneCountBtn", { n: queue.length });
+  doneBtn.textContent =
+    state.cameraTarget === "product-ai" || (state.cameraTarget === "bucket" && queue.length > 0)
+      ? t("camAnalyzeCountBtn", { n: queue.length })
+      : t("doneCountBtn", { n: queue.length });
   if (queue.length === 0) {
     strip.classList.add("hidden");
     strip.innerHTML = "";
@@ -3375,6 +3676,9 @@ async function closeCameraModal(commit = false) {
     }
   } else {
     renderBuckets();
+    if (commit && getActiveBucket().images.length > 0) {
+      runAiAnalysis(false);
+    }
   }
 }
 
@@ -3835,10 +4139,26 @@ function initEvents() {
   });
 
   document.querySelectorAll(".nav-btn").forEach((btn) => {
-    btn.addEventListener("click", () => switchTab(btn.dataset.nav));
+    btn.addEventListener("click", async () => {
+      const targetTab = btn.dataset.nav;
+      if (targetTab === "log") {
+        const alreadyLog = state.activeTab === "log";
+        const hasDraft =
+          Boolean(state.editingMealId) ||
+          (Array.isArray(state.reviewItems) && state.reviewItems.length > 0) ||
+          hasAnyBucketContent();
+        await switchTab("log");
+        if (alreadyLog || !hasDraft) {
+          openCameraModal("bucket");
+        }
+        return;
+      }
+      switchTab(targetTab);
+    });
   });
 
   document.getElementById("todayQuickSyncBtn")?.addEventListener("click", runDriveSync);
+  document.getElementById("coachRefreshBtn")?.addEventListener("click", runDailyCoach);
 
   ["modeRestBtn", "modeTrainBtn"].forEach((id) => {
     document.getElementById(id).addEventListener("click", async (e) => {
@@ -5587,4 +5907,7 @@ if ("serviceWorker" in navigator) {
   await ensureExampleRecipe();
   initEvents();
   renderToday();
+  loadPicadeliCatalog().then(() => {
+    if (state.activeTab === "today") renderToday();
+  });
 })();

@@ -1127,3 +1127,127 @@ export async function generateMealTitle({
   const parsed = JSON.parse(answerPart?.text || "{}");
   return String(parsed.mealTitle || "").trim();
 }
+
+const COACH_SCHEMA = {
+  type: "OBJECT",
+  properties: {
+    headline: { type: "STRING" },
+    summary: { type: "STRING" },
+    tips: {
+      type: "ARRAY",
+      items: {
+        type: "OBJECT",
+        properties: {
+          title: { type: "STRING" },
+          detail: { type: "STRING" },
+          kcal: { type: "NUMBER" },
+          protein: { type: "NUMBER" },
+        },
+        required: ["title", "detail", "kcal", "protein"],
+      },
+    },
+  },
+  required: ["headline", "summary", "tips"],
+};
+
+export async function generateDailyCoach({
+  apiKey,
+  model = "gemini-3.5-flash-lite",
+  mode = "today",
+  todayTotals = {},
+  todayTargets = {},
+  todayMeals = [],
+  yesterdayTotals = null,
+  yesterdayTargets = null,
+  yesterdayMeals = [],
+  aiProfile = "",
+  favorites = [],
+  recipes = [],
+  lang = "sv",
+  signal = null,
+}) {
+  if (!apiKey || !apiKey.trim()) {
+    throw new Error("Ingen Gemini API-nyckel inlagd. Öppna Inställningar för att lägga in din nyckel.");
+  }
+
+  const outLang = lang === "fi" ? "finska" : "svenska";
+  const r0 = (n) => Math.round(Number(n) || 0);
+  const remKcal = r0((todayTargets.kcal || 0) - (todayTotals.kcal || 0));
+  const remProt = r0((todayTargets.protein || 0) - (todayTotals.protein || 0));
+  const remCarbs = r0((todayTargets.carbs || 0) - (todayTotals.carbs || 0));
+  const remFat = r0((todayTargets.fat || 0) - (todayTotals.fat || 0));
+  const remFiber = r0((todayTargets.fiber || 0) - (todayTotals.fiber || 0));
+
+  const favList = (favorites || []).slice(0, 6).map((f) => f.title).filter(Boolean).join(", ");
+  const recList = (recipes || []).slice(0, 6).map((r) => r.title).filter(Boolean).join(", ");
+  const aiNote = formatAiProfileNote(aiProfile);
+
+  const lines = [
+    `Du är en varm, konkret och skarp nordisk kostcoach. Svara alltid på naturlig ${outLang}.`,
+    mode === "morning"
+      ? "LÄGE: MORGONÅTERKOPPLING (användaren har inte loggat något idag ännu). Sammanfatta gårdagens utfall kort och ge 2–3 enkla, konkreta justeringar inför idag."
+      : "LÄGE: DAGENS COACH (användaren vill ha smarta förslag på vad som passar att äta kvar idag utifrån kvarvarande makron/kalorier).",
+    "",
+    `DAGENS MÅL: ${r0(todayTargets.kcal)} kcal | Protein ${r0(todayTargets.protein)} g | Kolh ${r0(todayTargets.carbs)} g | Fett ${r0(todayTargets.fat)} g | Fiber ${r0(todayTargets.fiber)} g`,
+    `INTAG HITILLS IDAG: ${r0(todayTotals.kcal)} kcal | P ${r0(todayTotals.protein)} g | K ${r0(todayTotals.carbs)} g | F ${r0(todayTotals.fat)} g | Fib ${r0(todayTotals.fiber)} g`,
+    `KVAR TILL MÅLET IDAG: ${remKcal} kcal | Protein ${remProt} g | Kolh ${remCarbs} g | Fett ${remFat} g | Fiber ${remFiber} g`,
+  ];
+
+  if (todayMeals && todayMeals.length > 0) {
+    lines.push(`REDAN ÄTIT IDAG: ${todayMeals.map((m) => `${m.title} (${r0(m.totals?.kcal)} kcal)`).join("; ")}`);
+  }
+  if (yesterdayTotals && yesterdayMeals && yesterdayMeals.length > 0) {
+    lines.push(
+      `IGÅR TOTALT: ${r0(yesterdayTotals.kcal)} kcal (mål ${r0(yesterdayTargets?.kcal || todayTargets.kcal)}), P ${r0(yesterdayTotals.protein)} g, K ${r0(yesterdayTotals.carbs)} g, F ${r0(yesterdayTotals.fat)} g, Fib ${r0(yesterdayTotals.fiber)} g`,
+      `GÅRDAGENS MÅLTIDER: ${yesterdayMeals.map((m) => `${m.title} (${r0(m.totals?.kcal)} kcal)`).join("; ")}`
+    );
+  }
+  if (favList) lines.push(`FAVORITER I APPEN: ${favList}`);
+  if (recList) lines.push(`SPARADE RECEPT: ${recList}`);
+  if (aiNote) lines.push("", aiNote);
+
+  lines.push(
+    "",
+    "INSTRUKTIONER:",
+    "- 'headline': Kort slagkraftig rubrik (3–6 ord).",
+    "- 'summary': 1–2 korta, raka meningar med skarp analys (inga floskler).",
+    "- 'tips': Ge exakt 2–3 konkreta nordiska förslag (t.ex. kvarg med bär, äggmacka, kycklingsallad, eller favorit/recept ovan) med ungefärliga 'kcal' och 'protein' (0 om tipset bara är en justering).",
+    "- Om användaren redan gått över kalorimålet: föreslå kalorisnåla/proteinrika alternativ eller lätt kvällsstrategi utan pekpinnar."
+  );
+
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey.trim())}`;
+  const res = await fetchGemini(endpoint, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    ...(signal ? { signal } : {}),
+    body: JSON.stringify({
+      contents: [{ role: "user", parts: [{ text: lines.join("\n") }] }],
+      generationConfig: {
+        temperature: 0.35,
+        responseMimeType: "application/json",
+        responseSchema: COACH_SCHEMA,
+      },
+    }),
+  });
+
+  const rawText = await res.text();
+  if (!res.ok) {
+    throw new Error(parseGeminiError(res.status, rawText));
+  }
+  const data = JSON.parse(rawText);
+  const partsOut = data?.candidates?.[0]?.content?.parts || [];
+  const answerPart = partsOut.find((p) => p?.text && !p.thought) || [...partsOut].reverse().find((p) => p?.text);
+  const parsed = JSON.parse(answerPart?.text || "{}");
+  return {
+    headline: String(parsed.headline || "").trim(),
+    summary: String(parsed.summary || "").trim(),
+    tips: Array.isArray(parsed.tips)
+      ? parsed.tips.slice(0, 3).map((t) => ({
+          title: String(t.title || "").trim(),
+          detail: String(t.detail || "").trim(),
+          kcal: Math.max(0, Math.round(Number(t.kcal) || 0)),
+          protein: Math.max(0, Math.round(Number(t.protein) || 0)),
+        }))
+      : [],
+  };
+}

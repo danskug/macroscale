@@ -122,6 +122,31 @@
           </button>
         </div>
 
+        <!-- Visual Daily Energy Timeline -->
+        <div class="card timeline-card" id="energyTimelineCard">
+          <div class="timeline-head">
+            <span class="timeline-title" data-i18n="timelineHeading">Dagstidslinje · Energi</span>
+            <span class="timeline-status" id="timelineStatusPill"></span>
+          </div>
+          <svg viewBox="0 0 360 88" class="timeline-svg" id="energyTimelineSvg" role="img" aria-label="Dagstidslinje"></svg>
+        </div>
+
+        <!-- Smart AI Coach Card -->
+        <div class="card coach-card hidden" id="coachCard">
+          <div class="coach-head">
+            <div class="coach-head-left">
+              <span class="coach-badge" id="coachModeBadge">AI-coach</span>
+              <strong class="coach-title" id="coachTitle"></strong>
+            </div>
+            <button type="button" class="btn btn-secondary btn-sm coach-ask-btn" id="coachRefreshBtn">
+              <svg class="svg-ico-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.8L19.5 10l-5.6 1.2L12 17l-1.9-5.8L4.5 10l5.6-1.2L12 3z"/></svg>
+              <span id="coachBtnLabel" data-i18n="coachAskBtn">Ge tips</span>
+            </button>
+          </div>
+          <p class="coach-summary" id="coachSummary"></p>
+          <div class="coach-tips hidden" id="coachTipsList"></div>
+        </div>
+
         <!-- Quick Favorites Strip -->
         <div class="section-block" id="favoritesStripBlock">
           <div class="chips-scroll" id="favoritesStrip"></div>
@@ -244,7 +269,7 @@
           <div id="aiBucketsSection" class="ai-buckets-section hidden">
             <div id="logBucketsList" class="buckets-list"></div>
 
-            <button type="button" class="btn btn-ghost btn-full btn-sm add-bucket-btn" id="addBucketBtn" data-i18n="addBucketBtn">+ Ny vägomgång (ny skål / tallrik)</button>
+            <button type="button" class="btn btn-ghost btn-full btn-sm add-bucket-btn hidden" id="addBucketBtn" data-i18n="addBucketBtn">+ Ny vägomgång (ny skål / tallrik)</button>
 
             <div class="analyze-actions hidden" id="analyzeActionsWrap">
               <button type="button" class="btn btn-primary btn-full" id="analyzeBtn">
@@ -566,7 +591,7 @@
       <section class="tab-panel" id="tabSettings" data-tab="settings">
         <header class="view-header">
           <h1 class="view-title" data-i18n="settingsTitle">Inställningar</h1>
-          <span class="version-pill">v4.0</span>
+          <span class="version-pill">v4.1</span>
         </header>
 
         <!-- SECTION 1: Användare & mål -->
