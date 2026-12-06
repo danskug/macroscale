@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Daniel Granström. All rights reserved.
 // Image compression & Gemini Vision API integration for MacroScale
 
 export function compressImage(file, maxDim = 1280, quality = 0.82) {

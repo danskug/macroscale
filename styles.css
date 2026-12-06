@@ -1,3 +1,4 @@
+/* Copyright (c) 2026 Daniel Granström. All rights reserved. */
 :root {
   color-scheme: light dark;
   --bg: #0d1016;
@@ -4719,4 +4720,12 @@ body.is-landscape-locked .portrait-lock-overlay {
 
 .item-row-thumb-food {
   font-size: 16px;
+}
+
+.settings-copyright {
+  text-align: center;
+  font-size: 11.5px;
+  color: var(--muted);
+  margin: 4px 0 8px;
+  opacity: 0.78;
 }

@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Daniel Granström. All rights reserved.
 // Generic food image & studio tile resolver for MacroScale v4.1
 
 const PRODUCE_TO_PICADELI_ID = [

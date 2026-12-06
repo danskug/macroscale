@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Daniel Granström. All rights reserved.
 // Bilingual localization module for MacroScale (Swedish & Finnish)
 
 export const STRINGS = {

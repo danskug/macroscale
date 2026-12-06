@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Daniel Granström. All rights reserved.
 // IndexedDB + Settings storage for MacroScale (100% local in browser)
 
 const DB_NAME = "macroscale_db";

@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Daniel Granström. All rights reserved.
 import {
   DEFAULT_SETTINGS,
   computeKcalFromMacros,

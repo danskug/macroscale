@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Daniel Granström. All rights reserved.
 // Google Drive sync module for MacroScale (drive.file scope via Google Identity Services)
 
 const GIS_URL = "https://accounts.google.com/gsi/client";

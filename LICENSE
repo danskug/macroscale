@@ -1,0 +1,19 @@
+Copyright (c) 2026 Daniel Granström. All rights reserved.
+
+This repository contains proprietary source code, UI/UX design, graphics,
+assets, and documentation owned exclusively by Daniel Granström ("the Author").
+
+Public visibility on GitHub is provided solely to enable GitHub Pages
+hosting and personal multi-device access. Public visibility does NOT
+constitute an open-source license or dedication to the public domain.
+
+NO LICENSE GRANTED:
+No permission or license is granted to any third party to copy, clone for
+reuse, reproduce, modify, adapt, merge, publish, distribute, sublicense,
+sell, or otherwise use any portion of this software, its design, or its
+assets — whether for commercial or non-commercial purposes — without the
+prior explicit written permission of Daniel Granström.
+
+Third-party libraries and fonts loaded externally at runtime (including
+Quagga2, Open Food Facts API responses, and Google Fonts) remain subject
+to their respective owners' licenses and terms.

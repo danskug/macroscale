@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Daniel Granström. All rights reserved.
 // Barcode scanning (@ericblade/quagga2) + Open Food Facts v2 API lookup for MacroScale
 
 const BARCODE_CACHE_KEY = "macroscale_barcode_cache_v5";
