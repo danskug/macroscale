@@ -167,6 +167,64 @@ export async function extractPhotoTimestamp(file) {
   return fallback;
 }
 
+const GEMINI_RETRY_STATUSES = new Set([429, 500, 502, 503, 504]);
+const GEMINI_MAX_RETRIES = 8;
+
+function makeAbortError() {
+  try {
+    return new DOMException("Aborted", "AbortError");
+  } catch {
+    const err = new Error("Aborted");
+    err.name = "AbortError";
+    return err;
+  }
+}
+
+function sleepMs(ms, signal = null) {
+  if (signal?.aborted) return Promise.reject(makeAbortError());
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(makeAbortError());
+    };
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
+// fetch with automatic retries (busy model / transient errors). Emits "gemini-retry" events for UI.
+async function fetchGemini(url, init = {}) {
+  const signal = init?.signal || null;
+  let attempt = 0;
+  for (;;) {
+    if (signal?.aborted) throw makeAbortError();
+    let res = null;
+    let netErr = null;
+    try {
+      res = await fetch(url, init);
+    } catch (err) {
+      if (err?.name === "AbortError" || signal?.aborted) throw err;
+      netErr = err;
+    }
+    const retryable = netErr ? true : GEMINI_RETRY_STATUSES.has(res.status);
+    if (!retryable || attempt >= GEMINI_MAX_RETRIES) {
+      if (netErr) throw netErr;
+      return res;
+    }
+    attempt += 1;
+    const delaySec = Math.min(3 + attempt * 2, 12);
+    if (typeof window !== "undefined" && typeof CustomEvent === "function") {
+      window.dispatchEvent(
+        new CustomEvent("gemini-retry", { detail: { attempt, max: GEMINI_MAX_RETRIES, delaySec } })
+      );
+    }
+    await sleepMs(delaySec * 1000, signal);
+  }
+}
+
 const RESPONSE_SCHEMA = {
   type: "OBJECT",
   properties: {
@@ -436,6 +494,42 @@ function parseGeminiError(status, bodyText) {
   return msg;
 }
 
+function normFoodTokens(str) {
+  return String(str || "")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s]/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function findKnownSource(itemName, sources) {
+  if (!Array.isArray(sources) || sources.length === 0) return null;
+  const target = normFoodTokens(itemName);
+  if (!target) return null;
+  for (const s of sources) {
+    if (normFoodTokens(s.name) === target) return s;
+  }
+  for (const s of sources) {
+    const sn = normFoodTokens(s.name);
+    if (sn.length >= 4 && (target.includes(sn) || sn.includes(target))) return s;
+  }
+  const tWords = target.split(" ").filter((w) => w.length >= 3);
+  if (tWords.length === 0) return null;
+  let best = null;
+  let bestScore = 0;
+  for (const s of sources) {
+    const sWords = new Set(normFoodTokens(s.name).split(" ").filter((w) => w.length >= 3));
+    if (sWords.size === 0) continue;
+    const matches = tWords.filter((w) => sWords.has(w)).length;
+    const ratio = matches / Math.max(tWords.length, sWords.size);
+    if (ratio >= 0.6 && ratio > bestScore) {
+      best = s;
+      bestScore = ratio;
+    }
+  }
+  return best;
+}
+
 export async function analyzeMealImages({
   apiKey,
   model,
@@ -450,6 +544,7 @@ export async function analyzeMealImages({
   previousItems = null,
   correctionNote = "",
   scannedProducts = [],
+  signal = null,
 }) {
   if (!apiKey || !apiKey.trim()) {
     throw new Error("Ingen Gemini API-nyckel inlagd. Öppna Inställningar för att lägga in din nyckel.");
@@ -521,9 +616,10 @@ export async function analyzeMealImages({
 
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey.trim())}`;
 
-  const res = await fetch(endpoint, {
+  const res = await fetchGemini(endpoint, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
+    ...(signal ? { signal } : {}),
     body: JSON.stringify({
       contents: [{ role: "user", parts }],
       generationConfig: {
@@ -550,6 +646,11 @@ export async function analyzeMealImages({
   const picadeliById = new Map(
     (Array.isArray(picadeliCatalog) ? picadeliCatalog : []).map((p) => [String(p.id), p])
   );
+  const knownSources = [
+    ...(Array.isArray(previousItems) ? previousItems : []),
+    ...(Array.isArray(scannedProducts) ? scannedProducts : []),
+    ...(Array.isArray(activeBuckets) ? activeBuckets.flatMap((b) => b.scannedProducts || []) : []),
+  ].filter((s) => s && (s.imageUrl || s.picadeliId || s.nutriscore));
   const r1 = (n) => Math.max(0, Math.round((Number(n) || 0) * 10) / 10);
 
   const parsed = JSON.parse(candidateText);
@@ -558,6 +659,7 @@ export async function analyzeMealImages({
     const pMatch = it.picadeliId ? picadeliById.get(String(it.picadeliId).trim()) : null;
     if (pMatch && grams > 0) {
       const ratio = grams / 100;
+      const fallbackSrc = !pMatch.imageUrl ? findKnownSource(it.name || pMatch.name, knownSources) : null;
       return {
         name: String(it.name || pMatch.name || "Livsmedel"),
         grams,
@@ -568,12 +670,13 @@ export async function analyzeMealImages({
         fiber: Number(pMatch.fiber) > 0 ? r1(Number(pMatch.fiber) * ratio) : r1(it.fiber),
         basis: it.basis || "våg",
         nutriscore: pMatch.nutriscore || String(it.nutriscore || "").toLowerCase(),
-        imageUrl: pMatch.imageUrl || "",
+        picadeliId: String(pMatch.id),
+        imageUrl: pMatch.imageUrl || fallbackSrc?.imageUrl || "",
       };
     }
-    const ns = ["a", "b", "c", "d", "e"].includes(String(it.nutriscore || "").toLowerCase())
-      ? String(it.nutriscore).toLowerCase()
-      : "";
+    const src = findKnownSource(it.name, knownSources);
+    const nsRaw = String(it.nutriscore || src?.nutriscore || "").toLowerCase();
+    const ns = ["a", "b", "c", "d", "e"].includes(nsRaw) ? nsRaw : "";
     return {
       name: String(it.name || "Livsmedel"),
       grams,
@@ -584,6 +687,8 @@ export async function analyzeMealImages({
       fiber: r1(it.fiber),
       basis: it.basis || "uppskattning",
       ...(ns ? { nutriscore: ns } : {}),
+      ...(src?.picadeliId ? { picadeliId: String(src.picadeliId) } : {}),
+      ...(src?.imageUrl ? { imageUrl: src.imageUrl } : {}),
     };
   });
 
@@ -620,7 +725,7 @@ export async function readBarcodeDigitsFromImage({ apiKey, model = "gemini-3.5-f
     throw new Error("Lägg in din Gemini API-nyckel i Inställningar först.");
   }
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey.trim())}`;
-  const res = await fetch(endpoint, {
+  const res = await fetchGemini(endpoint, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -678,6 +783,7 @@ export async function analyzeRecipeIngredients({
   images = [],
   aiProfile = "",
   lang = "sv",
+  signal = null,
 }) {
   if (!apiKey || !apiKey.trim()) {
     throw new Error("Ingen Gemini API-nyckel inlagd. Öppna Inställningar för att lägga in din nyckel.");
@@ -720,9 +826,10 @@ export async function analyzeRecipeIngredients({
   });
 
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey.trim())}`;
-  const res = await fetch(endpoint, {
+  const res = await fetchGemini(endpoint, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
+    ...(signal ? { signal } : {}),
     body: JSON.stringify({
       contents: [{ role: "user", parts }],
       generationConfig: {
@@ -781,6 +888,7 @@ export async function analyzeProductPackage({
   images = [],
   ean = "",
   lang = "sv",
+  signal = null,
 }) {
   if (!apiKey || !apiKey.trim()) {
     throw new Error("Ingen Gemini API-nyckel inlagd. Öppna Inställningar för att lägga in din nyckel.");
@@ -817,9 +925,10 @@ export async function analyzeProductPackage({
   });
 
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey.trim())}`;
-  const res = await fetch(endpoint, {
+  const res = await fetchGemini(endpoint, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
+    ...(signal ? { signal } : {}),
     body: JSON.stringify({
       contents: [{ role: "user", parts }],
       generationConfig: {
@@ -896,6 +1005,7 @@ export async function generateRecipeDetails({
   cookedWeightGrams = 0,
   servings = 4,
   lang = "sv",
+  signal = null,
 }) {
   if (!apiKey || !apiKey.trim()) {
     throw new Error("Ingen Gemini API-nyckel inlagd. Öppna Inställningar för att lägga in din nyckel.");
@@ -926,9 +1036,10 @@ export async function generateRecipeDetails({
   ].join("\n");
 
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey.trim())}`;
-  const res = await fetch(endpoint, {
+  const res = await fetchGemini(endpoint, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
+    ...(signal ? { signal } : {}),
     body: JSON.stringify({
       contents: [{ role: "user", parts: [{ text: prompt }] }],
       generationConfig: {
@@ -989,7 +1100,7 @@ export async function generateMealTitle({
     .join("\n");
 
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey.trim())}`;
-  const res = await fetch(endpoint, {
+  const res = await fetchGemini(endpoint, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({

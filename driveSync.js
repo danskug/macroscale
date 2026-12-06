@@ -258,7 +258,11 @@ export async function syncWithGoogleDrive({ clientId, getLocalState, applyMerged
         })
       : items;
 
-  // Upload lightweight payload (without thumbnails) to keep Drive file compact
+  const includeRecentPhotos = Boolean(local.debugSyncPhotos);
+  const cutoffDate = new Date(Date.now() - 3 * 86400000);
+  const cutoffDateKey = `${cutoffDate.getFullYear()}-${String(cutoffDate.getMonth() + 1).padStart(2, "0")}-${String(cutoffDate.getDate()).padStart(2, "0")}`;
+
+  // Upload lightweight payload (without thumbnails, unless debugSyncPhotos is enabled for the last 3 days)
   const uploadPayload = {
     app: "MacroScale",
     syncedAt,
@@ -274,10 +278,16 @@ export async function syncWithGoogleDrive({ clientId, getLocalState, applyMerged
     deletedFavIds: Array.from(deletedFavIds),
     deletedRecipeIds: Array.from(deletedRecipeIds),
     deletedFeedbackIds: Array.from(deletedFeedbackIds),
-    meals: mergedMeals.map(({ thumbnails, items, ...rest }) => ({
-      ...rest,
-      items: stripHeavyItemImages(items),
-    })),
+    meals: mergedMeals.map(({ thumbnails, items, ...rest }) => {
+      const keepMealPhotos = includeRecentPhotos && String(rest.dateKey || "") >= cutoffDateKey;
+      return {
+        ...rest,
+        ...(keepMealPhotos && Array.isArray(thumbnails) && thumbnails.length > 0
+          ? { thumbnails: thumbnails.slice(0, 2) }
+          : {}),
+        items: keepMealPhotos ? items : stripHeavyItemImages(items),
+      };
+    }),
     favorites: mergedFavorites.map(({ thumbnails, items, ...rest }) => ({
       ...rest,
       items: stripHeavyItemImages(items),

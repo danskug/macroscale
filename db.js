@@ -9,7 +9,7 @@ const ERROR_LOG_CLEARED_KEY = "macroscale_error_log_cleared_v1";
 const FEEDBACK_KEY = "macroscale_feedback_v1";
 const RETIRED_MODELS = new Set(["gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.0-flash"]);
 
-export const APP_VERSION = "3.7";
+export const APP_VERSION = "3.8";
 
 function sanitizeHexColor(val, fallback) {
   const s = String(val || "").trim();
@@ -38,6 +38,7 @@ export const DEFAULT_SETTINGS = {
   model: "gemini-3.5-flash-lite",
   googleClientId: "",
   lastDriveSync: "",
+  debugSyncPhotos: false,
   restTargets: {
     kcal: 2275,
     protein: 140,
@@ -76,6 +77,7 @@ export function getSettings() {
       model,
       googleClientId: typeof parsed.googleClientId === "string" ? parsed.googleClientId : "",
       lastDriveSync: typeof parsed.lastDriveSync === "string" ? parsed.lastDriveSync : "",
+      debugSyncPhotos: Boolean(parsed.debugSyncPhotos),
       restTargets: { ...DEFAULT_SETTINGS.restTargets, ...(parsed.restTargets || {}) },
       trainingTargets: { ...DEFAULT_SETTINGS.trainingTargets, ...(parsed.trainingTargets || {}) },
     };
@@ -99,6 +101,7 @@ export function saveSettings(next) {
     model: next.model || DEFAULT_SETTINGS.model,
     googleClientId: typeof next.googleClientId === "string" ? next.googleClientId.trim() : "",
     lastDriveSync: typeof next.lastDriveSync === "string" ? next.lastDriveSync : "",
+    debugSyncPhotos: Boolean(next.debugSyncPhotos),
     restTargets: { ...DEFAULT_SETTINGS.restTargets, ...(next.restTargets || {}) },
     trainingTargets: { ...DEFAULT_SETTINGS.trainingTargets, ...(next.trainingTargets || {}) },
   };
@@ -560,6 +563,7 @@ export async function getSyncSnapshot() {
     aiProfileUpdatedAt: settings.aiProfileUpdatedAt || 0,
     accentDark: settings.accentDark,
     accentLight: settings.accentLight,
+    debugSyncPhotos: Boolean(settings.debugSyncPhotos),
     targets: {
       rest: settings.restTargets,
       training: settings.trainingTargets,

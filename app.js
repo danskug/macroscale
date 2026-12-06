@@ -242,6 +242,23 @@ function buildMealTimestamp(dateKey, hhmmStr, fallbackCreatedAt) {
   };
 }
 
+let activeAiAbortController = null;
+if (typeof window !== "undefined") {
+  window.addEventListener("gemini-retry", (e) => {
+    if (!state.isAnalyzing) return;
+    const bar = document.getElementById("aiStatusBar");
+    const txt = document.getElementById("aiStatusText");
+    if (bar && txt && e?.detail) {
+      bar.classList.remove("hidden");
+      txt.textContent = t("aiRetryingStatus", {
+        s: e.detail.delaySec,
+        a: e.detail.attempt,
+        m: e.detail.max,
+      });
+    }
+  });
+}
+
 let toastTimer = null;
 let pendingUndoFn = null;
 function showToast(msg, { onUndo = null, duration = null } = {}) {
@@ -492,6 +509,7 @@ async function renderToday() {
   updateTodayHeader(state.selectedDate);
   updateTodaySyncButton(settings);
   document.getElementById("todayDateText").textContent = formatDateLabel(state.selectedDate);
+  document.getElementById("backToTodayBtn")?.classList.toggle("hidden", state.selectedDate === toDateKey(new Date()));
   document.getElementById("modeRestBtn").classList.toggle("active", state.dayMode === "rest");
   document.getElementById("modeTrainBtn").classList.toggle("active", state.dayMode === "training");
 
@@ -509,17 +527,25 @@ async function renderToday() {
 
   const kcalDone = Math.round(totals.kcal);
   const rem = targets.kcal - kcalDone;
+  const isOver = rem < 0;
   document.getElementById("kcalConsumed").textContent = String(kcalDone);
   document.getElementById("kcalTarget").textContent = String(targets.kcal);
-  document.getElementById("kcalRemaining").textContent =
-    rem >= 0 ? `${rem} kcal` : `+${Math.abs(rem)} kcal`;
+  const remEl = document.getElementById("kcalRemaining");
+  const remLblEl = document.getElementById("kcalRemLabel");
+  remEl.textContent = rem >= 0 ? `${rem} kcal` : `+${Math.abs(rem)} kcal`;
+  if (remLblEl) {
+    remLblEl.textContent = isOver ? t("overTargetToday") : t("remainingToday");
+    remLblEl.classList.toggle("is-over", isOver);
+  }
+  remEl.classList.toggle("is-over", isOver);
+  document.querySelector(".ring-wrap")?.classList.toggle("is-over", isOver);
 
   // SVG circle r = 52 -> circumference = 326.73
   const circ = 326.73;
   const ratio = Math.min(1, Math.max(0, kcalDone / Math.max(1, targets.kcal)));
   const ring = document.getElementById("kcalRingFill");
   ring.style.strokeDashoffset = String(circ * (1 - ratio));
-  ring.style.stroke = kcalDone > targets.kcal * 1.08 ? "var(--amber)" : "var(--emerald)";
+  ring.style.stroke = isOver ? "var(--rose)" : "var(--emerald)";
 
   // Protein Hero
   const pDone = round1(totals.protein);
@@ -593,6 +619,14 @@ async function renderToday() {
           : `<div class="meal-thumb-placeholder">${plateIconSvg}</div>`;
       const timeStr = m.timeStr || "";
       const typeIcon = mealTypeIcons[m.mealType] || mealTypeIcons.Middag;
+      const topIngs =
+        (m.items || []).length > 1
+          ? [...m.items]
+              .sort((a, b) => (Number(b.grams) || 0) - (Number(a.grams) || 0))
+              .slice(0, 3)
+              .map((it) => it.name)
+              .join(" · ")
+          : "";
       const itemsHtml = (m.items || [])
         .map((it) => {
           const itemImg = it.imageUrl || recentImageByName.get(String(it.name || "").toLowerCase()) || "";
@@ -618,6 +652,7 @@ async function renderToday() {
               <span class="meal-type-badge" data-meal-type="${escapeHtml(m.mealType || "")}">${typeIcon}<span>${escapeHtml(displayMealType(m.mealType))}</span></span>
               ${timeStr ? `<span class="meal-time-str">· ${escapeHtml(timeStr)}</span>` : ""}
             </div>
+            ${topIngs ? `<div class="meal-top-ings">${escapeHtml(topIngs)}</div>` : ""}
           </div>
           <div class="meal-right-nums">
             <span class="meal-kcal-num">${Math.round(m.totals.kcal)} kcal</span>
@@ -949,6 +984,15 @@ async function renderLogScannedStrip() {
 function renderLogTab() {
   const settings = getSettings();
   document.getElementById("missingKeyBanner").classList.toggle("hidden", Boolean(settings.apiKey));
+  const isOtherDay = state.selectedDate !== toDateKey(new Date());
+  const otherDayBanner = document.getElementById("logOtherDayBanner");
+  if (otherDayBanner) {
+    otherDayBanner.classList.toggle("hidden", !isOtherDay);
+    if (isOtherDay) {
+      const txtEl = document.getElementById("logOtherDayText");
+      if (txtEl) txtEl.textContent = t("loggingOtherDayWarn", { date: formatDateLabel(state.selectedDate) });
+    }
+  }
 
   document.querySelectorAll(".type-pill").forEach((b) => {
     b.classList.toggle("active", b.dataset.type === state.mealType);
@@ -1033,22 +1077,18 @@ function updateLogActionsVisibility() {
   }
 
   wrap.classList.remove("hidden");
+  analyzeBtn.className = "btn btn-primary btn-full";
   if (replaceBtn) {
     replaceBtn.classList.toggle("hidden", !canReplaceExisting);
     if (canReplaceExisting) {
-      replaceBtn.className = "btn btn-primary btn-full";
-      analyzeBtn.className = "btn btn-secondary btn-full";
+      replaceBtn.className = "btn btn-ghost btn-sm btn-full replace-subtle-btn";
       if (!state.isAnalyzing && replaceLabel) {
         replaceLabel.textContent =
           nonEmpty.length > 1
             ? t("analyzeReplaceRoundsBtn", { n: nonEmpty.length })
             : t("analyzeReplaceMealBtn");
       }
-    } else {
-      analyzeBtn.className = "btn btn-primary btn-full";
     }
-  } else {
-    analyzeBtn.className = "btn btn-primary btn-full";
   }
 
   if (!state.isAnalyzing) {
@@ -1251,6 +1291,9 @@ function computeTotalsFromItems(items) {
 function updateReviewTotalsOnly() {
   if (!state.reviewItems) return;
   const totals = computeTotalsFromItems(state.reviewItems);
+  const totalGrams = (state.reviewItems || []).reduce((s, it) => s + (Number(it.grams) || 0), 0);
+  const gramsEl = document.getElementById("revTotalGrams");
+  if (gramsEl) gramsEl.textContent = totalGrams > 0 ? `· ${Math.round(totalGrams)} g` : "";
   document.getElementById("revKcal").textContent = String(Math.round(totals.kcal));
   document.getElementById("revProtein").textContent = `${round1(totals.protein)} g`;
   document.getElementById("revCarbs").textContent = `${round1(totals.carbs)} g`;
@@ -1273,6 +1316,11 @@ function renderItemEditorRow(it, idx) {
       <div class="item-inline-meta">
         <span class="item-inline-summary macro-inline-row" data-summary-idx="${idx}"><span>${Math.round(it.kcal)} kcal</span> ${macroBadge("protein", `${round1(it.protein)} g`)}</span>
         ${renderNutriscoreBadge(it.nutriscore, true)}
+        <div class="item-scale-chips">
+          <button type="button" class="scale-chip-btn" data-scale-item="${idx}" data-scale-factor="1.1">+10%</button>
+          <button type="button" class="scale-chip-btn" data-scale-item="${idx}" data-scale-factor="1.25">+25%</button>
+          <button type="button" class="scale-chip-btn" data-scale-item="${idx}" data-scale-factor="2">×2</button>
+        </div>
         <button type="button" class="text-btn" data-toggle-adv="${idx}">${escapeHtml(t("editMacrosBtn"))}</button>
       </div>
       <div class="item-adv-drawer">
@@ -1449,11 +1497,12 @@ async function runAiAnalysis(isRecalc = false, { replaceExisting = false } = {})
 
   const analyzeBtn = document.getElementById("analyzeBtn");
   const analyzeLabel = document.getElementById("analyzeBtnLabel");
-  const analyzeIco = document.getElementById("analyzeBtnIco");
   const replaceBtn = document.getElementById("analyzeReplaceBtn");
   const replaceLabel = document.getElementById("analyzeReplaceLabel");
-  const replaceIco = document.getElementById("analyzeReplaceIco");
   const recalcBtn = document.getElementById("recalcBtn");
+  const statusBar = document.getElementById("aiStatusBar");
+  const statusText = document.getElementById("aiStatusText");
+  activeAiAbortController = new AbortController();
   state.isAnalyzing = true;
   analyzeBtn.disabled = true;
   if (replaceBtn) replaceBtn.disabled = true;
@@ -1463,12 +1512,16 @@ async function runAiAnalysis(isRecalc = false, { replaceExisting = false } = {})
     : nonEmptyBuckets.length > 1
       ? t("analyzingBuckets", { n: nonEmptyBuckets.length })
       : t("analyzingSingle");
-  if (replaceExisting && replaceIco && replaceLabel) {
-    replaceIco.classList.add("spin");
+  if (replaceExisting && replaceLabel) {
+    replaceBtn?.classList.add("btn-working");
     replaceLabel.textContent = waitText;
   } else {
-    analyzeIco.classList.add("spin");
+    analyzeBtn.classList.add("btn-working");
     analyzeLabel.textContent = waitText;
+  }
+  if (statusBar && statusText) {
+    statusText.textContent = waitText;
+    statusBar.classList.remove("hidden");
   }
 
   try {
@@ -1477,13 +1530,15 @@ async function runAiAnalysis(isRecalc = false, { replaceExisting = false } = {})
       ? document.getElementById("recalcInput").value
       : upfrontNote;
     const previousItems =
-      isRecalc && state.reviewItems
+      (isRecalc || state.editingMealId) && state.reviewItems
         ? state.reviewItems.map(({ _base, ...rest }) => rest)
         : null;
 
+    const mealTitleVal = document.getElementById("reviewMealTitle")?.value || "";
     const usePicadeli =
       aiBuckets.some((b) => b.picadeliMode) ||
-      /(picadeli|salladsbar|salaattibaari)/i.test(correctionNote || "");
+      (previousItems || []).some((it) => Boolean(it.picadeliId) || String(it.imageUrl || "").includes("picadeli")) ||
+      /(picadeli|salladsbar|salaattibaari)/i.test(`${correctionNote || ""} ${mealTitleVal}`);
     const picadeliCatalog = usePicadeli ? await loadPicadeliCatalog() : [];
 
     const result = await analyzeMealImages({
@@ -1495,8 +1550,9 @@ async function runAiAnalysis(isRecalc = false, { replaceExisting = false } = {})
       aiProfile: settings.aiProfile || "",
       lang: getActiveLang(),
       mealType: state.mealType,
-      previousItems,
+      previousItems: isRecalc ? previousItems : null,
       correctionNote,
+      signal: activeAiAbortController.signal,
     });
 
     const returnedItems = result.items || [];
@@ -1568,16 +1624,22 @@ async function runAiAnalysis(isRecalc = false, { replaceExisting = false } = {})
 
     document.getElementById("reviewCard").scrollIntoView({ behavior: "smooth", block: "start" });
   } catch (err) {
-    logAppError("ai", err, { context: isRecalc ? "recalc" : "analyzeMealImages" });
-    errBox.textContent = err.message || "Okänt fel vid AI-analys.";
-    errBox.classList.remove("hidden");
+    if (err?.name === "AbortError") {
+      showToast(t("aiCancelledToast"));
+    } else {
+      logAppError("ai", err, { context: isRecalc ? "recalc" : "analyzeMealImages" });
+      errBox.textContent = err.message || "Okänt fel vid AI-analys.";
+      errBox.classList.remove("hidden");
+    }
   } finally {
+    activeAiAbortController = null;
     state.isAnalyzing = false;
     analyzeBtn.disabled = false;
     if (replaceBtn) replaceBtn.disabled = false;
     recalcBtn.disabled = false;
-    analyzeIco.classList.remove("spin");
-    if (replaceIco) replaceIco.classList.remove("spin");
+    analyzeBtn.classList.remove("btn-working");
+    replaceBtn?.classList.remove("btn-working");
+    statusBar?.classList.add("hidden");
     updateLogActionsVisibility();
   }
 }
@@ -1655,8 +1717,8 @@ async function renderWeekTab() {
   document.getElementById("weekAvgFiber").textContent = `${avgFib} g`;
   document.getElementById("weekLoggedDays").textContent = `${logged.length} / 7`;
 
-  drawWeekBarChart("weekKcalChart", daily, (d) => d.kcal, settings.restTargets.kcal, "var(--sky)", 142);
-  drawWeekBarChart("weekProteinChart", daily, (d) => d.protein, settings.restTargets.protein, "var(--emerald)", 124);
+  drawWeekBarChart("weekKcalChart", daily, (d) => d.kcal, settings.restTargets.kcal, "var(--sky)", 142, "kcal");
+  drawWeekBarChart("weekProteinChart", daily, (d) => d.protein, settings.restTargets.protein, "var(--emerald)", 124, "g");
 
   const tableEl = document.getElementById("weekDaysTable");
   const loc = getLocale();
@@ -1682,7 +1744,7 @@ async function renderWeekTab() {
     .join("");
 }
 
-function drawWeekBarChart(svgId, daily, valueFn, targetVal, color, height) {
+function drawWeekBarChart(svgId, daily, valueFn, targetVal, color, height, unit = "") {
   const svg = document.getElementById(svgId);
   const w = 360;
   const padL = 16;
@@ -1709,6 +1771,15 @@ function drawWeekBarChart(svgId, daily, valueFn, targetVal, color, height) {
     }
     out += `<text class="chart-day-lbl" x="${(x + barW / 2).toFixed(1)}" y="${height - 7}" text-anchor="middle">${dayNum}</text>`;
   });
+
+  if (targetVal > 0) {
+    const tgtText = t("chartTargetLbl", { v: `${Math.round(targetVal)}${unit ? ` ${unit}` : ""}` });
+    const lblW = Math.max(48, tgtText.length * 6.1 + 10);
+    const lblX = w - padR - lblW;
+    const lblY = Math.max(11, tgtY - 4);
+    out += `<rect class="chart-target-bg" x="${lblX.toFixed(1)}" y="${(lblY - 9.5).toFixed(1)}" width="${lblW.toFixed(1)}" height="12" rx="4"/>`;
+    out += `<text class="chart-target-lbl" x="${(w - padR - 4).toFixed(1)}" y="${lblY.toFixed(1)}" text-anchor="end">${escapeHtml(tgtText)}</text>`;
+  }
 
   svg.innerHTML = out;
 }
@@ -1815,6 +1886,8 @@ async function renderSettingsTab() {
   if (aiProfEl) aiProfEl.value = s.aiProfile || "";
   document.getElementById("modelSelect").value = s.model || "gemini-3.5-flash-lite";
   document.getElementById("googleClientIdInput").value = s.googleClientId || "";
+  const dbgCheck = document.getElementById("debugSyncPhotosCheck");
+  if (dbgCheck) dbgCheck.checked = Boolean(s.debugSyncPhotos);
 
   // Update Accordion statuses
   document.getElementById("accAiStatus").textContent = s.apiKey ? t("accConnected") : t("accMissingKey");
@@ -2869,7 +2942,11 @@ function renderBarcodeAmountModal() {
     btn.classList.toggle("active", btn.dataset.bamode === mode);
   });
 
-  document.getElementById("baAmountInput").value = amount;
+  const amtInp = document.getElementById("baAmountInput");
+  amtInp.value = amount;
+  amtInp.placeholder = t("amountPlaceholderGrams", {
+    g: ctx.suggestedAmount || (mode === "g" ? String(prod.defaultGrams || 100) : "1"),
+  });
   const unitEl = document.getElementById("baUnitLabel");
   const presetsEl = document.getElementById("baPresets");
   let presets = [];
@@ -2914,18 +2991,26 @@ function renderBarcodeAmountModal() {
 
 function openBarcodeAmountModal(prod) {
   const saved = getRememberedProductMeta(prod.ean);
-  const mode = saved?.lastAmountMode || "pkt";
-  const amount = saved?.lastAmountValue ?? (mode === "g" ? String(prod.defaultGrams || 100) : "1");
+  const mode = saved?.lastAmountMode || "g";
+  const suggestedAmount = saved?.lastAmountValue ?? (mode === "g" ? String(prod.defaultGrams || 100) : "1");
   state.barcodeAmountContext = {
     prod,
     target: state.barcodeTarget || "bucket",
     bucketId: state.activeBucketId,
     mode,
-    amount,
-    savedGrams: mode === "g" ? Number(amount) || prod.defaultGrams : prod.defaultGrams,
+    amount: "",
+    suggestedAmount,
+    savedGrams: mode === "g" ? Number(suggestedAmount) || prod.defaultGrams : prod.defaultGrams,
   };
   document.getElementById("barcodeAmountModal").classList.remove("hidden");
   renderBarcodeAmountModal();
+  requestAnimationFrame(() => {
+    const inp = document.getElementById("baAmountInput");
+    if (inp) {
+      inp.focus();
+      inp.select?.();
+    }
+  });
 }
 
 function closeBarcodeAmountModal() {
@@ -3729,6 +3814,15 @@ function initEvents() {
     state.selectedDate = addDays(state.selectedDate, -1);
     renderToday();
   });
+  document.getElementById("backToTodayBtn")?.addEventListener("click", () => {
+    state.selectedDate = toDateKey(new Date());
+    renderToday();
+  });
+  document.getElementById("logSwitchTodayBtn")?.addEventListener("click", () => {
+    state.selectedDate = toDateKey(new Date());
+    renderLogTab();
+    renderToday();
+  });
   document.getElementById("nextDayBtn").addEventListener("click", () => {
     state.selectedDate = addDays(state.selectedDate, 1);
     renderToday();
@@ -3946,10 +4040,10 @@ function initEvents() {
     }
     const btn = document.getElementById("aiQuickTextBtn");
     const btnLbl = document.getElementById("aiQuickBtnLabel");
-    const btnIco = document.getElementById("aiQuickBtnIco");
+    activeAiAbortController = new AbortController();
     btn.disabled = true;
+    btn.classList.add("btn-working");
     inp.disabled = true;
-    btnIco?.classList.add("spin");
     if (btnLbl) btnLbl.textContent = t("aiWorkingBtn");
     try {
       const items = await analyzeRecipeIngredients({
@@ -3959,6 +4053,7 @@ function initEvents() {
         images: [],
         aiProfile: settings.aiProfile || "",
         lang: getActiveLang(),
+        signal: activeAiAbortController.signal,
       });
       if (!items || items.length === 0) {
         showToast(t("noIngredientsFound"));
@@ -3972,12 +4067,17 @@ function initEvents() {
       showToast(t("aiAddedItemsToast", { n: items.length }));
       document.getElementById("reviewCard").scrollIntoView({ behavior: "smooth", block: "start" });
     } catch (err) {
-      logAppError("ai-quick-text", err, { context: text });
-      showToast(err.message || t("aiFailed"));
+      if (err?.name === "AbortError") {
+        showToast(t("aiCancelledToast"));
+      } else {
+        logAppError("ai-quick-text", err, { context: text });
+        showToast(err.message || t("aiFailed"));
+      }
     } finally {
+      activeAiAbortController = null;
       btn.disabled = false;
+      btn.classList.remove("btn-working");
       inp.disabled = false;
-      btnIco?.classList.remove("spin");
       if (btnLbl) btnLbl.textContent = t("aiQuickAddBtn");
     }
   }
@@ -4326,6 +4426,9 @@ function initEvents() {
   document.getElementById("analyzeBtn").addEventListener("click", () => runAiAnalysis(false));
   document.getElementById("analyzeReplaceBtn")?.addEventListener("click", () => runAiAnalysis(false, { replaceExisting: true }));
   document.getElementById("recalcBtn").addEventListener("click", () => runAiAnalysis(true));
+  document.getElementById("cancelAiBtn")?.addEventListener("click", () => {
+    activeAiAbortController?.abort();
+  });
 
   const mealTimeEl = document.getElementById("mealTimeInput");
   if (mealTimeEl) {
@@ -4367,6 +4470,35 @@ function initEvents() {
   });
 
   reviewList.addEventListener("click", async (e) => {
+    const scaleBtn = e.target.closest("[data-scale-item]");
+    if (scaleBtn && state.reviewItems) {
+      const idx = Number(scaleBtn.dataset.scaleItem);
+      const factor = Number(scaleBtn.dataset.scaleFactor);
+      const item = state.reviewItems[idx];
+      if (item && factor > 0) {
+        if (!item._base || !(item._base.grams > 0)) {
+          item._base = {
+            grams: Number(item.grams) || 100,
+            kcal: Number(item.kcal) || 0,
+            protein: Number(item.protein) || 0,
+            carbs: Number(item.carbs) || 0,
+            fat: Number(item.fat) || 0,
+            fiber: Number(item.fiber) || 0,
+          };
+        }
+        const rawG = (Number(item.grams) || 0) * factor;
+        const nextG = rawG >= 10 ? Math.round(rawG) : round1(rawG);
+        const ratio = nextG / item._base.grams;
+        item.grams = nextG;
+        item.kcal = Math.round(item._base.kcal * ratio);
+        item.protein = round1(item._base.protein * ratio);
+        item.carbs = round1(item._base.carbs * ratio);
+        item.fat = round1(item._base.fat * ratio);
+        item.fiber = round1(item._base.fiber * ratio);
+        renderReviewCard();
+      }
+      return;
+    }
     const toggleAdv = e.target.closest("[data-toggle-adv]");
     if (toggleAdv) {
       toggleAdv.closest(".item-editor")?.classList.toggle("is-open");
@@ -4996,6 +5128,20 @@ function initEvents() {
       applyTheme(theme, updated);
       renderSettingsTab();
     });
+  });
+
+  document.getElementById("toggleAccentPickerBtn")?.addEventListener("click", (e) => {
+    const drawer = document.getElementById("accentPickerDrawer");
+    if (!drawer) return;
+    const isHidden = drawer.classList.toggle("hidden");
+    e.currentTarget.setAttribute("aria-expanded", isHidden ? "false" : "true");
+  });
+
+  document.getElementById("debugSyncPhotosCheck")?.addEventListener("change", (e) => {
+    const cur = getSettings();
+    const enabled = Boolean(e.target.checked);
+    saveSettings({ ...cur, debugSyncPhotos: enabled });
+    showToast(enabled ? t("debugSyncPhotosOnToast") : t("debugSyncPhotosOffToast"));
   });
 
   const handleAccentChange = (settingKey, hex) => {

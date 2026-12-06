@@ -422,6 +422,16 @@ export const STRINGS = {
     analyzeReplaceMealBtn: "Analysera & ersätt rader",
     analyzeReplaceRoundsBtn: "Analysera {n} omgångar & ersätt rader",
     aiReplacedItemsToast: "Ersatte med {n} rader från AI",
+    overTargetToday: "Över målet",
+    loggingOtherDayWarn: "Du loggar på {date} (inte idag)",
+    switchToTodayBtn: "Byt till idag",
+    aiRetryingStatus: "AI upptagen – försöker igen om {s} s ({a}/{m})...",
+    aiCancelledToast: "AI-analys avbruten",
+    chartTargetLbl: "Mål {v}",
+    debugSyncPhotosLabel: "Felsökning: synka senaste foton till Drive (3 dagar)",
+    debugSyncPhotosOnToast: "Felsökningsfoton aktiverat för Drive-synk",
+    debugSyncPhotosOffToast: "Felsökningsfoton avstängt",
+    amountPlaceholderGrams: "t.ex. {g}",
   },
 
   fi: {
@@ -845,6 +855,16 @@ export const STRINGS = {
     analyzeReplaceMealBtn: "Analysoi & korvaa rivit",
     analyzeReplaceRoundsBtn: "Analysoi {n} erää & korvaa rivit",
     aiReplacedItemsToast: "Korvattu {n} AI-rivillä",
+    overTargetToday: "Yli tavoitteen",
+    loggingOtherDayWarn: "Kirjaat päivälle {date} (et tänään)",
+    switchToTodayBtn: "Vaihda tähän päivään",
+    aiRetryingStatus: "AI varattu – yritetään uudelleen {s} s ({a}/{m})...",
+    aiCancelledToast: "AI-analyysi peruttu",
+    chartTargetLbl: "Tavoite {v}",
+    debugSyncPhotosLabel: "Vianmääritys: synkronoi viimeisimmät kuvat Driveen (3 pv)",
+    debugSyncPhotosOnToast: "Vianmäärityskuvat käytössä Drive-synkronoinnissa",
+    debugSyncPhotosOffToast: "Vianmäärityskuvat pois päältä",
+    amountPlaceholderGrams: "esim. {g}",
   },
 };
 

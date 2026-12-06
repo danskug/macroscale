@@ -52,7 +52,7 @@
 
             <div class="hero-right">
               <div class="kcal-rem-block">
-                <span class="hero-label" data-i18n="remainingToday">Kvar idag</span>
+                <span class="hero-label" id="kcalRemLabel" data-i18n="remainingToday">Kvar idag</span>
                 <strong class="hero-kcal-rem" id="kcalRemaining">2300 kcal</strong>
               </div>
               <div class="protein-hero">
@@ -101,6 +101,7 @@
             <span id="todayDateText">Idag</span>
             <svg class="svg-ico-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
           </button>
+          <button type="button" class="back-today-btn hidden" id="backToTodayBtn" data-i18n="todayLabel">Idag</button>
           <button type="button" class="nav-chevron-btn" id="nextDayBtn" aria-label="Nästa dag">
             <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
           </button>
@@ -129,6 +130,11 @@
             <button type="button" class="pill-action-btn hidden" id="cancelEditBtn" data-i18n="cancelBtn">Avbryt</button>
           </div>
         </header>
+
+        <div class="banner-warn hidden" id="logOtherDayBanner">
+          <span id="logOtherDayText"></span>
+          <button type="button" class="btn btn-sm btn-secondary" id="logSwitchTodayBtn" data-i18n="switchToTodayBtn">Byt till idag</button>
+        </div>
 
         <div class="alert-banner hidden" id="missingKeyBanner">
           <div>
@@ -218,14 +224,20 @@
             <button type="button" class="btn btn-ghost btn-full btn-sm add-bucket-btn" id="addBucketBtn" data-i18n="addBucketBtn">+ Ny vägomgång (ny skål / tallrik)</button>
 
             <div class="analyze-actions hidden" id="analyzeActionsWrap">
-              <button type="button" class="btn btn-primary btn-full hidden" id="analyzeReplaceBtn">
-                <svg class="svg-ico" id="analyzeReplaceIco" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.8L19.5 10l-5.6 1.2L12 17l-1.9-5.8L4.5 10l5.6-1.2L12 3z"/><path d="M5 19l1-3 3-1-3-1-1-3-1 3-3 1 3 1 1 3z"/></svg>
-                <span id="analyzeReplaceLabel" data-i18n="analyzeReplaceMealBtn">Analysera &amp; ersätt rader</span>
-              </button>
               <button type="button" class="btn btn-primary btn-full" id="analyzeBtn">
                 <svg class="svg-ico" id="analyzeBtnIco" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.8L19.5 10l-5.6 1.2L12 17l-1.9-5.8L4.5 10l5.6-1.2L12 3z"/><path d="M5 19l1-3 3-1-3-1-1-3-1 3-3 1 3 1 1 3z"/></svg>
                 <span id="analyzeBtnLabel" data-i18n="analyzeAddToMealBtn">Analysera &amp; lägg till i måltiden</span>
               </button>
+              <button type="button" class="btn btn-ghost btn-sm btn-full hidden replace-subtle-btn" id="analyzeReplaceBtn">
+                <svg class="svg-ico" id="analyzeReplaceIco" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.8L19.5 10l-5.6 1.2L12 17l-1.9-5.8L4.5 10l5.6-1.2L12 3z"/><path d="M5 19l1-3 3-1-3-1-1-3-1 3-3 1 3 1 1 3z"/></svg>
+                <span id="analyzeReplaceLabel" data-i18n="analyzeReplaceMealBtn">Analysera &amp; ersätt rader</span>
+              </button>
+            </div>
+
+            <div class="ai-status-bar hidden" id="aiStatusBar">
+              <span class="ms-spinner" aria-hidden="true"></span>
+              <span class="ai-status-text" id="aiStatusText">Analyserar...</span>
+              <button type="button" class="btn btn-ghost btn-sm" id="cancelAiBtn" data-i18n="cancelBtn">Avbryt</button>
             </div>
 
             <div class="error-box hidden" id="analyzeErrorBox"></div>
@@ -264,7 +276,7 @@
 
           <!-- Compact Ingredient Items -->
           <div class="items-header">
-            <span data-i18n="ingredientsLabel">Ingredienser</span>
+            <span><span data-i18n="ingredientsLabel">Ingredienser</span><span class="review-total-grams" id="revTotalGrams"></span></span>
             <div class="items-header-actions">
               <button type="button" class="text-btn" id="reviewAddRecipeBtn" data-i18n="addRecipeShort">+ Recept</button>
               <button type="button" class="text-btn" id="reviewScanBarcodeBtn" data-i18n="addScanShort">+ Skanna</button>
@@ -531,7 +543,7 @@
       <section class="tab-panel" id="tabSettings" data-tab="settings">
         <header class="view-header">
           <h1 class="view-title" data-i18n="settingsTitle">Inställningar</h1>
-          <span class="version-pill">v3.7</span>
+          <span class="version-pill">v3.8</span>
         </header>
 
         <!-- SECTION 1: Användare & mål -->
@@ -552,24 +564,31 @@
           </div>
           <div class="lang-row theme-row">
             <span class="acc-title" data-i18n="settingsTheme">Tema</span>
-            <div class="mode-switch" role="group" aria-label="Tema">
-              <button type="button" class="mode-btn" id="themeAutoBtn" data-theme-choice="auto" data-i18n="themeAuto">Auto</button>
-              <button type="button" class="mode-btn" id="themeLightBtn" data-theme-choice="light" data-i18n="themeLight">Ljust</button>
-              <button type="button" class="mode-btn" id="themeDarkBtn" data-theme-choice="dark" data-i18n="themeDark">Mörkt</button>
+            <div class="theme-controls-wrap">
+              <div class="mode-switch" role="group" aria-label="Tema">
+                <button type="button" class="mode-btn" id="themeAutoBtn" data-theme-choice="auto" data-i18n="themeAuto">Auto</button>
+                <button type="button" class="mode-btn" id="themeLightBtn" data-theme-choice="light" data-i18n="themeLight">Ljust</button>
+                <button type="button" class="mode-btn" id="themeDarkBtn" data-theme-choice="dark" data-i18n="themeDark">Mörkt</button>
+              </div>
+              <button type="button" class="accent-toggle-btn" id="toggleAccentPickerBtn" aria-expanded="false" title="Accentfärg" aria-label="Accentfärg">
+                <span class="accent-toggle-dot" id="accentToggleDot"></span>
+              </button>
             </div>
           </div>
-          <div class="lang-row accent-row">
-            <span class="acc-title" data-i18n="accentLightLabel">Accentfärg (ljust)</span>
-            <div class="accent-picker-wrap">
-              <div class="accent-swatches" id="accentLightSwatches"></div>
-              <input type="color" id="accentLightCustom" class="accent-color-custom" value="#1f8f3d" aria-label="Accentfärg ljust">
+          <div class="accent-drawer hidden" id="accentPickerDrawer">
+            <div class="lang-row accent-row">
+              <span class="acc-title" data-i18n="accentLightLabel">Accentfärg (ljust)</span>
+              <div class="accent-picker-wrap">
+                <div class="accent-swatches" id="accentLightSwatches"></div>
+                <input type="color" id="accentLightCustom" class="accent-color-custom" value="#1f8f3d" aria-label="Accentfärg ljust">
+              </div>
             </div>
-          </div>
-          <div class="lang-row accent-row">
-            <span class="acc-title" data-i18n="accentDarkLabel">Accentfärg (mörkt)</span>
-            <div class="accent-picker-wrap">
-              <div class="accent-swatches" id="accentDarkSwatches"></div>
-              <input type="color" id="accentDarkCustom" class="accent-color-custom" value="#30d158" aria-label="Accentfärg mörkt">
+            <div class="lang-row accent-row">
+              <span class="acc-title" data-i18n="accentDarkLabel">Accentfärg (mörkt)</span>
+              <div class="accent-picker-wrap">
+                <div class="accent-swatches" id="accentDarkSwatches"></div>
+                <input type="color" id="accentDarkCustom" class="accent-color-custom" value="#30d158" aria-label="Accentfärg mörkt">
+              </div>
             </div>
           </div>
         </div>
@@ -719,6 +738,10 @@
             <button type="button" class="btn btn-primary btn-full" id="saveFeedbackBtn" data-i18n="saveFeedbackNoteBtn">Spara anteckning</button>
           </div>
           <div id="feedbackList" class="feedback-list"></div>
+          <label class="checkbox-row debug-photos-row">
+            <input type="checkbox" id="debugSyncPhotosCheck">
+            <span class="helper-text" style="margin:0" data-i18n="debugSyncPhotosLabel">Felsökning: synka senaste foton till Drive (3 dagar)</span>
+          </label>
         </div>
 
         <!-- SECTION 4: System -->
