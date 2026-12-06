@@ -3,12 +3,15 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#F5F6F8">
-  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#11161F">
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#F4F4F6">
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0D1016">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="MacroScale">
   <title>MacroScale</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap">
   <link rel="manifest" href="./manifest.json">
   <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
   <link rel="icon" type="image/png" href="./icons/icon-192.png">
@@ -36,9 +39,13 @@
           </div>
         </header>
 
-        <!-- Hero Calorie & Macro Card -->
+        <!-- Hero Calorie & Macro Card (Unified Studio Card with 4 Colored Macro Rings) -->
         <div class="card hero-card">
-          <div class="hero-top">
+          <div class="hero-top hero-studio-top">
+            <div class="hero-kcal-main">
+              <strong class="hero-kcal-big" id="kcalRemaining">2 275</strong>
+              <span class="hero-kcal-sub" id="kcalRemLabel" data-i18n="kcalLeftUnit">kcal kvar</span>
+            </div>
             <div class="ring-wrap">
               <svg viewBox="0 0 120 120" class="kcal-ring">
                 <circle cx="60" cy="60" r="52" class="ring-track"></circle>
@@ -46,47 +53,55 @@
               </svg>
               <div class="ring-center">
                 <span class="ring-value" id="kcalConsumed">0</span>
-                <span class="ring-unit"><span data-i18n="kcalOf">av</span> <span id="kcalTarget">2300</span></span>
-              </div>
-            </div>
-
-            <div class="hero-right">
-              <div class="kcal-rem-block">
-                <span class="hero-label" id="kcalRemLabel" data-i18n="remainingToday">Kvar idag</span>
-                <strong class="hero-kcal-rem" id="kcalRemaining">2300 kcal</strong>
-              </div>
-              <div class="protein-hero">
-                <div class="protein-hero-head">
-                  <span class="hero-label macro-head-lbl" style="color:var(--macro-protein)"><svg class="macro-head-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 6.5L17.5 17.5"/><path d="M21 21l-1-1"/><path d="M3 3l1 1"/><path d="M18 22l4-4"/><path d="M2 6l4-4"/><path d="M3 10l7-7"/><path d="M14 21l7-7"/></svg><span data-i18n="protein">Protein</span></span>
-                  <span class="macro-val" id="proteinVal">0 / 140 g</span>
-                </div>
-                <div class="bar-track bar-track-lg"><div class="bar-fill bar-protein" id="proteinBar"></div></div>
-                <span class="protein-rem-sub" id="proteinRem">140 g kvar</span>
+                <span class="ring-unit"><span data-i18n="kcalOf">av</span> <span id="kcalTarget">2275</span></span>
               </div>
             </div>
           </div>
 
-          <div class="mini-macros-row">
-            <div class="mini-macro">
-              <div class="mini-macro-head">
-                <span class="macro-head-lbl"><svg class="macro-head-ico" style="color:var(--macro-carbs)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 22L16 8"/><path d="M3.47 12.53L5 11l1.53 1.53a3.5 3.5 0 0 1 0 4.94L5 19l-1.53-1.53a3.5 3.5 0 0 1 0-4.94Z"/><path d="M7.47 8.53L9 7l1.53 1.53a3.5 3.5 0 0 1 0 4.94L9 15l-1.53-1.53a3.5 3.5 0 0 1 0-4.94Z"/><path d="M11.47 4.53L13 3l1.53 1.53a3.5 3.5 0 0 1 0 4.94L13 11l-1.53-1.53a3.5 3.5 0 0 1 0-4.94Z"/></svg><span data-i18n="carbsShort">Kolh.</span></span>
-                <span id="carbsVal">0/245 g</span>
+          <div class="hero-macros-rings">
+            <div class="macro-ring-col">
+              <span class="macro-ring-lbl" data-i18n="protein">Protein</span>
+              <div class="macro-ring-wrap">
+                <svg viewBox="0 0 56 56" class="macro-mini-svg">
+                  <circle cx="28" cy="28" r="22" class="macro-ring-track"></circle>
+                  <circle cx="28" cy="28" r="22" class="macro-ring-fill" id="macroRingProtein" style="stroke:var(--macro-protein)"></circle>
+                </svg>
+                <span class="macro-ring-num" id="proteinNum">0</span>
               </div>
-              <div class="bar-track bar-track-sm"><div class="bar-fill bar-carbs" id="carbsBar"></div></div>
+              <span class="macro-ring-sub" id="proteinVal">0 / 140 g</span>
             </div>
-            <div class="mini-macro">
-              <div class="mini-macro-head">
-                <span class="macro-head-lbl"><svg class="macro-head-ico" style="color:var(--macro-fat)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg><span data-i18n="fat">Fett</span></span>
-                <span id="fatVal">0/75 g</span>
+            <div class="macro-ring-col">
+              <span class="macro-ring-lbl" data-i18n="carbsShort">Kolh.</span>
+              <div class="macro-ring-wrap">
+                <svg viewBox="0 0 56 56" class="macro-mini-svg">
+                  <circle cx="28" cy="28" r="22" class="macro-ring-track"></circle>
+                  <circle cx="28" cy="28" r="22" class="macro-ring-fill" id="macroRingCarbs" style="stroke:var(--macro-carbs)"></circle>
+                </svg>
+                <span class="macro-ring-num" id="carbsNum">0</span>
               </div>
-              <div class="bar-track bar-track-sm"><div class="bar-fill bar-fat" id="fatBar"></div></div>
+              <span class="macro-ring-sub" id="carbsVal">0 / 245 g</span>
             </div>
-            <div class="mini-macro">
-              <div class="mini-macro-head">
-                <span class="macro-head-lbl"><svg class="macro-head-ico" style="color:var(--macro-fiber)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/></svg><span data-i18n="fiber">Fiber</span></span>
-                <span id="fiberVal">0/30 g</span>
+            <div class="macro-ring-col">
+              <span class="macro-ring-lbl" data-i18n="fat">Fett</span>
+              <div class="macro-ring-wrap">
+                <svg viewBox="0 0 56 56" class="macro-mini-svg">
+                  <circle cx="28" cy="28" r="22" class="macro-ring-track"></circle>
+                  <circle cx="28" cy="28" r="22" class="macro-ring-fill" id="macroRingFat" style="stroke:var(--macro-fat)"></circle>
+                </svg>
+                <span class="macro-ring-num" id="fatNum">0</span>
               </div>
-              <div class="bar-track bar-track-sm"><div class="bar-fill bar-fiber" id="fiberBar"></div></div>
+              <span class="macro-ring-sub" id="fatVal">0 / 75 g</span>
+            </div>
+            <div class="macro-ring-col">
+              <span class="macro-ring-lbl" data-i18n="fiber">Fiber</span>
+              <div class="macro-ring-wrap">
+                <svg viewBox="0 0 56 56" class="macro-mini-svg">
+                  <circle cx="28" cy="28" r="22" class="macro-ring-track"></circle>
+                  <circle cx="28" cy="28" r="22" class="macro-ring-fill" id="macroRingFiber" style="stroke:var(--macro-fiber)"></circle>
+                </svg>
+                <span class="macro-ring-num" id="fiberNum">0</span>
+              </div>
+              <span class="macro-ring-sub" id="fiberVal">0 / 30 g</span>
             </div>
           </div>
         </div>
@@ -186,20 +201,28 @@
             <div class="chips-scroll" id="logRecipeStrip"></div>
           </div>
 
-          <!-- Primary 1-Step Actions -->
-          <div class="photo-actions log-quick-actions" id="logQuickActions">
-            <button type="button" class="photo-btn photo-btn-laser" id="logScanBtn">
-              <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5v14M7 5v14M11 5v14M16 5v14M21 5v14" stroke="currentColor"/><line x1="1" y1="12" x2="23" y2="12" stroke="#ff453a" stroke-width="2.4"/></svg>
-              <span data-i18n="scanCodeBtn">Skanna kod</span>
+          <!-- Primary Studio Actions: Unified Camera Scanner Hero + Barcode & Gallery Pills -->
+          <div class="log-actions-studio" id="logQuickActions">
+            <button type="button" class="log-scanner-hero" id="logCameraBtn">
+              <span class="log-scanner-ico" aria-hidden="true">
+                <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+              </span>
+              <span class="log-scanner-copy">
+                <strong data-i18n="openScannerBtn">Öppna kameraskanner</strong>
+                <small data-i18n="openScannerSub">Foto · Våg · Picadeli · Streckkod</small>
+              </span>
+              <svg class="svg-ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
             </button>
-            <button type="button" class="photo-btn photo-btn-primary" id="logCameraBtn">
-              <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
-              <span data-i18n="takePhotoBtn">Ta foto</span>
-            </button>
-            <button type="button" class="photo-btn photo-btn-secondary" id="logGalleryBtn">
-              <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
-              <span data-i18n="chooseImagesBtn">Välj bilder</span>
-            </button>
+            <div class="log-secondary-pair">
+              <button type="button" class="photo-btn photo-btn-secondary" id="logScanBtn">
+                <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5v14M7 5v14M11 5v14M16 5v14M21 5v14" stroke="currentColor"/><line x1="1" y1="12" x2="23" y2="12" stroke="#ff453a" stroke-width="2.2"/></svg>
+                <span data-i18n="scanCodeBtn">Skanna kod</span>
+              </button>
+              <button type="button" class="photo-btn photo-btn-secondary" id="logGalleryBtn">
+                <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+                <span data-i18n="chooseImagesBtn">Välj bilder</span>
+              </button>
+            </div>
           </div>
 
           <!-- Always-visible Dynamic AI Food Text / Photo Instruction Bar -->
@@ -543,7 +566,7 @@
       <section class="tab-panel" id="tabSettings" data-tab="settings">
         <header class="view-header">
           <h1 class="view-title" data-i18n="settingsTitle">Inställningar</h1>
-          <span class="version-pill">v3.8</span>
+          <span class="version-pill">v4.0</span>
         </header>
 
         <!-- SECTION 1: Användare & mål -->
@@ -929,28 +952,64 @@
     </div>
   </div>
 
-  <!-- In-App Multi-Shot Camera Modal -->
-  <div class="modal-backdrop hidden" id="cameraModal" role="dialog" aria-modal="true" aria-label="Seriekamera">
-    <div class="modal-sheet camera-sheet">
-      <div class="card-title-row">
-        <h3 class="cal-month-title" id="cameraModalTitle" data-i18n="cameraTitle">Ta bilder i följd</h3>
-        <button type="button" class="icon-circle-btn" id="camCloseBtn" aria-label="Stäng kamera">
-          <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-        </button>
-      </div>
+  <!-- Unified Full-Screen Studio Camera Scanner -->
+  <div class="modal-backdrop camera-fullscreen hidden" id="cameraModal" role="dialog" aria-modal="true" aria-label="Kameraskanner">
+    <div class="camera-studio">
       <div class="camera-stage" id="cameraStage">
         <video id="cameraVideo" playsinline autoplay muted></video>
         <div class="camera-flash hidden" id="cameraFlash"></div>
+        <div class="cam-reticle" aria-hidden="true">
+          <span class="reticle-corner rc-tl"></span>
+          <span class="reticle-corner rc-tr"></span>
+          <span class="reticle-corner rc-bl"></span>
+          <span class="reticle-corner rc-br"></span>
+        </div>
       </div>
-      <div class="cam-strip hidden" id="camStrip"></div>
-      <p class="helper-text" id="camStatusText" data-i18n="camHint">Knäpp våg-steg eller tallrik i följd.</p>
-      <div class="cam-controls">
-        <label id="camNativeFallbackBtn" for="cameraInput" class="btn btn-secondary btn-sm">
-          <input type="file" accept="image/*" capture="environment" id="cameraInput" class="sr-only">
-          <span data-i18n="iphoneCameraBtn">iPhone-kamera</span>
-        </label>
-        <button type="button" class="shutter-btn" id="camShutterBtn" aria-label="Ta bild"></button>
-        <button type="button" class="btn btn-primary btn-sm" id="camDoneBtn">Klar (0)</button>
+
+      <div class="cam-hud-top">
+        <button type="button" class="cam-glass-circle" id="camCloseBtn" aria-label="Stäng kamera">
+          <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+        <span class="cam-title-pill" id="cameraModalTitle" data-i18n="cameraTitle">Ta bilder i följd</span>
+        <div class="cam-hud-top-right">
+          <button type="button" class="cam-glass-circle hidden" id="camTorchBtn" aria-label="Lampa">
+            <svg class="svg-ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+          </button>
+          <span class="cam-count-pill" id="camCountPill">0/10 foton</span>
+        </div>
+      </div>
+
+      <div class="cam-hud-bottom">
+        <div class="cam-strip hidden" id="camStrip"></div>
+        <p class="cam-status-pill" id="camStatusText" data-i18n="camHint">Knäpp våg-steg eller tallrik i följd.</p>
+
+        <div class="cam-mode-dock" id="camModeDock">
+          <button type="button" class="cam-mode-pill active" data-cam-mode="food">
+            <svg class="svg-ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V6a2 2 0 0 1 2-2h2"/><path d="M4 16v2a2 2 0 0 0 2 2h2"/><path d="M16 4h2a2 2 0 0 1 2 2v2"/><path d="M16 20h2a2 2 0 0 0 2-2v-2"/><circle cx="12" cy="12" r="3"/></svg>
+            <span data-i18n="camModeFood">Skanna mat</span>
+          </button>
+          <button type="button" class="cam-mode-pill" data-cam-mode="barcode">
+            <svg class="svg-ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5v14M7 5v14M11 5v14M16 5v14M21 5v14"/></svg>
+            <span data-i18n="camModeBarcode">Streckkod</span>
+          </button>
+          <button type="button" class="cam-mode-pill" data-cam-mode="picadeli">
+            <svg class="svg-ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h18"/><path d="M4 12a8 8 0 0 0 16 0Z"/><path d="M12 4v3"/></svg>
+            <span data-i18n="camModePicadeli">Picadeli</span>
+          </button>
+          <button type="button" class="cam-mode-pill" data-cam-mode="gallery">
+            <svg class="svg-ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+            <span data-i18n="camModeGallery">Galleri</span>
+          </button>
+        </div>
+
+        <div class="cam-controls cam-shutter-row">
+          <label id="camNativeFallbackBtn" for="cameraInput" class="cam-glass-pill">
+            <input type="file" accept="image/*" capture="environment" id="cameraInput" class="sr-only">
+            <span data-i18n="iphoneCameraBtn">iPhone-kamera</span>
+          </label>
+          <button type="button" class="shutter-btn" id="camShutterBtn" aria-label="Ta bild"></button>
+          <button type="button" class="cam-done-pill" id="camDoneBtn">Klar (0)</button>
+        </div>
       </div>
     </div>
   </div>

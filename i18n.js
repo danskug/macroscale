@@ -432,6 +432,16 @@ export const STRINGS = {
     debugSyncPhotosOnToast: "Felsökningsfoton aktiverat för Drive-synk",
     debugSyncPhotosOffToast: "Felsökningsfoton avstängt",
     amountPlaceholderGrams: "t.ex. {g}",
+    kcalLeftUnit: "kcal kvar",
+    overTargetKcal: "kcal över målet",
+    openScannerBtn: "Öppna kameraskanner",
+    openScannerSub: "Foto · Våg · Picadeli · Streckkod",
+    camModeFood: "Skanna mat",
+    camModeBarcode: "Streckkod",
+    camModePicadeli: "Picadeli",
+    camModeGallery: "Galleri",
+    camPhotoCount: "{n}/{max} foton",
+    camPicadeliReady: "Picadeli-läge aktivt – fota skål och vågsteg i följd.",
   },
 
   fi: {
@@ -865,6 +875,16 @@ export const STRINGS = {
     debugSyncPhotosOnToast: "Vianmäärityskuvat käytössä Drive-synkronoinnissa",
     debugSyncPhotosOffToast: "Vianmäärityskuvat pois päältä",
     amountPlaceholderGrams: "esim. {g}",
+    kcalLeftUnit: "kcal jäljellä",
+    overTargetKcal: "kcal yli tavoitteen",
+    openScannerBtn: "Avaa kameraskanneri",
+    openScannerSub: "Kuva · Vaaka · Picadeli · Viivakoodi",
+    camModeFood: "Skannaa ruoka",
+    camModeBarcode: "Viivakoodi",
+    camModePicadeli: "Picadeli",
+    camModeGallery: "Galleria",
+    camPhotoCount: "{n}/{max} kuvaa",
+    camPicadeliReady: "Picadeli-tila päällä – kuvaa kulho ja vaakavaiheet peräkkäin.",
   },
 };
 

@@ -323,12 +323,12 @@ function macroChipsSummary({ protein, carbs, fat, fiber } = {}) {
   return parts.join("");
 }
 
-const ACCENT_PRESETS_DARK = ["#30d158", "#64d2ff", "#0a84ff", "#bf5af2", "#ff9f0a", "#ff375f", "#5e5ce6"];
-const ACCENT_PRESETS_LIGHT = ["#1f8f3d", "#007aff", "#0891b2", "#9333ea", "#d97706", "#e11d48", "#4f46e5"];
+const ACCENT_PRESETS_DARK = ["#f8fafc", "#30d158", "#64d2ff", "#0a84ff", "#bf5af2", "#ff9f0a", "#ff375f", "#5e5ce6"];
+const ACCENT_PRESETS_LIGHT = ["#111111", "#1f8f3d", "#007aff", "#0891b2", "#9333ea", "#d97706", "#e11d48", "#4f46e5"];
 
 function hexToRgb(hex) {
   const clean = String(hex || "").replace("#", "");
-  if (clean.length !== 6) return { r: 48, g: 209, b: 88 };
+  if (clean.length !== 6) return { r: 17, g: 17, b: 17 };
   return {
     r: parseInt(clean.slice(0, 2), 16) || 0,
     g: parseInt(clean.slice(2, 4), 16) || 0,
@@ -339,7 +339,7 @@ function hexToRgb(hex) {
 function contrastOnColor(hex) {
   const { r, g, b } = hexToRgb(hex);
   const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-  return lum > 0.6 ? "#03220d" : "#ffffff";
+  return lum > 0.58 ? "#0d1016" : "#ffffff";
 }
 
 function applyTheme(theme = getSettings().theme, settings = getSettings()) {
@@ -353,7 +353,7 @@ function applyTheme(theme = getSettings().theme, settings = getSettings()) {
     mode === "dark" ||
     (mode === "auto" && window.matchMedia?.("(prefers-color-scheme: dark)").matches);
   document.querySelectorAll('meta[name="theme-color"]').forEach((m) => {
-    m.setAttribute("content", isDark ? "#11161F" : "#F5F6F8");
+    m.setAttribute("content", isDark ? "#0D1016" : "#F4F4F6");
   });
 
   const accent = isDark
@@ -528,13 +528,16 @@ async function renderToday() {
   const kcalDone = Math.round(totals.kcal);
   const rem = targets.kcal - kcalDone;
   const isOver = rem < 0;
-  document.getElementById("kcalConsumed").textContent = String(kcalDone);
-  document.getElementById("kcalTarget").textContent = String(targets.kcal);
+  const loc = getLocale();
+  document.getElementById("kcalConsumed").textContent = kcalDone.toLocaleString(loc);
+  document.getElementById("kcalTarget").textContent = Math.round(targets.kcal).toLocaleString(loc);
   const remEl = document.getElementById("kcalRemaining");
   const remLblEl = document.getElementById("kcalRemLabel");
-  remEl.textContent = rem >= 0 ? `${rem} kcal` : `+${Math.abs(rem)} kcal`;
+  remEl.textContent = isOver
+    ? `+${Math.abs(rem).toLocaleString(loc)}`
+    : rem.toLocaleString(loc);
   if (remLblEl) {
-    remLblEl.textContent = isOver ? t("overTargetToday") : t("remainingToday");
+    remLblEl.textContent = isOver ? t("overTargetKcal") : t("kcalLeftUnit");
     remLblEl.classList.toggle("is-over", isOver);
   }
   remEl.classList.toggle("is-over", isOver);
@@ -547,25 +550,23 @@ async function renderToday() {
   ring.style.strokeDashoffset = String(circ * (1 - ratio));
   ring.style.stroke = isOver ? "var(--rose)" : "var(--emerald)";
 
-  // Protein Hero
-  const pDone = round1(totals.protein);
-  const pRem = round1(targets.protein - pDone);
-  document.getElementById("proteinVal").textContent = `${pDone} / ${targets.protein} g`;
-  document.getElementById("proteinRem").textContent =
-    pRem > 0 ? t("gRemaining", { n: pRem }) : t("targetReached", { n: Math.abs(pRem) });
-  const pPct = Math.min(100, Math.round((pDone / Math.max(1, targets.protein)) * 100));
-  document.getElementById("proteinBar").style.width = `${pPct}%`;
-
-  // Mini bars (Carbs, Fat, Fiber)
-  const setMiniBar = (valId, barId, cur, tgt) => {
-    const c = Math.round(cur);
-    document.getElementById(valId).textContent = `${c}/${tgt} g`;
-    const pct = Math.min(100, Math.round((cur / Math.max(1, tgt)) * 100));
-    document.getElementById(barId).style.width = `${pct}%`;
+  // Integrated 4 Colored Macro Rings (r = 22 -> circumference = 138.23)
+  const setMacroRing = (ringId, numId, valId, cur, tgt, showOneDec = false) => {
+    const ringEl = document.getElementById(ringId);
+    const numEl = document.getElementById(numId);
+    const valEl = document.getElementById(valId);
+    const cNum = showOneDec ? round1(cur) : Math.round(cur);
+    if (numEl) numEl.textContent = String(Math.round(cur));
+    if (valEl) valEl.textContent = `${cNum} / ${Math.round(tgt)} g`;
+    if (ringEl) {
+      const ratioM = Math.min(1, Math.max(0, cur / Math.max(1, tgt)));
+      ringEl.style.strokeDashoffset = String(138.23 * (1 - ratioM));
+    }
   };
-  setMiniBar("carbsVal", "carbsBar", totals.carbs, targets.carbs);
-  setMiniBar("fatVal", "fatBar", totals.fat, targets.fat);
-  setMiniBar("fiberVal", "fiberBar", totals.fiber, targets.fiber);
+  setMacroRing("macroRingProtein", "proteinNum", "proteinVal", totals.protein, targets.protein, true);
+  setMacroRing("macroRingCarbs", "carbsNum", "carbsVal", totals.carbs, targets.carbs);
+  setMacroRing("macroRingFat", "fatNum", "fatVal", totals.fat, targets.fat);
+  setMacroRing("macroRingFiber", "fiberNum", "fiberVal", totals.fiber, targets.fiber);
 
   // Favorites quick strip
   const favs = await getFavorites();
@@ -3180,8 +3181,9 @@ async function snapBarcodeWithAi() {
   }
 }
 
-// ---------- Multi-Shot Camera Modal ----------
+// ---------- Multi-Shot Unified Studio Camera Modal ----------
 let camStream = null;
+let camTorchOn = false;
 
 function getCameraQueue() {
   if (state.cameraTarget === "recipe") return state.recipeQueuedImages;
@@ -3189,10 +3191,31 @@ function getCameraQueue() {
   return getActiveBucket().images;
 }
 
+function syncCamModePills() {
+  const dock = document.getElementById("camModeDock");
+  if (!dock) return;
+  const isBucket = state.cameraTarget === "bucket";
+  dock.classList.toggle("hidden", !isBucket);
+  if (!isBucket) return;
+  const isPicadeli = Boolean(getActiveBucket().picadeliMode);
+  dock.querySelectorAll("[data-cam-mode]").forEach((btn) => {
+    const m = btn.dataset.camMode;
+    btn.classList.toggle("active", isPicadeli ? m === "picadeli" : m === "food");
+  });
+  const statusEl = document.getElementById("camStatusText");
+  if (statusEl && camStream) {
+    statusEl.textContent = isPicadeli ? t("camPicadeliReady") : t("camReady");
+  }
+}
+
 function renderCamStrip() {
   const strip = document.getElementById("camStrip");
   const doneBtn = document.getElementById("camDoneBtn");
+  const countPill = document.getElementById("camCountPill");
   const queue = getCameraQueue();
+  if (countPill) {
+    countPill.textContent = t("camPhotoCount", { n: queue.length, max: MAX_BUCKET_PHOTOS });
+  }
   doneBtn.textContent = state.cameraTarget === "product-ai"
     ? t("camAnalyzeCountBtn", { n: queue.length })
     : t("doneCountBtn", { n: queue.length });
@@ -3231,20 +3254,25 @@ async function openCameraModal(target = "bucket", bucketId = null) {
   const statusEl = document.getElementById("camStatusText");
   const fallbackBtn = document.getElementById("camNativeFallbackBtn");
   const shutterBtn = document.getElementById("camShutterBtn");
+  const torchBtn = document.getElementById("camTorchBtn");
+
+  camTorchOn = false;
+  torchBtn?.classList.add("hidden");
+  torchBtn?.classList.remove("is-on");
 
   if (titleEl) {
     titleEl.textContent = target === "product-ai" ? t("camProductTitle") : t("cameraTitle");
   }
   stage.classList.remove("is-error");
-  fallbackBtn.className = "btn btn-secondary btn-sm";
+  fallbackBtn.className = "cam-glass-pill";
   shutterBtn.classList.remove("hidden");
   modal.classList.remove("hidden");
   renderCamStrip();
+  syncCamModePills();
 
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
     stage.classList.add("is-error");
     shutterBtn.classList.add("hidden");
-    fallbackBtn.className = "btn btn-primary btn-sm";
     statusEl.textContent = t("camUnsupported");
     return;
   }
@@ -3275,18 +3303,29 @@ async function openCameraModal(target = "bucket", bucketId = null) {
     });
     await vid.play();
     requestAnimationFrame(() => requestAnimationFrame(() => vid.classList.add("is-ready")));
-    statusEl.textContent = target === "product-ai" ? t("camProductHint") : t("camReady");
+    const track = camStream.getVideoTracks?.()[0];
+    if (torchBtn && track?.getCapabilities?.()?.torch) {
+      torchBtn.classList.remove("hidden");
+    }
+    if (target === "product-ai") {
+      statusEl.textContent = t("camProductHint");
+    } else if (target === "bucket" && getActiveBucket().picadeliMode) {
+      statusEl.textContent = t("camPicadeliReady");
+    } else {
+      statusEl.textContent = t("camReady");
+    }
   } catch (err) {
     logAppError("camera", err, { context: "openCameraModal" });
     stage.classList.add("is-error");
     shutterBtn.classList.add("hidden");
-    fallbackBtn.className = "btn btn-primary btn-sm";
     const errName = err?.name || t("errorWord");
     statusEl.textContent = t("camBlocked", { err: errName });
   }
 }
 
 async function closeCameraModal(commit = false) {
+  camTorchOn = false;
+  document.getElementById("camTorchBtn")?.classList.remove("is-on");
   if (camStream) {
     camStream.getTracks().forEach((tr) => tr.stop());
     camStream = null;
@@ -4093,6 +4132,35 @@ function initEvents() {
   document.getElementById("camCloseBtn").addEventListener("click", () => closeCameraModal(false));
   document.getElementById("camDoneBtn").addEventListener("click", () => closeCameraModal(true));
   document.getElementById("camShutterBtn").addEventListener("click", takeCameraShot);
+  document.getElementById("camTorchBtn")?.addEventListener("click", async (e) => {
+    const track = camStream?.getVideoTracks?.()[0];
+    if (!track?.applyConstraints) return;
+    try {
+      camTorchOn = !camTorchOn;
+      await track.applyConstraints({ advanced: [{ torch: camTorchOn }] });
+      e.currentTarget.classList.toggle("is-on", camTorchOn);
+    } catch {
+      camTorchOn = false;
+    }
+  });
+  document.getElementById("camModeDock")?.addEventListener("click", async (e) => {
+    const btn = e.target.closest("[data-cam-mode]");
+    if (!btn) return;
+    const mode = btn.dataset.camMode;
+    if (mode === "food") {
+      getActiveBucket().picadeliMode = false;
+      syncCamModePills();
+    } else if (mode === "picadeli") {
+      getActiveBucket().picadeliMode = true;
+      syncCamModePills();
+    } else if (mode === "barcode") {
+      await closeCameraModal(false);
+      await openBarcodeModal("bucket", state.activeBucketId);
+    } else if (mode === "gallery") {
+      document.getElementById("logGalleryInput").click();
+      closeCameraModal(false);
+    }
+  });
   document.getElementById("cameraModal").addEventListener("click", (e) => {
     if (e.target.id === "cameraModal") closeCameraModal(false);
   });

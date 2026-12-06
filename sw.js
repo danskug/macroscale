@@ -1,5 +1,6 @@
-const CACHE_NAME = "macroscale-v30";
+const CACHE_NAME = "macroscale-v31";
 const IMG_CACHE_NAME = "macroscale-img-cache-v1";
+const FONT_CACHE_NAME = "macroscale-font-cache-v1";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -37,7 +38,7 @@ self.addEventListener("activate", (event) => {
     caches.keys().then((keys) =>
       Promise.all(
         keys
-          .filter((k) => k !== CACHE_NAME && k !== IMG_CACHE_NAME)
+          .filter((k) => k !== CACHE_NAME && k !== IMG_CACHE_NAME && k !== FONT_CACHE_NAME)
           .map((k) => caches.delete(k))
       )
     )
@@ -56,9 +57,13 @@ self.addEventListener("fetch", (event) => {
   const isProductImage =
     url.hostname === "images.openfoodfacts.org" ||
     (url.hostname === "www.picadeli.fi" && url.pathname.includes("/sites/default/files/"));
-  if (isProductImage) {
+  const isFontAsset =
+    url.hostname === "fonts.googleapis.com" ||
+    url.hostname === "fonts.gstatic.com";
+  if (isProductImage || isFontAsset) {
+    const cacheTarget = isFontAsset ? FONT_CACHE_NAME : IMG_CACHE_NAME;
     event.respondWith(
-      caches.open(IMG_CACHE_NAME).then((cache) =>
+      caches.open(cacheTarget).then((cache) =>
         cache.match(event.request).then((cached) => {
           if (cached) return cached;
           return fetch(event.request).then((response) => {

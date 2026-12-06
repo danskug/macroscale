@@ -9,7 +9,7 @@ const ERROR_LOG_CLEARED_KEY = "macroscale_error_log_cleared_v1";
 const FEEDBACK_KEY = "macroscale_feedback_v1";
 const RETIRED_MODELS = new Set(["gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.0-flash"]);
 
-export const APP_VERSION = "3.8";
+export const APP_VERSION = "4.0";
 
 function sanitizeHexColor(val, fallback) {
   const s = String(val || "").trim();
@@ -28,8 +28,8 @@ export function computeKcalFromMacros({ protein = 0, carbs = 0, fat = 0, fiber =
 export const DEFAULT_SETTINGS = {
   language: "sv",
   theme: "auto",
-  accentDark: "#30d158",
-  accentLight: "#1f8f3d",
+  accentDark: "#f8fafc",
+  accentLight: "#111111",
   userName: "",
   userNameUpdatedAt: 0,
   aiProfile: "",
@@ -64,11 +64,27 @@ export function getSettings() {
       ? DEFAULT_SETTINGS.model
       : parsed.model;
     const theme = ["auto", "light", "dark"].includes(parsed.theme) ? parsed.theme : "auto";
+    let accentDark = sanitizeHexColor(parsed.accentDark, DEFAULT_SETTINGS.accentDark);
+    let accentLight = sanitizeHexColor(parsed.accentLight, DEFAULT_SETTINGS.accentLight);
+    try {
+      if (!localStorage.getItem("macroscale_v4_theme_migrated")) {
+        if (accentLight === "#1f8f3d" && accentDark === "#30d158") {
+          accentLight = DEFAULT_SETTINGS.accentLight;
+          accentDark = DEFAULT_SETTINGS.accentDark;
+          parsed.accentLight = accentLight;
+          parsed.accentDark = accentDark;
+          localStorage.setItem(SETTINGS_KEY, JSON.stringify(parsed));
+        }
+        localStorage.setItem("macroscale_v4_theme_migrated", "1");
+      }
+    } catch {
+      // ignore storage errors
+    }
     return {
       language: parsed.language === "fi" ? "fi" : "sv",
       theme,
-      accentDark: sanitizeHexColor(parsed.accentDark, DEFAULT_SETTINGS.accentDark),
-      accentLight: sanitizeHexColor(parsed.accentLight, DEFAULT_SETTINGS.accentLight),
+      accentDark,
+      accentLight,
       userName: typeof parsed.userName === "string" ? parsed.userName.trim() : "",
       userNameUpdatedAt: Number(parsed.userNameUpdatedAt) || 0,
       aiProfile: typeof parsed.aiProfile === "string" ? parsed.aiProfile.trim() : "",
