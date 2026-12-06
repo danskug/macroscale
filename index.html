@@ -7,7 +7,7 @@
   <meta name="copyright" content="Copyright (c) 2026 Daniel Granström. All rights reserved.">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta name="theme-color" media="(prefers-color-scheme: light)" content="#F4F4F6">
-  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0D1016">
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#111113">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="MacroScale">
@@ -59,9 +59,9 @@
                       <circle cx="28" cy="28" r="22" class="macro-ring-track"></circle>
                       <circle cx="28" cy="28" r="22" class="macro-ring-fill" id="macroRingProtein" style="stroke:var(--macro-protein)"></circle>
                     </svg>
-                    <span class="macro-ring-num" id="proteinNum">0</span>
+                    <span class="macro-ring-num" id="proteinNum">0%</span>
                   </div>
-                  <span class="macro-ring-sub" id="proteinVal">/140</span>
+                  <span class="macro-ring-sub" id="proteinVal">0/140g</span>
                 </div>
                 <div class="macro-ring-col">
                   <span class="macro-ring-lbl" data-i18n="carbsShort">Kolh.</span>
@@ -70,9 +70,9 @@
                       <circle cx="28" cy="28" r="22" class="macro-ring-track"></circle>
                       <circle cx="28" cy="28" r="22" class="macro-ring-fill" id="macroRingCarbs" style="stroke:var(--macro-carbs)"></circle>
                     </svg>
-                    <span class="macro-ring-num" id="carbsNum">0</span>
+                    <span class="macro-ring-num" id="carbsNum">0%</span>
                   </div>
-                  <span class="macro-ring-sub" id="carbsVal">/245</span>
+                  <span class="macro-ring-sub" id="carbsVal">0/245g</span>
                 </div>
                 <div class="macro-ring-col">
                   <span class="macro-ring-lbl" data-i18n="fat">Fett</span>
@@ -81,9 +81,9 @@
                       <circle cx="28" cy="28" r="22" class="macro-ring-track"></circle>
                       <circle cx="28" cy="28" r="22" class="macro-ring-fill" id="macroRingFat" style="stroke:var(--macro-fat)"></circle>
                     </svg>
-                    <span class="macro-ring-num" id="fatNum">0</span>
+                    <span class="macro-ring-num" id="fatNum">0%</span>
                   </div>
-                  <span class="macro-ring-sub" id="fatVal">/75</span>
+                  <span class="macro-ring-sub" id="fatVal">0/75g</span>
                 </div>
                 <div class="macro-ring-col">
                   <span class="macro-ring-lbl" data-i18n="fiber">Fiber</span>
@@ -92,9 +92,9 @@
                       <circle cx="28" cy="28" r="22" class="macro-ring-track"></circle>
                       <circle cx="28" cy="28" r="22" class="macro-ring-fill" id="macroRingFiber" style="stroke:var(--macro-fiber)"></circle>
                     </svg>
-                    <span class="macro-ring-num" id="fiberNum">0</span>
+                    <span class="macro-ring-num" id="fiberNum">0%</span>
                   </div>
-                  <span class="macro-ring-sub" id="fiberVal">/30</span>
+                  <span class="macro-ring-sub" id="fiberVal">0/30g</span>
                 </div>
               </div>
             </div>
@@ -113,10 +113,15 @@
 
           <div class="hero-timeline-section" id="energyTimelineCard">
             <div class="timeline-head">
-              <span class="timeline-title" data-i18n="timelineHeading">Dagstidslinje · Energi</span>
-              <span class="timeline-status" id="timelineStatusPill"></span>
+              <span class="timeline-title" data-i18n="timelineHeading">Energiläge</span>
+              <div class="timeline-status-wrap">
+                <span class="timeline-status" id="timelineStatusPill"></span>
+                <button type="button" class="timeline-info-btn" id="energyInfoBtn" aria-label="Om energiberäkning">
+                  <svg class="svg-ico-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+                </button>
+              </div>
             </div>
-            <svg viewBox="0 0 360 76" class="timeline-svg" id="energyTimelineSvg" role="img" aria-label="Dagstidslinje"></svg>
+            <svg viewBox="0 0 360 76" class="timeline-svg" id="energyTimelineSvg" role="img" aria-label="Energiläge"></svg>
           </div>
         </div>
 
@@ -509,9 +514,8 @@
             <h1 class="view-title" data-i18n="weekTitle">Vecka</h1>
             <p class="view-sub" id="weekRangeLabel"></p>
           </div>
-          <button type="button" class="pill-action-btn pill-sync-btn" id="weekDriveSyncBtn">
-            <svg class="svg-ico-sm" style="opacity:1;color:var(--emerald)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L2 19h7l3-5 3 5h7L12 2z"/></svg>
-            <span data-i18n="syncBtn">Synka</span>
+          <button type="button" class="icon-circle-btn" id="weekExportJumpBtn" aria-label="Exportera &amp; Backup" title="Exportera &amp; Backup">
+            <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>
           </button>
         </header>
 
@@ -546,39 +550,23 @@
           </div>
         </div>
 
-        <div class="card">
-          <h2 data-i18n="dayByDay">Dag för dag</h2>
-          <div id="weekDaysTable" class="week-days-list"></div>
+        <div class="card week-coach-card hidden" id="weekCoachCard">
+          <div class="coach-head-left">
+            <span class="coach-badge" data-i18n="weekCoachBadge">Veckocoach</span>
+            <strong class="coach-title" id="weekCoachTitle"></strong>
+          </div>
+          <p class="coach-summary" id="weekCoachSummary"></p>
+          <div class="coach-tip-row hidden" id="weekCoachTipRow">
+            <div class="coach-tip-copy">
+              <strong id="weekCoachTipTitle"></strong>
+              <span id="weekCoachTipDetail"></span>
+            </div>
+          </div>
         </div>
 
         <div class="card">
-          <div class="card-title-row">
-            <h2 data-i18n="exportBackupTitle">Exportera &amp; Backup</h2>
-            <span class="muted-hint" id="driveSyncStatusWeek"></span>
-          </div>
-          <label class="checkbox-row" style="margin-top:4px">
-            <input type="checkbox" id="exportPhotosCheck">
-            <span data-i18n="exportPhotosLabel">Inkludera små foton i JSON-export</span>
-          </label>
-          <div class="export-btns">
-            <div class="btn-pair" style="margin-top:0">
-              <button type="button" class="btn btn-secondary" id="export7JsonBtn">
-                <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>
-                <span data-i18n="export7JsonBtn">7 dagar JSON</span>
-              </button>
-              <button type="button" class="btn btn-secondary" id="export7CsvBtn">
-                <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="16" y2="17"/></svg>
-                <span data-i18n="export7CsvBtn">7 dagar CSV</span>
-              </button>
-            </div>
-            <div class="btn-pair" style="margin-top:0">
-              <button type="button" class="btn btn-ghost" id="exportFullBackupBtn" data-i18n="fullBackupBtn">Full backup</button>
-              <label class="btn btn-ghost import-label">
-                <input type="file" accept="application/json,.json" id="importBackupInput" class="sr-only">
-                <span data-i18n="importBtn">Importera</span>
-              </label>
-            </div>
-          </div>
+          <h2 data-i18n="dayByDay">Dag för dag</h2>
+          <div id="weekDaysTable" class="week-days-list"></div>
         </div>
       </section>
 
@@ -586,7 +574,7 @@
       <section class="tab-panel" id="tabSettings" data-tab="settings">
         <header class="view-header">
           <h1 class="view-title" data-i18n="settingsTitle">Inställningar</h1>
-          <span class="version-pill">v4.1</span>
+          <span class="version-pill">v4.3</span>
         </header>
 
         <!-- SECTION 1: Användare & mål -->
@@ -790,6 +778,42 @@
         <!-- SECTION 4: System -->
         <div class="settings-sec-head" data-i18n="settingsSecSystem">System</div>
 
+        <!-- Export & Backup (moved from Week tab) -->
+        <details class="card accordion" id="accExportBackup">
+          <summary class="accordion-sum">
+            <span class="acc-title" data-i18n="exportBackupTitle">Exportera &amp; Backup</span>
+            <span class="acc-meta-wrap">
+              <span class="acc-status" id="driveSyncStatusWeek"></span>
+              <svg class="acc-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+            </span>
+          </summary>
+          <div class="accordion-body">
+            <label class="checkbox-row" style="margin-top:2px">
+              <input type="checkbox" id="exportPhotosCheck">
+              <span data-i18n="exportPhotosLabel">Inkludera små foton i JSON-export</span>
+            </label>
+            <div class="export-btns">
+              <div class="btn-pair" style="margin-top:0">
+                <button type="button" class="btn btn-secondary" id="export7JsonBtn">
+                  <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>
+                  <span data-i18n="export7JsonBtn">7 dagar JSON</span>
+                </button>
+                <button type="button" class="btn btn-secondary" id="export7CsvBtn">
+                  <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="16" y2="17"/></svg>
+                  <span data-i18n="export7CsvBtn">7 dagar CSV</span>
+                </button>
+              </div>
+              <div class="btn-pair" style="margin-top:0">
+                <button type="button" class="btn btn-ghost" id="exportFullBackupBtn" data-i18n="fullBackupBtn">Full backup</button>
+                <label class="btn btn-ghost import-label">
+                  <input type="file" accept="application/json,.json" id="importBackupInput" class="sr-only">
+                  <span data-i18n="importBtn">Importera</span>
+                </label>
+              </div>
+            </div>
+          </div>
+        </details>
+
         <!-- Error Log (synced to Drive) -->
         <details class="card accordion" id="accErrorLog">
           <summary class="accordion-sum">
@@ -880,6 +904,25 @@
         </div>
         <button type="button" class="btn btn-secondary btn-sm" id="calJumpTodayBtn" data-i18n="todayLabel">Idag</button>
       </div>
+    </div>
+  </div>
+
+  <!-- Energy Timeline Explanation Modal -->
+  <div class="modal-backdrop hidden" id="energyInfoModal" role="dialog" aria-modal="true" aria-labelledby="energyInfoTitle">
+    <div class="modal-sheet">
+      <div class="card-title-row">
+        <h3 class="cal-month-title" id="energyInfoTitle" data-i18n="energyInfoTitle">Hur beräknas energiläget?</h3>
+        <button type="button" class="icon-circle-btn" id="energyInfoCloseBtn" aria-label="Stäng">
+          <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <p class="helper-text" style="margin-top:4px;font-size:13.5px;color:var(--text)" data-i18n="energyInfoIntro">Kurvan uppskattar hur länge energin från dina loggade måltider räcker under dagen.</p>
+      <ul class="energy-info-list">
+        <li data-i18n="energyInfoPoint1">Varje måltid skapar en energivåg utifrån klockslag och kalorimängd.</li>
+        <li data-i18n="energyInfoPoint2">Protein och fiber bromsar upptaget och förlänger effekten (ca 1,8–5,5 timmar per måltid).</li>
+        <li data-i18n="energyInfoPoint3">Tiden som visas anger hur länge den samlade energinivån håller sig över påfyllningsgränsen från nu.</li>
+      </ul>
+      <p class="helper-text" data-i18n="energyInfoNote">Modellen är en enkel näringsmässig uppskattning och ersätter inte hungerkänsla eller träningsbehov.</p>
     </div>
   </div>
 

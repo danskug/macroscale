@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Daniel Granström. All rights reserved.
 import {
+  APP_VERSION,
   DEFAULT_SETTINGS,
   computeKcalFromMacros,
   getSettings,
@@ -342,8 +343,8 @@ function macroChipsSummary({ protein, carbs, fat, fiber } = {}) {
   return parts.join("");
 }
 
-const ACCENT_PRESETS_DARK = ["#f8fafc", "#30d158", "#64d2ff", "#0a84ff", "#bf5af2", "#ff9f0a", "#ff375f", "#5e5ce6"];
-const ACCENT_PRESETS_LIGHT = ["#111111", "#1f8f3d", "#007aff", "#0891b2", "#9333ea", "#d97706", "#e11d48", "#4f46e5"];
+const ACCENT_PRESETS_DARK = ["#f4f4f5", "#4ade80", "#38bdf8", "#a1a1aa", "#f59e0b", "#fb7185", "#c084fc", "#2dd4bf"];
+const ACCENT_PRESETS_LIGHT = ["#18181b", "#15803d", "#0369a1", "#52525b", "#b45309", "#be123c", "#7e22ce", "#0f766e"];
 
 function hexToRgb(hex) {
   const clean = String(hex || "").replace("#", "");
@@ -358,7 +359,7 @@ function hexToRgb(hex) {
 function contrastOnColor(hex) {
   const { r, g, b } = hexToRgb(hex);
   const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-  return lum > 0.58 ? "#0d1016" : "#ffffff";
+  return lum > 0.58 ? "#111113" : "#ffffff";
 }
 
 function applyTheme(theme = getSettings().theme, settings = getSettings()) {
@@ -372,7 +373,7 @@ function applyTheme(theme = getSettings().theme, settings = getSettings()) {
     mode === "dark" ||
     (mode === "auto" && window.matchMedia?.("(prefers-color-scheme: dark)").matches);
   document.querySelectorAll('meta[name="theme-color"]').forEach((m) => {
-    m.setAttribute("content", isDark ? "#0D1016" : "#F4F4F6");
+    m.setAttribute("content", isDark ? "#111113" : "#F4F4F6");
   });
 
   const accent = isDark
@@ -381,8 +382,8 @@ function applyTheme(theme = getSettings().theme, settings = getSettings()) {
   const { r, g, b } = hexToRgb(accent);
   const rootStyle = document.documentElement.style;
   rootStyle.setProperty("--emerald", accent);
-  rootStyle.setProperty("--emerald-dim", `rgba(${r}, ${g}, ${b}, ${isDark ? 0.16 : 0.12})`);
-  rootStyle.setProperty("--emerald-glow", `rgba(${r}, ${g}, ${b}, ${isDark ? 0.36 : 0.28})`);
+  rootStyle.setProperty("--emerald-dim", `rgba(${r}, ${g}, ${b}, ${isDark ? 0.14 : 0.12})`);
+  rootStyle.setProperty("--emerald-glow", `rgba(${r}, ${g}, ${b}, ${isDark ? 0.14 : 0.16})`);
   rootStyle.setProperty("--on-emerald", contrastOnColor(accent));
 }
 
@@ -645,19 +646,32 @@ function renderEnergyTimeline(meals, dateKey) {
     });
   }
 
+  let nowBadgeX = null;
   if (isToday && nowH >= startH && nowH <= endH) {
     const nx = toX(nowH);
+    const nowText = t("timelineNowLbl");
+    const bx = Math.min(w - padR - 15, Math.max(padL + 15, nx));
+    const bw = Math.max(24, nowText.length * 6.2 + 10);
+    nowBadgeX = bx;
     out += `<line class="tl-now-line" x1="${nx.toFixed(1)}" y1="${padT - 4}" x2="${nx.toFixed(1)}" y2="${baseY}"/>`;
-    out += `<text class="tl-now-lbl" x="${nx.toFixed(1)}" y="${baseY + 13}" text-anchor="middle">${escapeHtml(t("timelineNowLbl"))}</text>`;
+    out += `<rect class="tl-now-badge" x="${(bx - bw / 2).toFixed(1)}" y="${(baseY + 3).toFixed(1)}" width="${bw.toFixed(1)}" height="14" rx="5" ry="5"/>`;
+    out += `<text class="tl-now-lbl" x="${bx.toFixed(1)}" y="${(baseY + 12.8).toFixed(1)}" text-anchor="middle">${escapeHtml(nowText)}</text>`;
   }
 
   [6, 12, 18, 23].forEach((h) => {
     const hx = toX(h);
-    if (isToday && Math.abs(hx - toX(nowH)) < 22) return;
+    if (nowBadgeX !== null && Math.abs(hx - nowBadgeX) < 26) return;
     out += `<text class="tl-axis-lbl" x="${hx.toFixed(1)}" y="${baseY + 13}" text-anchor="${h === 6 ? "start" : h === 23 ? "end" : "middle"}">${String(h).padStart(2, "0")}:00</text>`;
   });
 
   svg.innerHTML = out;
+}
+
+function formatCoachTextWithProteinBadge(text) {
+  return escapeHtml(text || "").replace(
+    /(\+?\d+(?:[.,]\d+)?)\s*g\s+(?:protein|proteiinia?|P)\b/gi,
+    (_, num) => macroBadge("protein", `${num} g`)
+  );
 }
 
 function renderCoachPayload(payload) {
@@ -667,8 +681,8 @@ function renderCoachPayload(payload) {
   const btnLbl = document.getElementById("coachBtnLabel");
   if (!titleEl || !summaryEl || !tipsEl) return;
 
-  titleEl.textContent = payload.headline || "";
-  summaryEl.textContent = payload.summary || "";
+  titleEl.innerHTML = formatCoachTextWithProteinBadge(payload.headline || "");
+  summaryEl.innerHTML = formatCoachTextWithProteinBadge(payload.summary || "");
   const tips = Array.isArray(payload.tips) ? payload.tips : [];
   if (tips.length === 0) {
     tipsEl.classList.add("hidden");
@@ -679,11 +693,11 @@ function renderCoachPayload(payload) {
         (tip) => `
       <div class="coach-tip-row">
         <div class="coach-tip-copy">
-          <strong>${escapeHtml(tip.title)}</strong>
-          <span>${escapeHtml(tip.detail)}</span>
+          <strong>${formatCoachTextWithProteinBadge(tip.title)}</strong>
+          <span>${formatCoachTextWithProteinBadge(tip.detail)}</span>
         </div>
         ${tip.kcal > 0 || tip.protein > 0
-          ? `<div class="coach-tip-meta"><span>${tip.kcal > 0 ? `${tip.kcal} kcal` : ""}</span><span>${tip.protein > 0 ? `+${tip.protein} g P` : ""}</span></div>`
+          ? `<div class="coach-tip-meta"><span>${tip.kcal > 0 ? `${tip.kcal} kcal` : ""}</span>${tip.protein > 0 ? macroBadge("protein", `+${tip.protein} g`) : ""}</div>`
           : ""}
       </div>`
       )
@@ -758,18 +772,18 @@ async function renderCoachCard({ dateKey, meals, totals, targets, settings }) {
   if (tipsEl) tipsEl.innerHTML = "";
   if (btnLbl) btnLbl.textContent = t("coachAskBtn");
   if (mode === "morning") {
-    titleEl.textContent = t("coachMorningPrompt", {
+    titleEl.innerHTML = formatCoachTextWithProteinBadge(t("coachMorningPrompt", {
       kcal: Math.round(yestTotals.kcal),
       prot: Math.round(yestTotals.protein),
-    });
+    }));
     summaryEl.textContent = t("coachMorningHint");
   } else {
     const remKcal = Math.round(targets.kcal - totals.kcal);
     const remProt = Math.max(0, Math.round(targets.protein - totals.protein));
     titleEl.textContent = t("coachTodayPrompt");
-    summaryEl.textContent = remKcal >= 0
-      ? t("coachTodayHint", { kcal: remKcal, prot: remProt })
-      : t("coachTodayOverHint", { over: Math.abs(remKcal) });
+    summaryEl.innerHTML = remKcal >= 0
+      ? formatCoachTextWithProteinBadge(t("coachTodayHint", { kcal: remKcal, prot: remProt }))
+      : formatCoachTextWithProteinBadge(t("coachTodayOverHint", { over: Math.abs(remKcal) }));
   }
 }
 
@@ -874,8 +888,9 @@ async function renderToday() {
     const ringEl = document.getElementById(ringId);
     const numEl = document.getElementById(numId);
     const valEl = document.getElementById(valId);
-    if (numEl) numEl.textContent = String(Math.round(cur));
-    if (valEl) valEl.textContent = `/${Math.round(tgt)}`;
+    const pct = Math.round((cur / Math.max(1, tgt)) * 100);
+    if (numEl) numEl.textContent = `${pct}%`;
+    if (valEl) valEl.textContent = `${Math.round(cur)}/${Math.round(tgt)}g`;
     if (ringEl) {
       const ratioM = Math.min(1, Math.max(0, cur / Math.max(1, tgt)));
       ringEl.style.strokeDashoffset = String(138.23 * (1 - ratioM));
@@ -1997,6 +2012,58 @@ function resetLogDraft() {
 }
 
 // ---------- Week View & Charts ----------
+function formatDDMM(dateKey) {
+  if (!dateKey || dateKey.length < 10) return String(dateKey || "");
+  return `${dateKey.slice(8, 10)}.${dateKey.slice(5, 7)}`;
+}
+
+function buildMiniTimelineSvg(dayMeals) {
+  const startH = 6;
+  const endH = 23;
+  const spanH = endH - startH;
+  const w = 280;
+  const padL = 4;
+  const padR = 4;
+  const padT = 5;
+  const baseY = 26;
+  const plotH = baseY - padT;
+  const plotW = w - padL - padR;
+  const toX = (h) => padL + ((Math.min(endH, Math.max(startH, h)) - startH) / spanH) * plotW;
+
+  const waves = (dayMeals || []).map((m) => {
+    const kcal = Number(m.totals?.kcal) || 0;
+    const prot = Number(m.totals?.protein) || 0;
+    const fib = Number(m.totals?.fiber) || 0;
+    const dur = Math.min(5.5, Math.max(1.8, 1.9 + kcal / 450 + (prot / 45) * 0.55 + (fib / 14) * 0.45));
+    const amp = Math.min(0.95, Math.max(0.28, kcal / 650 + prot / 90));
+    return { h: parseMealHourFloat(m), dur, amp };
+  });
+
+  const pts = [];
+  const steps = 34;
+  for (let i = 0; i <= steps; i++) {
+    const h = startH + (spanH * i) / steps;
+    const val = computeEnergyCurveAt(h, waves);
+    pts.push({ x: toX(h), y: baseY - val * plotH });
+  }
+  const lineD = pts.map((p, idx) => `${idx === 0 ? "M" : "L"}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
+  const areaD = `${lineD} L${pts[pts.length - 1].x.toFixed(1)},${baseY} L${pts[0].x.toFixed(1)},${baseY} Z`;
+
+  let dots = "";
+  waves.forEach((mw) => {
+    const cx = toX(mw.h);
+    const cy = baseY - computeEnergyCurveAt(mw.h + 0.15, waves) * plotH;
+    dots += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="2.2" fill="var(--surface-2)" stroke="var(--macro-protein)" stroke-width="1.5"/>`;
+  });
+
+  return `<svg viewBox="0 0 ${w} 30" class="wdc-mini-svg" aria-hidden="true">
+    <line x1="${padL}" y1="${baseY}" x2="${w - padR}" y2="${baseY}" stroke="var(--border)" stroke-width="0.8"/>
+    <path d="${areaD}" fill="var(--macro-protein)" opacity="0.16"/>
+    <path d="${lineD}" fill="none" stroke="var(--macro-protein)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    ${dots}
+  </svg>`;
+}
+
 async function renderWeekTab() {
   const settings = getSettings();
   updateDriveStatusLabels(settings);
@@ -2006,7 +2073,7 @@ async function renderWeekTab() {
     dateKeys.push(addDays(endKey, -i));
   }
   document.getElementById("weekRangeLabel").textContent =
-    `${dateKeys[0].slice(5)} → ${dateKeys[6].slice(5)}`;
+    `${formatDDMM(dateKeys[0])} → ${formatDDMM(dateKeys[6])}`;
 
   const [meals, dayModes] = await Promise.all([
     getMealsInRange(dateKeys[0], dateKeys[6]),
@@ -2031,7 +2098,7 @@ async function renderWeekTab() {
       },
       { kcal: 0, protein: 0, fiber: 0 }
     );
-    return { dk, mode, tgt, count: list.length, ...sum };
+    return { dk, mode, tgt, count: list.length, meals: list, ...sum };
   });
 
   const logged = daily.filter((d) => d.count > 0);
@@ -2048,6 +2115,50 @@ async function renderWeekTab() {
   drawWeekBarChart("weekKcalChart", daily, (d) => d.kcal, settings.restTargets.kcal, "var(--sky)", 142, "kcal");
   drawWeekBarChart("weekProteinChart", daily, (d) => d.protein, settings.restTargets.protein, "var(--emerald)", 124, "g");
 
+  const weekCoachEl = document.getElementById("weekCoachCard");
+  if (weekCoachEl) {
+    if (logged.length === 0) {
+      weekCoachEl.classList.add("hidden");
+    } else {
+      const protHitDays = logged.filter((d) => d.protein >= (d.tgt?.protein || 140) * 0.9).length;
+      const kcalBalancedDays = logged.filter((d) => {
+        const tgtK = d.tgt?.kcal || 2275;
+        return d.kcal >= tgtK * 0.8 && d.kcal <= tgtK * 1.1;
+      }).length;
+      const avgTgtKcal = Math.round(logged.reduce((s, d) => s + (d.tgt?.kcal || 2275), 0) / div);
+      const kcalDiff = avgKcal - avgTgtKcal;
+
+      document.getElementById("weekCoachTitle").textContent = t("weekCoachTitle", { days: kcalBalancedDays });
+      document.getElementById("weekCoachSummary").innerHTML = formatCoachTextWithProteinBadge(
+        t("weekCoachSummary", {
+          kcal: avgKcal,
+          prot: `${avgProt} g`,
+          protDays: protHitDays,
+          logged: logged.length,
+        })
+      );
+
+      const tipTitleEl = document.getElementById("weekCoachTipTitle");
+      const tipDetailEl = document.getElementById("weekCoachTipDetail");
+      const tipRowEl = document.getElementById("weekCoachTipRow");
+      if (protHitDays < Math.ceil(logged.length * 0.7)) {
+        tipTitleEl.textContent = t("weekCoachTipProtLow");
+        tipDetailEl.innerHTML = formatCoachTextWithProteinBadge(t("weekCoachTipProtLowDetail"));
+      } else if (kcalDiff > 160) {
+        tipTitleEl.textContent = t("weekCoachTipKcalOver");
+        tipDetailEl.textContent = t("weekCoachTipKcalOverDetail", { diff: kcalDiff });
+      } else if (protHitDays === logged.length) {
+        tipTitleEl.textContent = t("weekCoachTipProtGood");
+        tipDetailEl.textContent = t("weekCoachTipProtGoodDetail");
+      } else {
+        tipTitleEl.textContent = t("weekCoachTipSteady");
+        tipDetailEl.textContent = t("weekCoachTipSteadyDetail");
+      }
+      tipRowEl.classList.remove("hidden");
+      weekCoachEl.classList.remove("hidden");
+    }
+  }
+
   const tableEl = document.getElementById("weekDaysTable");
   const loc = getLocale();
   tableEl.innerHTML = daily
@@ -2056,13 +2167,31 @@ async function renderWeekTab() {
     .map((d) => {
       const [y, mo, da] = d.dk.split("-").map(Number);
       const dt = new Date(y, mo - 1, da);
-      const label = dt.toLocaleDateString(loc, { weekday: "short", day: "numeric", month: "short" });
+      const weekday = dt.toLocaleDateString(loc, { weekday: "short" });
+      const dateStr = `${weekday} ${formatDDMM(d.dk)}`;
+      const tgtKcal = Math.max(1, d.tgt?.kcal || settings.restTargets.kcal || 2275);
+      const pct = Math.min(100, Math.round((d.kcal / tgtKcal) * 100));
+      const isOver = d.kcal > tgtKcal * 1.05;
+      const modeLbl = d.mode === "training" ? t("modeTraining") : t("modeRest");
+
       return `
-      <div class="week-day-row">
-        <span class="wdr-date">${escapeHtml(label)}</span>
-        <span class="wdr-mode${d.mode === "training" ? " is-train" : ""}">${escapeHtml(d.mode === "training" ? t("trainDayLabel") : t("restDayLabel"))}</span>
-        <span class="wdr-kcal">${Math.round(d.kcal)} <small>kcal</small></span>
-        <span class="wdr-prot">${macroBadge("protein", `${round1(d.protein)} g`)}</span>
+      <div class="week-day-card${d.count === 0 ? " is-empty" : ""}">
+        <div class="wdc-top">
+          <div class="wdc-left">
+            <span class="wdr-date">${escapeHtml(dateStr)}</span>
+            <span class="wdr-mode${d.mode === "training" ? " is-train" : ""}">${escapeHtml(modeLbl)}</span>
+          </div>
+          <div class="wdc-right">
+            <span class="wdr-kcal">${Math.round(d.kcal)} <small>kcal</small></span>
+            <span class="wdr-prot">${macroBadge("protein", `${round1(d.protein)} g`)}</span>
+          </div>
+        </div>
+        ${d.count > 0 ? `
+        <div class="wdc-bar-track"><div class="wdc-bar-fill${isOver ? " is-over" : ""}" style="width:${pct}%"></div></div>
+        <div class="wdc-timeline-wrap">
+          ${buildMiniTimelineSvg(d.meals)}
+          <span class="wdc-meals-tag">${d.count} ${escapeHtml(t("weekMealsUnit"))}</span>
+        </div>` : ""}
       </div>`;
     })
     .join("");
@@ -2088,12 +2217,12 @@ function drawWeekBarChart(svgId, daily, valueFn, targetVal, color, height, unit 
     const bh = (v / maxVal) * plotH;
     const x = padL + i * slotW + (slotW - barW) / 2;
     const y = padT + plotH - bh;
-    const dayNum = d.dk.slice(8);
+    const dayLbl = formatDDMM(d.dk);
     if (bh > 0.5) {
       out += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW}" height="${bh.toFixed(1)}" rx="6" fill="${color}" opacity="0.9"/>`;
       out += `<text class="chart-val-lbl" x="${(x + barW / 2).toFixed(1)}" y="${Math.max(11, y - 4).toFixed(1)}" text-anchor="middle">${Math.round(v)}</text>`;
     }
-    out += `<text class="chart-day-lbl" x="${(x + barW / 2).toFixed(1)}" y="${height - 7}" text-anchor="middle">${dayNum}</text>`;
+    out += `<text class="chart-day-lbl" x="${(x + barW / 2).toFixed(1)}" y="${height - 7}" text-anchor="middle">${dayLbl}</text>`;
   });
 
   if (targetVal > 0) {
@@ -3611,7 +3740,10 @@ async function openCameraModal(target = "bucket", bucketId = null) {
         video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 960 } },
         audio: false,
       });
-    } catch {
+    } catch (firstErr) {
+      if (firstErr && ["NotAllowedError", "PermissionDeniedError", "SecurityError"].includes(firstErr.name)) {
+        throw firstErr;
+      }
       camStream = await navigator.mediaDevices.getUserMedia({
         video: true,
         audio: false,
@@ -3749,11 +3881,9 @@ async function runDriveSync() {
     showToast(t("addClientIdToast"));
     return;
   }
-  const weekBtn = document.getElementById("weekDriveSyncBtn");
   const topBtn = document.getElementById("topDriveSyncBtn");
   const todayBtn = document.getElementById("todayQuickSyncBtn");
   const todayIco = todayBtn?.querySelector("svg");
-  if (weekBtn) weekBtn.disabled = true;
   if (topBtn) topBtn.disabled = true;
   if (todayBtn) todayBtn.disabled = true;
   if (todayIco) todayIco.classList.add("spin");
@@ -3778,7 +3908,6 @@ async function runDriveSync() {
     logAppError("drive-sync", err, { context: "runDriveSync" });
     showToast(err.message || t("syncFailed"));
   } finally {
-    if (weekBtn) weekBtn.disabled = false;
     if (topBtn) topBtn.disabled = false;
     if (todayBtn) todayBtn.disabled = false;
     if (todayIco) todayIco.classList.remove("spin");
@@ -4210,6 +4339,18 @@ function initEvents() {
     renderToday();
   });
   document.getElementById("todayDateLabel").addEventListener("click", openCalendar);
+  document.getElementById("energyInfoBtn")?.addEventListener("click", () => {
+    document.getElementById("energyInfoModal")?.classList.remove("hidden");
+  });
+  document.getElementById("energyInfoCloseBtn")?.addEventListener("click", () => {
+    document.getElementById("energyInfoModal")?.classList.add("hidden");
+  });
+  document.getElementById("energyInfoModal")?.addEventListener("click", (e) => {
+    if (e.target.id === "energyInfoModal") {
+      e.currentTarget.classList.add("hidden");
+    }
+  });
+
   document.getElementById("calCloseBtn").addEventListener("click", closeCalendar);
   document.getElementById("calendarModal").addEventListener("click", (e) => {
     if (e.target.id === "calendarModal") closeCalendar();
@@ -5480,7 +5621,14 @@ function initEvents() {
     return arr;
   };
 
-  document.getElementById("weekDriveSyncBtn").addEventListener("click", runDriveSync);
+  document.getElementById("weekExportJumpBtn")?.addEventListener("click", () => {
+    switchTab("settings");
+    const acc = document.getElementById("accExportBackup");
+    if (acc) {
+      acc.open = true;
+      setTimeout(() => acc.scrollIntoView({ behavior: "smooth", block: "center" }), 60);
+    }
+  });
 
   document.getElementById("export7JsonBtn").addEventListener("click", async () => {
     const keys = getLast7Keys();
@@ -5914,6 +6062,9 @@ if ("serviceWorker" in navigator) {
   applyTheme(settings.theme, settings);
   setActiveLang(settings.language);
   applyStaticTranslations();
+  document.querySelectorAll(".version-pill").forEach((el) => {
+    el.textContent = `v${APP_VERSION}`;
+  });
   updatePortraitLock();
   try {
     window.screen?.orientation?.lock?.("portrait")?.catch?.(() => {});
