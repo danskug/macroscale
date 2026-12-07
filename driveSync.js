@@ -204,6 +204,7 @@ export async function syncWithGoogleDrive({ clientId, getLocalState, applyMerged
   const mergedHealthDeltaKcal = Number.isFinite(Number(local.healthDeltaKcal))
     ? Math.round(Number(local.healthDeltaKcal))
     : (Number.isFinite(Number(remote?.healthDeltaKcal)) ? Math.round(Number(remote.healthDeltaKcal)) : -300);
+  const mergedHealthWebhookUrl = (local.healthWebhookUrl || "").trim() || (remote?.healthWebhookUrl || "").trim();
   const mergedTargets = local.targets || remote?.targets;
   const localAccentTs = Number(local.accentUpdatedAt) || 0;
   const remoteAccentTs = Number(remote?.accentUpdatedAt) || 0;
@@ -271,6 +272,7 @@ export async function syncWithGoogleDrive({ clientId, getLocalState, applyMerged
     dayHealth: mergedDayHealth,
     useHealthTarget: mergedUseHealthTarget,
     healthDeltaKcal: mergedHealthDeltaKcal,
+    healthWebhookUrl: mergedHealthWebhookUrl,
     deletedMealIds: Array.from(deletedMealIds),
     deletedFavIds: Array.from(deletedFavIds),
     deletedRecipeIds: Array.from(deletedRecipeIds),
@@ -317,6 +319,7 @@ export async function syncWithGoogleDrive({ clientId, getLocalState, applyMerged
     dayHealth: mergedDayHealth,
     useHealthTarget: mergedUseHealthTarget,
     healthDeltaKcal: mergedHealthDeltaKcal,
+    healthWebhookUrl: mergedHealthWebhookUrl,
     deletedMealIds: Array.from(deletedMealIds),
     deletedFavIds: Array.from(deletedFavIds),
     deletedRecipeIds: Array.from(deletedRecipeIds),

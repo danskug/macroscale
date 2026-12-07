@@ -855,6 +855,51 @@ function getEffectiveDayTargets(dateKey, dayMode, settings = getSettings()) {
   return { ...base, _health: health };
 }
 
+let lastHealthFetchAt = 0;
+
+async function fetchHealthFromWebhook({ silent = true } = {}) {
+  const s = getSettings();
+  const baseUrl = (s.healthWebhookUrl || "").trim();
+  if (!baseUrl) return false;
+  lastHealthFetchAt = Date.now();
+  const sep = baseUrl.includes("?") ? "&" : "?";
+  const url = `${baseUrl}${sep}action=get`;
+
+  try {
+    const res = await fetch(url, { cache: "no-store" });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    if (!data || data.ok === false || typeof data.days !== "object") {
+      throw new Error(data?.error || t("healthFetchErrToast"));
+    }
+    let changed = false;
+    let latestBurn = 0;
+    const todayKey = toDateKey(new Date());
+    for (const [dk, entry] of Object.entries(data.days || {})) {
+      if (!entry || !(Number(entry.totalBurn) > 0)) continue;
+      const existing = getDayHealth(dk);
+      if (!existing || (Number(entry.updatedAt) || 0) > (Number(existing.updatedAt) || 0)) {
+        saveDayHealth(dk, entry);
+        changed = true;
+      }
+      if (dk === todayKey) latestBurn = Math.round(Number(entry.totalBurn));
+    }
+    if (changed) {
+      if (state.activeTab === "today") renderToday();
+      if (state.activeTab === "week") renderWeekTab();
+      if (state.activeTab === "settings") renderSettingsTab();
+    }
+    if (!silent) {
+      if (latestBurn > 0) showToast(t("healthUpdatedToast", { kcal: latestBurn }));
+      else showToast(t("healthNoDataToast"));
+    }
+    return changed;
+  } catch (err) {
+    if (!silent) showToast(err?.message || t("healthFetchErrToast"));
+    return false;
+  }
+}
+
 function handleHealthUrlParams() {
   try {
     const params = new URLSearchParams(window.location.search);
@@ -2409,8 +2454,8 @@ async function renderSettingsTab() {
   if (useHealthEl) useHealthEl.checked = s.useHealthTarget !== false;
   const deltaHealthEl = document.getElementById("healthDeltaInput");
   if (deltaHealthEl) deltaHealthEl.value = Number.isFinite(Number(s.healthDeltaKcal)) ? s.healthDeltaKcal : -300;
-  const scNameEl = document.getElementById("healthShortcutNameInput");
-  if (scNameEl) scNameEl.value = s.healthShortcutName || "MacroScale Health";
+  const webhookEl = document.getElementById("healthWebhookUrlInput");
+  if (webhookEl) webhookEl.value = s.healthWebhookUrl || "";
 
   updateDriveStatusLabels(s);
 
@@ -5864,24 +5909,35 @@ function initEvents() {
     saveSettings({ ...cur, healthDeltaKcal: Number.isFinite(val) ? val : -300 });
     renderToday();
   });
-  document.getElementById("healthShortcutNameInput")?.addEventListener("change", (e) => {
+  document.getElementById("saveHealthWebhookBtn")?.addEventListener("click", async () => {
+    const inp = document.getElementById("healthWebhookUrlInput");
+    const url = (inp?.value || "").trim();
     const cur = getSettings();
-    const nm = e.target.value.trim() || "MacroScale Health";
-    saveSettings({ ...cur, healthShortcutName: nm });
+    saveSettings({ ...cur, healthWebhookUrl: url });
+    if (url) {
+      await fetchHealthFromWebhook({ silent: false });
+    } else {
+      showToast(t("apiSavedToast"));
+    }
   });
-  document.getElementById("runHealthShortcutBtn")?.addEventListener("click", () => {
-    const s = getSettings();
-    const name = s.healthShortcutName || "MacroScale Health";
-    window.location.href = `shortcuts://run-shortcut?name=${encodeURIComponent(name)}`;
+  document.getElementById("syncHealthNowBtn")?.addEventListener("click", async () => {
+    const cur = getSettings();
+    if (!(cur.healthWebhookUrl || "").trim()) {
+      document.getElementById("healthWebhookUrlInput")?.focus();
+      showToast(t("healthNoDataToast"));
+      return;
+    }
+    await fetchHealthFromWebhook({ silent: false });
   });
-  document.getElementById("copyHealthUrlBtn")?.addEventListener("click", async () => {
-    const base = `${window.location.origin}${window.location.pathname}`;
-    const tpl = `${base}?activeKcal=[Aktiv]&restingKcal=[Vila]`;
+  document.getElementById("copyHealthScriptBtn")?.addEventListener("click", async () => {
     try {
-      await navigator.clipboard.writeText(tpl);
-      showToast(t("healthUrlCopiedToast"));
+      const res = await fetch("./scripts/apple_health_bridge.gs", { cache: "no-store" });
+      if (!res.ok) throw new Error("fetch failed");
+      const code = await res.text();
+      await navigator.clipboard.writeText(code);
+      showToast(t("healthScriptCopiedToast"));
     } catch {
-      showToast(tpl);
+      showToast(t("healthFetchErrToast"));
     }
   });
 
@@ -6232,9 +6288,14 @@ window.addEventListener("resize", updatePortraitLock);
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) {
     state.lastHiddenAt = Date.now();
-  } else if (state.lastHiddenAt && Date.now() - state.lastHiddenAt > 15 * 60 * 1000) {
-    state.greetingSeed = Math.floor(Math.random() * 10000);
-    if (state.activeTab === "today") updateTodayHeader(state.selectedDate);
+  } else {
+    if (state.lastHiddenAt && Date.now() - state.lastHiddenAt > 15 * 60 * 1000) {
+      state.greetingSeed = Math.floor(Math.random() * 10000);
+      if (state.activeTab === "today") updateTodayHeader(state.selectedDate);
+    }
+    if (Date.now() - lastHealthFetchAt > 3 * 60 * 1000) {
+      fetchHealthFromWebhook({ silent: true });
+    }
   }
 });
 
@@ -6264,6 +6325,7 @@ if ("serviceWorker" in navigator) {
   handleHealthUrlParams();
   initEvents();
   renderToday();
+  fetchHealthFromWebhook({ silent: true });
   loadPicadeliCatalog().then(() => {
     if (state.activeTab === "today") renderToday();
   });

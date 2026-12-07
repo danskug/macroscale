@@ -600,7 +600,7 @@
       <section class="tab-panel" id="tabSettings" data-tab="settings">
         <header class="view-header">
           <h1 class="view-title" data-i18n="settingsTitle">Inställningar</h1>
-          <span class="version-pill">v4.4</span>
+          <span class="version-pill">v4.5</span>
         </header>
 
         <!-- SECTION 1: Användare & mål -->
@@ -747,23 +747,23 @@
               <span data-i18n="healthUseTargetLabel">Beräkna dagens mål från Apple Hälsa (förbrukning + balans)</span>
             </label>
 
-            <div class="recipe-meta-grid" style="margin-top:8px">
-              <div>
-                <label class="field-label" for="healthDeltaInput" style="margin-top:0" data-i18n="healthDeltaLabel">Kaloribalans mot förbrukning (kcal)</label>
-                <input type="number" inputmode="numeric" step="50" id="healthDeltaInput" class="input-field" placeholder="-300">
-              </div>
-              <div>
-                <label class="field-label" for="healthShortcutNameInput" style="margin-top:0" data-i18n="healthShortcutNameLabel">Namn på iPhone-genväg</label>
-                <input type="text" id="healthShortcutNameInput" class="input-field" placeholder="MacroScale Health">
-              </div>
+            <div style="margin-top:8px">
+              <label class="field-label" for="healthDeltaInput" style="margin-top:0" data-i18n="healthDeltaLabel">Kaloribalans mot förbrukning (kcal)</label>
+              <input type="number" inputmode="numeric" step="50" id="healthDeltaInput" class="input-field" placeholder="-300">
             </div>
 
-            <a href="./MacroScale-Health.shortcut" download="MacroScale Health.shortcut" class="btn btn-primary btn-full" id="installHealthShortcutBtn" style="margin-top:10px;text-decoration:none" data-i18n="healthInstallShortcutBtn">Installera färdig iPhone-genväg</a>
-            <div class="btn-pair" style="margin-top:8px">
-              <button type="button" class="btn btn-secondary btn-sm" id="runHealthShortcutBtn" data-i18n="healthRunShortcutBtn">Hämta från Apple Hälsa</button>
-              <button type="button" class="btn btn-ghost btn-sm" id="copyHealthUrlBtn" data-i18n="healthCopyUrlBtn">Kopiera webbadress till Genväg</button>
+            <label class="field-label" for="healthWebhookUrlInput" data-i18n="healthWebhookLabel">Apps Script-länk (inkl. ?token=...)</label>
+            <div class="input-with-btn">
+              <input type="url" id="healthWebhookUrlInput" class="input-field" data-i18n-placeholder="healthWebhookPlaceholder" placeholder="https://script.google.com/macros/s/.../exec?token=..." autocomplete="off" spellcheck="false">
+              <button type="button" class="btn btn-secondary" id="saveHealthWebhookBtn" data-i18n="healthSaveFetchBtn">Spara &amp; hämta</button>
             </div>
-            <p class="helper-text" style="margin-top:10px" data-i18n="healthGuideText">1. Tryck 'Installera färdig iPhone-genväg' (eller dubbelklicka filen på Mac så synkas den via iCloud till iPhone). 2. Tryck 'Hämta från Apple Hälsa' och godkänn Hälsa-åtkomst första gången.</p>
+
+            <div class="btn-pair" style="margin-top:10px">
+              <button type="button" class="btn btn-primary btn-sm" id="syncHealthNowBtn" data-i18n="healthSyncNowBtn">Hämta från Apple Hälsa nu</button>
+              <a href="./MacroScale-Health.shortcut" download="MacroScale-Health.shortcut" class="btn btn-secondary btn-sm" id="installHealthShortcutBtn" style="text-decoration:none;text-align:center" data-i18n="healthInstallShortcutBtn">Installera tyst iPhone-genväg</a>
+            </div>
+            <button type="button" class="btn btn-ghost btn-sm btn-full" id="copyHealthScriptBtn" style="margin-top:6px" data-i18n="healthCopyScriptBtn">Kopiera Apps Script-kod (Google Drive)</button>
+            <p class="helper-text" style="margin-top:10px" data-i18n="healthGuideText">1. Öppna script.google.com → Nytt projekt → klistra in kopierad kod, byt token och Distribuera som Webbapp (Alla). 2. Klistra in länken + ?token=... ovan. 3. Installera iPhone-genvägen och klistra in samma länk vid import — kör tyst i bakgrunden!</p>
           </div>
         </details>
 

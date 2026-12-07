@@ -11,7 +11,7 @@ const FEEDBACK_KEY = "macroscale_feedback_v1";
 const HEALTH_KEY = "macroscale_day_health_v1";
 const RETIRED_MODELS = new Set(["gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.0-flash"]);
 
-export const APP_VERSION = "4.4";
+export const APP_VERSION = "4.5";
 
 function sanitizeHexColor(val, fallback) {
   const s = String(val || "").trim();
@@ -44,7 +44,8 @@ export const DEFAULT_SETTINGS = {
   debugSyncPhotos: false,
   useHealthTarget: true,
   healthDeltaKcal: -300,
-  healthShortcutName: "MacroScale Health",
+  healthShortcutName: "MacroScale-Health",
+  healthWebhookUrl: "",
   restTargets: {
     kcal: 2275,
     protein: 140,
@@ -106,6 +107,7 @@ export function getSettings() {
       healthShortcutName: typeof parsed.healthShortcutName === "string" && parsed.healthShortcutName.trim()
         ? parsed.healthShortcutName.trim()
         : DEFAULT_SETTINGS.healthShortcutName,
+      healthWebhookUrl: typeof parsed.healthWebhookUrl === "string" ? parsed.healthWebhookUrl.trim() : "",
       restTargets: { ...DEFAULT_SETTINGS.restTargets, ...(parsed.restTargets || {}) },
       trainingTargets: { ...DEFAULT_SETTINGS.trainingTargets, ...(parsed.trainingTargets || {}) },
     };
@@ -136,6 +138,7 @@ export function saveSettings(next) {
     healthShortcutName: typeof next.healthShortcutName === "string" && next.healthShortcutName.trim()
       ? next.healthShortcutName.trim()
       : DEFAULT_SETTINGS.healthShortcutName,
+    healthWebhookUrl: typeof next.healthWebhookUrl === "string" ? next.healthWebhookUrl.trim() : "",
     restTargets: { ...DEFAULT_SETTINGS.restTargets, ...(next.restTargets || {}) },
     trainingTargets: { ...DEFAULT_SETTINGS.trainingTargets, ...(next.trainingTargets || {}) },
   };
@@ -637,6 +640,7 @@ export async function getSyncSnapshot() {
     debugSyncPhotos: Boolean(settings.debugSyncPhotos),
     useHealthTarget: settings.useHealthTarget !== false,
     healthDeltaKcal: Number.isFinite(Number(settings.healthDeltaKcal)) ? settings.healthDeltaKcal : -300,
+    healthWebhookUrl: settings.healthWebhookUrl || "",
     targets: {
       rest: settings.restTargets,
       training: settings.trainingTargets,
@@ -655,6 +659,7 @@ export async function applySyncedState({
   dayHealth,
   useHealthTarget,
   healthDeltaKcal,
+  healthWebhookUrl,
   deletedMealIds,
   deletedFavIds,
   deletedRecipeIds,
@@ -743,6 +748,7 @@ export async function applySyncedState({
     accentUpdatedAt: shouldTakeIncomingAccent ? incomingAccentTs : localAccentTs,
     useHealthTarget: typeof useHealthTarget === "boolean" ? useHealthTarget : cur.useHealthTarget,
     healthDeltaKcal: Number.isFinite(Number(healthDeltaKcal)) ? Math.round(Number(healthDeltaKcal)) : cur.healthDeltaKcal,
+    healthWebhookUrl: typeof healthWebhookUrl === "string" && healthWebhookUrl.trim() ? healthWebhookUrl.trim() : cur.healthWebhookUrl,
     lastDriveSync: syncedAt || new Date().toISOString(),
     restTargets: targets?.rest || cur.restTargets,
     trainingTargets: targets?.training || cur.trainingTargets,
