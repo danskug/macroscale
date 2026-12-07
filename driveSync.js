@@ -76,8 +76,8 @@ function mergeCollections(localArr, remoteArr, deletedSet) {
     if (!prev) {
       map.set(item.id, item);
     } else {
-      const prevT = prev.updatedAt || prev.createdAt || 0;
-      const curT = item.updatedAt || item.createdAt || 0;
+      const prevT = Math.max(Number(prev.updatedAt) || 0, Number(prev.archivedAt) || 0, Number(prev.createdAt) || 0);
+      const curT = Math.max(Number(item.updatedAt) || 0, Number(item.archivedAt) || 0, Number(item.createdAt) || 0);
       if (curT >= prevT) {
         // Keep local thumbnail if remote lacks it (sync payload omits photos by default)
         const merged = { ...item };
@@ -193,6 +193,17 @@ export async function syncWithGoogleDrive({ clientId, getLocalState, applyMerged
     .slice(0, 120);
 
   const mergedDayModes = { ...(remote?.dayModes || {}), ...(local.dayModes || {}) };
+  const mergedDayHealth = { ...(remote?.dayHealth || {}) };
+  for (const [dk, entry] of Object.entries(local.dayHealth || {})) {
+    const prev = mergedDayHealth[dk];
+    if (!prev || (Number(entry?.updatedAt) || 0) >= (Number(prev?.updatedAt) || 0)) {
+      mergedDayHealth[dk] = entry;
+    }
+  }
+  const mergedUseHealthTarget = local.useHealthTarget !== undefined ? Boolean(local.useHealthTarget) : (remote?.useHealthTarget !== false);
+  const mergedHealthDeltaKcal = Number.isFinite(Number(local.healthDeltaKcal))
+    ? Math.round(Number(local.healthDeltaKcal))
+    : (Number.isFinite(Number(remote?.healthDeltaKcal)) ? Math.round(Number(remote.healthDeltaKcal)) : -300);
   const mergedTargets = local.targets || remote?.targets;
   const localAccentTs = Number(local.accentUpdatedAt) || 0;
   const remoteAccentTs = Number(remote?.accentUpdatedAt) || 0;
@@ -257,6 +268,9 @@ export async function syncWithGoogleDrive({ clientId, getLocalState, applyMerged
     errorLog: mergedErrorLog,
     errorLogClearedAt: errClearedAt,
     dayModes: mergedDayModes,
+    dayHealth: mergedDayHealth,
+    useHealthTarget: mergedUseHealthTarget,
+    healthDeltaKcal: mergedHealthDeltaKcal,
     deletedMealIds: Array.from(deletedMealIds),
     deletedFavIds: Array.from(deletedFavIds),
     deletedRecipeIds: Array.from(deletedRecipeIds),
@@ -300,6 +314,9 @@ export async function syncWithGoogleDrive({ clientId, getLocalState, applyMerged
     accentUpdatedAt: mergedAccentUpdatedAt,
     targets: mergedTargets,
     dayModes: mergedDayModes,
+    dayHealth: mergedDayHealth,
+    useHealthTarget: mergedUseHealthTarget,
+    healthDeltaKcal: mergedHealthDeltaKcal,
     deletedMealIds: Array.from(deletedMealIds),
     deletedFavIds: Array.from(deletedFavIds),
     deletedRecipeIds: Array.from(deletedRecipeIds),

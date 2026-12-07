@@ -535,11 +535,38 @@ code {
 
 .hero-kcal-main {
   display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+}
+
+.hero-kcal-row {
+  display: flex;
   flex-direction: row;
   align-items: baseline;
   gap: 6px;
   flex-wrap: wrap;
-  min-width: 0;
+}
+
+.health-burn-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 0.5px solid var(--border);
+  background: var(--surface-2);
+  color: var(--amber);
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.health-burn-pill .svg-ico-xs {
+  width: 11px;
+  height: 11px;
+  opacity: 1;
 }
 
 .hero-kcal-big {
@@ -624,11 +651,18 @@ code {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 9.8px;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  font-variant-numeric: tabular-nums;
 }
+
+.macro-ring-ico svg {
+  width: 15px;
+  height: 15px;
+  display: block;
+}
+
+#proteinNum { color: var(--macro-protein); }
+#carbsNum { color: var(--macro-carbs); }
+#fatNum { color: var(--macro-fat); }
+#fiberNum { color: var(--macro-fiber); }
 
 .macro-ring-sub {
   font-size: 8.6px;
@@ -2436,10 +2470,10 @@ code {
 
 .cam-mode-dock {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 6px;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 3px;
   width: 100%;
-  padding: 5px;
+  padding: 4px;
   border-radius: 18px;
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.07) 100%);
   backdrop-filter: blur(20px) saturate(200%);
@@ -2453,13 +2487,106 @@ code {
   background: transparent;
   color: #fff;
   border-radius: 13px;
-  padding: 7px 4px;
+  padding: 7px 2px;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 3px;
-  font-size: 10.5px;
+  font-size: 9.5px;
   font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.cam-favorites-overlay {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  top: calc(env(safe-area-inset-top, 0px) + 70px);
+  bottom: 185px;
+  z-index: 6;
+  border-radius: 22px;
+  background: rgba(20, 20, 22, 0.84);
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  color: #fff;
+}
+
+.cam-favs-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px;
+  border-bottom: 0.5px solid rgba(255, 255, 255, 0.12);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.cam-favs-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cam-fav-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 0.5px solid rgba(255, 255, 255, 0.1);
+}
+
+.cam-fav-pick {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: #fff;
+  text-align: left;
+  padding: 0;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.cam-fav-pick strong {
+  font-size: 13.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cam-fav-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.cam-fav-quick-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  border: 0;
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
   cursor: pointer;
 }
 
@@ -4734,6 +4861,95 @@ body.is-landscape-locked .portrait-lock-overlay {
   fill: var(--text);
   font-size: 8.8px;
   font-weight: 700;
+}
+
+.tl-now-pulse {
+  fill: var(--macro-protein);
+  opacity: 0.28;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: tlNowPulse 2.2s ease-in-out infinite;
+}
+
+.tl-now-dot {
+  fill: var(--macro-protein);
+  stroke: var(--surface);
+  stroke-width: 1.5;
+}
+
+@keyframes tlNowPulse {
+  0%, 100% { transform: scale(0.92); opacity: 0.36; }
+  50% { transform: scale(1.45); opacity: 0.1; }
+}
+
+.log-compact-bar {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.log-compact-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 9px 10px;
+  border-radius: 999px;
+  border: 0.5px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.log-compact-pill .svg-ico-sm {
+  opacity: 0.9;
+}
+
+.log-builder.is-compact .log-actions-studio,
+.log-builder.is-compact #aiInstructionWrap,
+.log-builder.is-compact #logScannedStripBlock,
+.log-builder.is-compact #logRecipeStripBlock {
+  display: none !important;
+}
+
+.fav-star-btn {
+  width: 30px;
+  height: 30px;
+}
+
+#reviewCard .card-title-row {
+  gap: 8px;
+}
+
+#reviewCard .card-title-row h2 {
+  white-space: nowrap;
+}
+
+#reviewCard .review-head-meta {
+  gap: 5px;
+  flex-wrap: nowrap;
+}
+
+#reviewCard .confidence-pill {
+  padding: 4px 8px;
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+
+.fav-star-btn.is-active {
+  color: var(--amber);
+  border-color: var(--amber);
+  background: rgba(255, 159, 10, 0.14);
+}
+
+.fav-star-btn.is-active svg {
+  fill: currentColor;
+}
+
+.review-meal-types {
+  margin: 12px 0 10px;
 }
 
 .coach-summary .macro-tag,

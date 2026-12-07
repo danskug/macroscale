@@ -1212,7 +1212,7 @@ export async function generateDailyCoach({
     "INSTRUKTIONER:",
     "- 'headline': Kort slagkraftig rubrik (3–6 ord).",
     "- 'summary': 1–2 korta, raka meningar med skarp analys (inga floskler).",
-    "- 'tips': Ge exakt 2–3 konkreta nordiska förslag (t.ex. kvarg med bär, äggmacka, kycklingsallad, eller favorit/recept ovan) med ungefärliga 'kcal' och 'protein' (0 om tipset bara är en justering).",
+    "- 'tips': Ge exakt 2–3 konkreta nordiska förslag med ungefärliga 'kcal' och 'protein' (0 om tipset bara är en justering). Minst 1–2 av förslagen SKA vara inspirerande nya maträtter, mellanmål eller kombos UTANFÖR användarens egna sparade recept/favoriter (t.ex. enkel nordisk vardagsmat som passar kvarstående makron), och högst 1 kan hänvisa till en sparad favorit/recept om det passar extra bra.",
     "- Om användaren redan gått över kalorimålet: föreslå kalorisnåla/proteinrika alternativ eller lätt kvällsstrategi utan pekpinnar."
   );
 

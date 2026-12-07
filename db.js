@@ -8,9 +8,10 @@ const DELETED_KEY = "macroscale_deleted_v1";
 const ERROR_LOG_KEY = "macroscale_error_log_v1";
 const ERROR_LOG_CLEARED_KEY = "macroscale_error_log_cleared_v1";
 const FEEDBACK_KEY = "macroscale_feedback_v1";
+const HEALTH_KEY = "macroscale_day_health_v1";
 const RETIRED_MODELS = new Set(["gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.0-flash"]);
 
-export const APP_VERSION = "4.3";
+export const APP_VERSION = "4.4";
 
 function sanitizeHexColor(val, fallback) {
   const s = String(val || "").trim();
@@ -41,6 +42,9 @@ export const DEFAULT_SETTINGS = {
   googleClientId: "",
   lastDriveSync: "",
   debugSyncPhotos: false,
+  useHealthTarget: true,
+  healthDeltaKcal: -300,
+  healthShortcutName: "MacroScale Health",
   restTargets: {
     kcal: 2275,
     protein: 140,
@@ -97,6 +101,11 @@ export function getSettings() {
       googleClientId: typeof parsed.googleClientId === "string" ? parsed.googleClientId : "",
       lastDriveSync: typeof parsed.lastDriveSync === "string" ? parsed.lastDriveSync : "",
       debugSyncPhotos: Boolean(parsed.debugSyncPhotos),
+      useHealthTarget: parsed.useHealthTarget !== undefined ? Boolean(parsed.useHealthTarget) : true,
+      healthDeltaKcal: Number.isFinite(Number(parsed.healthDeltaKcal)) ? Math.round(Number(parsed.healthDeltaKcal)) : -300,
+      healthShortcutName: typeof parsed.healthShortcutName === "string" && parsed.healthShortcutName.trim()
+        ? parsed.healthShortcutName.trim()
+        : DEFAULT_SETTINGS.healthShortcutName,
       restTargets: { ...DEFAULT_SETTINGS.restTargets, ...(parsed.restTargets || {}) },
       trainingTargets: { ...DEFAULT_SETTINGS.trainingTargets, ...(parsed.trainingTargets || {}) },
     };
@@ -122,6 +131,11 @@ export function saveSettings(next) {
     googleClientId: typeof next.googleClientId === "string" ? next.googleClientId.trim() : "",
     lastDriveSync: typeof next.lastDriveSync === "string" ? next.lastDriveSync : "",
     debugSyncPhotos: Boolean(next.debugSyncPhotos),
+    useHealthTarget: next.useHealthTarget !== undefined ? Boolean(next.useHealthTarget) : true,
+    healthDeltaKcal: Number.isFinite(Number(next.healthDeltaKcal)) ? Math.round(Number(next.healthDeltaKcal)) : -300,
+    healthShortcutName: typeof next.healthShortcutName === "string" && next.healthShortcutName.trim()
+      ? next.healthShortcutName.trim()
+      : DEFAULT_SETTINGS.healthShortcutName,
     restTargets: { ...DEFAULT_SETTINGS.restTargets, ...(next.restTargets || {}) },
     trainingTargets: { ...DEFAULT_SETTINGS.trainingTargets, ...(next.trainingTargets || {}) },
   };
@@ -373,6 +387,41 @@ export function clearErrorLog() {
   }
 }
 
+export function getAllDayHealth() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(HEALTH_KEY) || "{}");
+    return raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+  } catch {
+    return {};
+  }
+}
+
+export function getDayHealth(dateKey) {
+  if (!dateKey) return null;
+  const all = getAllDayHealth();
+  return all[dateKey] || null;
+}
+
+export function saveDayHealth(dateKey, entry) {
+  if (!dateKey || !entry) return null;
+  const all = getAllDayHealth();
+  const prev = all[dateKey] || {};
+  const next = {
+    activeKcal: Math.max(0, Math.round(Number(entry.activeKcal ?? prev.activeKcal) || 0)),
+    restingKcal: Math.max(0, Math.round(Number(entry.restingKcal ?? prev.restingKcal) || 0)),
+    totalBurn: Math.max(0, Math.round(Number(entry.totalBurn ?? prev.totalBurn) || 0)),
+    updatedAt: Number(entry.updatedAt) || Date.now(),
+  };
+  all[dateKey] = next;
+  localStorage.setItem(HEALTH_KEY, JSON.stringify(all));
+  return next;
+}
+
+export function saveAllDayHealth(map) {
+  if (!map || typeof map !== "object") return;
+  localStorage.setItem(HEALTH_KEY, JSON.stringify(map));
+}
+
 export function getFeedbackItems() {
   try {
     const raw = JSON.parse(localStorage.getItem(FEEDBACK_KEY) || "[]");
@@ -570,6 +619,7 @@ export async function getSyncSnapshot() {
     favorites,
     recipes,
     dayModes,
+    dayHealth: getAllDayHealth(),
     feedbackItems: getFeedbackItems(),
     errorLog: getErrorLog(),
     errorLogClearedAt: getErrorLogClearedAt(),
@@ -585,6 +635,8 @@ export async function getSyncSnapshot() {
     accentLight: settings.accentLight,
     accentUpdatedAt: settings.accentUpdatedAt || 0,
     debugSyncPhotos: Boolean(settings.debugSyncPhotos),
+    useHealthTarget: settings.useHealthTarget !== false,
+    healthDeltaKcal: Number.isFinite(Number(settings.healthDeltaKcal)) ? settings.healthDeltaKcal : -300,
     targets: {
       rest: settings.restTargets,
       training: settings.trainingTargets,
@@ -600,6 +652,9 @@ export async function applySyncedState({
   errorLog,
   errorLogClearedAt,
   dayModes,
+  dayHealth,
+  useHealthTarget,
+  healthDeltaKcal,
   deletedMealIds,
   deletedFavIds,
   deletedRecipeIds,
@@ -650,6 +705,9 @@ export async function applySyncedState({
   if (Array.isArray(feedbackItems)) {
     localStorage.setItem(FEEDBACK_KEY, JSON.stringify(feedbackItems.slice(0, 100)));
   }
+  if (dayHealth && typeof dayHealth === "object") {
+    saveAllDayHealth(dayHealth);
+  }
   if (Array.isArray(errorLog)) {
     localStorage.setItem(ERROR_LOG_KEY, JSON.stringify(errorLog.slice(0, 120)));
   }
@@ -683,6 +741,8 @@ export async function applySyncedState({
     accentDark: shouldTakeIncomingAccent ? sanitizeHexColor(accentDark, cur.accentDark) : cur.accentDark,
     accentLight: shouldTakeIncomingAccent ? sanitizeHexColor(accentLight, cur.accentLight) : cur.accentLight,
     accentUpdatedAt: shouldTakeIncomingAccent ? incomingAccentTs : localAccentTs,
+    useHealthTarget: typeof useHealthTarget === "boolean" ? useHealthTarget : cur.useHealthTarget,
+    healthDeltaKcal: Number.isFinite(Number(healthDeltaKcal)) ? Math.round(Number(healthDeltaKcal)) : cur.healthDeltaKcal,
     lastDriveSync: syncedAt || new Date().toISOString(),
     restTargets: targets?.rest || cur.restTargets,
     trainingTargets: targets?.training || cur.trainingTargets,

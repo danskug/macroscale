@@ -47,8 +47,14 @@
           <div class="hero-top hero-studio-top">
             <div class="hero-left-col">
               <div class="hero-kcal-main">
-                <strong class="hero-kcal-big" id="kcalRemaining">2 275</strong>
-                <span class="hero-kcal-sub" id="kcalRemLabel" data-i18n="kcalLeftUnit">kcal kvar</span>
+                <div class="hero-kcal-row">
+                  <strong class="hero-kcal-big" id="kcalRemaining">2 275</strong>
+                  <span class="hero-kcal-sub" id="kcalRemLabel" data-i18n="kcalLeftUnit">kcal kvar</span>
+                </div>
+                <button type="button" class="health-burn-pill hidden" id="healthBurnPill">
+                  <svg class="svg-ico-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>
+                  <span id="healthBurnText"></span>
+                </button>
               </div>
 
               <div class="hero-macros-rings">
@@ -59,7 +65,9 @@
                       <circle cx="28" cy="28" r="22" class="macro-ring-track"></circle>
                       <circle cx="28" cy="28" r="22" class="macro-ring-fill" id="macroRingProtein" style="stroke:var(--macro-protein)"></circle>
                     </svg>
-                    <span class="macro-ring-num" id="proteinNum">0%</span>
+                    <span class="macro-ring-num macro-ring-ico" id="proteinNum" aria-hidden="true">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 6.5L17.5 17.5"/><path d="M21 21l-1-1"/><path d="M3 3l1 1"/><path d="M18 22l4-4"/><path d="M2 6l4-4"/><path d="M3 10l7-7"/><path d="M14 21l7-7"/></svg>
+                    </span>
                   </div>
                   <span class="macro-ring-sub" id="proteinVal">0/140g</span>
                 </div>
@@ -70,7 +78,9 @@
                       <circle cx="28" cy="28" r="22" class="macro-ring-track"></circle>
                       <circle cx="28" cy="28" r="22" class="macro-ring-fill" id="macroRingCarbs" style="stroke:var(--macro-carbs)"></circle>
                     </svg>
-                    <span class="macro-ring-num" id="carbsNum">0%</span>
+                    <span class="macro-ring-num macro-ring-ico" id="carbsNum" aria-hidden="true">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M2 22L16 8"/><path d="M3.47 12.53L5 11l1.53 1.53a3.5 3.5 0 0 1 0 4.94L5 19l-1.53-1.53a3.5 3.5 0 0 1 0-4.94Z"/><path d="M7.47 8.53L9 7l1.53 1.53a3.5 3.5 0 0 1 0 4.94L9 15l-1.53-1.53a3.5 3.5 0 0 1 0-4.94Z"/><path d="M11.47 4.53L13 3l1.53 1.53a3.5 3.5 0 0 1 0 4.94L13 11l-1.53-1.53a3.5 3.5 0 0 1 0-4.94Z"/></svg>
+                    </span>
                   </div>
                   <span class="macro-ring-sub" id="carbsVal">0/245g</span>
                 </div>
@@ -81,7 +91,9 @@
                       <circle cx="28" cy="28" r="22" class="macro-ring-track"></circle>
                       <circle cx="28" cy="28" r="22" class="macro-ring-fill" id="macroRingFat" style="stroke:var(--macro-fat)"></circle>
                     </svg>
-                    <span class="macro-ring-num" id="fatNum">0%</span>
+                    <span class="macro-ring-num macro-ring-ico" id="fatNum" aria-hidden="true">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>
+                    </span>
                   </div>
                   <span class="macro-ring-sub" id="fatVal">0/75g</span>
                 </div>
@@ -92,7 +104,9 @@
                       <circle cx="28" cy="28" r="22" class="macro-ring-track"></circle>
                       <circle cx="28" cy="28" r="22" class="macro-ring-fill" id="macroRingFiber" style="stroke:var(--macro-fiber)"></circle>
                     </svg>
-                    <span class="macro-ring-num" id="fiberNum">0%</span>
+                    <span class="macro-ring-num macro-ring-ico" id="fiberNum" aria-hidden="true">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/></svg>
+                    </span>
                   </div>
                   <span class="macro-ring-sub" id="fiberVal">0/30g</span>
                 </div>
@@ -149,7 +163,8 @@
               <strong class="coach-title" id="coachTitle"></strong>
             </div>
             <button type="button" class="btn btn-secondary btn-sm coach-ask-btn" id="coachRefreshBtn">
-              <svg class="svg-ico-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.8L19.5 10l-5.6 1.2L12 17l-1.9-5.8L4.5 10l5.6-1.2L12 3z"/></svg>
+              <svg class="svg-ico-xs" id="coachBtnIco" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.8L19.5 10l-5.6 1.2L12 17l-1.9-5.8L4.5 10l5.6-1.2L12 3z"/></svg>
+              <span class="ms-spinner hidden" id="coachSpinner" aria-hidden="true"></span>
               <span id="coachBtnLabel" data-i18n="coachAskBtn">Ge tips</span>
             </button>
           </div>
@@ -157,15 +172,10 @@
           <div class="coach-tips hidden" id="coachTipsList"></div>
         </div>
 
-        <!-- Quick Favorites Strip -->
-        <div class="section-block" id="favoritesStripBlock">
-          <div class="chips-scroll" id="favoritesStrip"></div>
-        </div>
-
         <!-- Today's Quiet Meals -->
         <div class="section-block">
           <div class="section-head">
-            <h2 data-i18n="mealsHeading">Måltider</h2>
+            <h2 data-i18n="mealsHeading">Dagens måltider</h2>
           </div>
           <div id="todayMealsList" class="meals-list"></div>
         </div>
@@ -194,31 +204,22 @@
           <button type="button" class="btn btn-sm btn-primary" id="goSettingsBannerBtn" data-i18n="openBtn">Öppna</button>
         </div>
 
-        <div class="log-builder">
-          <!-- Meal Type Selector (5 crisp icons on one row) -->
-          <div class="meal-type-pills" id="mealTypePills">
-            <button type="button" class="type-pill" data-type="Frukost">
-              <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v4"/><path d="M4.93 10.93l1.41 1.41"/><path d="M2 18h2"/><path d="M20 18h2"/><path d="M19.07 10.93l-1.41 1.41"/><path d="M22 22H2"/><path d="M16 18a4 4 0 0 0-8 0"/></svg>
-              <span data-i18n="mealBreakfast">Frukost</span>
-            </button>
-            <button type="button" class="type-pill" data-type="Lunch">
-              <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="M4.93 4.93l1.41 1.41"/><path d="M17.66 17.66l1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="M6.34 17.66l-1.41 1.41"/><path d="M19.07 4.93l-1.41 1.41"/></svg>
-              <span data-i18n="mealLunch">Lunch</span>
-            </button>
-            <button type="button" class="type-pill" data-type="Mellanmål">
-              <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 8h1a4 4 0 1 1 0 8h-1"/><path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z"/><line x1="6" y1="2" x2="6" y2="4"/><line x1="10" y1="2" x2="10" y2="4"/><line x1="14" y1="2" x2="14" y2="4"/></svg>
-              <span data-i18n="mealSnack">Mellanmål</span>
-            </button>
-            <button type="button" class="type-pill" data-type="Middag">
-              <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2v0a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/></svg>
-              <span data-i18n="mealDinner">Middag</span>
-            </button>
-            <button type="button" class="type-pill" data-type="Kvällsmål">
-              <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
-              <span data-i18n="mealSupper">Kvällsmål</span>
-            </button>
-          </div>
+        <div class="log-compact-bar hidden" id="logCompactAddBar">
+          <button type="button" class="log-compact-pill" id="logCompactCamBtn">
+            <svg class="svg-ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+            <span data-i18n="camBarShort">Kamera</span>
+          </button>
+          <button type="button" class="log-compact-pill" id="logCompactScanBtn">
+            <svg class="svg-ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5v14M7 5v14M11 5v14M16 5v14M21 5v14"/></svg>
+            <span data-i18n="scanBarShort">Streckkod</span>
+          </button>
+          <button type="button" class="log-compact-pill" id="logCompactRecipeBtn">
+            <svg class="svg-ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+            <span data-i18n="recipeBarShort">Recept</span>
+          </button>
+        </div>
 
+        <div class="log-builder" id="logBuilder">
           <!-- Quick Scanned Products per Meal Type -->
           <div class="log-recipe-strip-block hidden" id="logScannedStripBlock">
             <div class="log-recipe-strip-head">
@@ -256,6 +257,7 @@
               <input type="text" id="aiInstructionInput" class="input-field" data-i18n-placeholder="aiTextFoodPlaceholder" placeholder="Skriv vad du åt (t.ex. 200 g kyckling, 1 banan)...">
               <button type="button" class="btn btn-primary" id="aiQuickTextBtn">
                 <svg class="svg-ico" id="aiQuickBtnIco" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.8L19.5 10l-5.6 1.2L12 17l-1.9-5.8L4.5 10l5.6-1.2L12 3z"/></svg>
+                <span class="ms-spinner hidden" id="aiQuickSpinner" aria-hidden="true"></span>
                 <span id="aiQuickBtnLabel" data-i18n="aiQuickAddBtn">Lägg till</span>
               </button>
             </div>
@@ -302,6 +304,10 @@
                 <input type="time" id="mealTimeInput" class="meal-time-input" aria-label="Klockslag">
               </label>
               <span class="confidence-pill" id="confidenceBadge">Våg</span>
+              <input type="checkbox" id="saveAsFavCheck" class="sr-only">
+              <button type="button" class="icon-circle-btn fav-star-btn" id="saveAsFavBtn" aria-pressed="false" aria-label="Spara som favorit" title="Spara som favorit">
+                <svg class="svg-ico-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+              </button>
             </div>
           </div>
 
@@ -326,25 +332,45 @@
           <div class="items-header">
             <span><span data-i18n="ingredientsLabel">Ingredienser</span><span class="review-total-grams" id="revTotalGrams"></span></span>
             <div class="items-header-actions">
-              <button type="button" class="text-btn" id="reviewAddRecipeBtn" data-i18n="addRecipeShort">+ Recept</button>
-              <button type="button" class="text-btn" id="reviewScanBarcodeBtn" data-i18n="addScanShort">+ Skanna</button>
               <button type="button" class="text-btn" id="addItemRowBtn" data-i18n="addRowShort">+ Rad</button>
             </div>
           </div>
           <div id="reviewItemsList" class="review-items"></div>
 
-          <!-- AI Re-calculate Box -->
+          <!-- Unified AI Adjust / Add Box -->
           <div class="recalc-box hidden" id="recalcBox">
             <div class="recalc-row">
-              <input type="text" id="recalcInput" class="input-field" data-i18n-placeholder="recalcPlaceholder" placeholder="Rättelse till AI (t.ex. +10 g smör)">
-              <button type="button" class="btn btn-secondary" id="recalcBtn" data-i18n="recalcBtn">Räkna om</button>
+              <input type="text" id="recalcInput" class="input-field" data-i18n-placeholder="recalcPlaceholder" placeholder="Lägg till eller ändra med AI (t.ex. +10 g smör, 1 banan)">
+              <button type="button" class="btn btn-secondary" id="recalcBtn">
+                <span class="ms-spinner hidden" id="recalcSpinner" aria-hidden="true"></span>
+                <span id="recalcBtnLabel" data-i18n="recalcBtn">Räkna om</span>
+              </button>
             </div>
           </div>
 
-          <label class="checkbox-row">
-            <input type="checkbox" id="saveAsFavCheck">
-            <span data-i18n="saveAsFavLabel">Spara även som 1-klicks favorit</span>
-          </label>
+          <!-- Meal Type Selector placed directly above Save Meal -->
+          <div class="meal-type-pills review-meal-types" id="mealTypePills">
+            <button type="button" class="type-pill" data-type="Frukost">
+              <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v4"/><path d="M4.93 10.93l1.41 1.41"/><path d="M2 18h2"/><path d="M20 18h2"/><path d="M19.07 10.93l-1.41 1.41"/><path d="M22 22H2"/><path d="M16 18a4 4 0 0 0-8 0"/></svg>
+              <span data-i18n="mealBreakfast">Frukost</span>
+            </button>
+            <button type="button" class="type-pill" data-type="Lunch">
+              <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="M4.93 4.93l1.41 1.41"/><path d="M17.66 17.66l1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="M6.34 17.66l-1.41 1.41"/><path d="M19.07 4.93l-1.41 1.41"/></svg>
+              <span data-i18n="mealLunch">Lunch</span>
+            </button>
+            <button type="button" class="type-pill" data-type="Mellanmål">
+              <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 8h1a4 4 0 1 1 0 8h-1"/><path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z"/><line x1="6" y1="2" x2="6" y2="4"/><line x1="10" y1="2" x2="10" y2="4"/><line x1="14" y1="2" x2="14" y2="4"/></svg>
+              <span data-i18n="mealSnack">Mellanmål</span>
+            </button>
+            <button type="button" class="type-pill" data-type="Middag">
+              <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2v0a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/></svg>
+              <span data-i18n="mealDinner">Middag</span>
+            </button>
+            <button type="button" class="type-pill" data-type="Kvällsmål">
+              <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+              <span data-i18n="mealSupper">Kvällsmål</span>
+            </button>
+          </div>
 
           <button type="button" class="btn btn-primary btn-full btn-lg" id="saveMealBtn">
             <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
@@ -574,7 +600,7 @@
       <section class="tab-panel" id="tabSettings" data-tab="settings">
         <header class="view-header">
           <h1 class="view-title" data-i18n="settingsTitle">Inställningar</h1>
-          <span class="version-pill">v4.3</span>
+          <span class="version-pill">v4.4</span>
         </header>
 
         <!-- SECTION 1: Användare & mål -->
@@ -705,6 +731,40 @@
             </div>
           </details>
         </div>
+
+        <!-- Apple Health (iOS Shortcut Live Burn) -->
+        <details class="card accordion" id="accAppleHealth">
+          <summary class="accordion-sum">
+            <span class="acc-title" data-i18n="healthAccTitle">Apple Hälsa (Genväg)</span>
+            <span class="acc-meta-wrap">
+              <span class="acc-status" id="accHealthStatus">Ej synkad idag</span>
+              <svg class="acc-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+            </span>
+          </summary>
+          <div class="accordion-body">
+            <label class="checkbox-row" style="margin-top:2px">
+              <input type="checkbox" id="useHealthTargetCheck">
+              <span data-i18n="healthUseTargetLabel">Beräkna dagens mål från Apple Hälsa (förbrukning + balans)</span>
+            </label>
+
+            <div class="recipe-meta-grid" style="margin-top:8px">
+              <div>
+                <label class="field-label" for="healthDeltaInput" style="margin-top:0" data-i18n="healthDeltaLabel">Kaloribalans mot förbrukning (kcal)</label>
+                <input type="number" inputmode="numeric" step="50" id="healthDeltaInput" class="input-field" placeholder="-300">
+              </div>
+              <div>
+                <label class="field-label" for="healthShortcutNameInput" style="margin-top:0" data-i18n="healthShortcutNameLabel">Namn på iPhone-genväg</label>
+                <input type="text" id="healthShortcutNameInput" class="input-field" placeholder="MacroScale Health">
+              </div>
+            </div>
+
+            <div class="btn-pair" style="margin-top:10px">
+              <button type="button" class="btn btn-primary btn-sm" id="runHealthShortcutBtn" data-i18n="healthRunShortcutBtn">Hämta från Apple Hälsa</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="copyHealthUrlBtn" data-i18n="healthCopyUrlBtn">Kopiera webbadress till Genväg</button>
+            </div>
+            <p class="helper-text" style="margin-top:10px" data-i18n="healthGuideText">1. Öppna appen Genvägar på iPhone → ny genväg "MacroScale Health". 2. Hämta dagens Aktiva kalorier + Vilokalorier från Hälsa. 3. Lägg till "Öppna URL" med adressen ovan (byt [Aktiv]/[Vila] till värdena). 4. Valfritt: automatisering kl 12, 17 och 20.</p>
+          </div>
+        </details>
 
         <!-- Gemini AI -->
         <details class="card accordion" id="accAi">
@@ -1043,28 +1103,42 @@
         </div>
       </div>
 
-      <div class="cam-hud-bottom">
-        <div class="cam-strip hidden" id="camStrip"></div>
-        <p class="cam-status-pill" id="camStatusText" data-i18n="camHint">Knäpp våg-steg eller tallrik i följd.</p>
-
-        <div class="cam-mode-dock" id="camModeDock">
-          <button type="button" class="cam-mode-pill active" data-cam-mode="food">
-            <svg class="svg-ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V6a2 2 0 0 1 2-2h2"/><path d="M4 16v2a2 2 0 0 0 2 2h2"/><path d="M16 4h2a2 2 0 0 1 2 2v2"/><path d="M16 20h2a2 2 0 0 0 2-2v-2"/><circle cx="12" cy="12" r="3"/></svg>
-            <span data-i18n="camModeFood">Skanna mat</span>
-          </button>
-          <button type="button" class="cam-mode-pill" data-cam-mode="barcode">
-            <svg class="svg-ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5v14M7 5v14M11 5v14M16 5v14M21 5v14"/></svg>
-            <span data-i18n="camModeBarcode">Streckkod</span>
-          </button>
-          <button type="button" class="cam-mode-pill" data-cam-mode="picadeli">
-            <svg class="svg-ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h18"/><path d="M4 12a8 8 0 0 0 16 0Z"/><path d="M12 4v3"/></svg>
-            <span data-i18n="camModePicadeli">Picadeli</span>
-          </button>
-          <button type="button" class="cam-mode-pill" data-cam-mode="gallery">
-            <svg class="svg-ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
-            <span data-i18n="camModeGallery">Galleri</span>
-          </button>
+        <div class="cam-favorites-overlay hidden" id="camFavoritesOverlay">
+          <div class="cam-favs-head">
+            <span data-i18n="camFavsTitle">Snabbval från favoriter</span>
+            <button type="button" class="cam-glass-circle" id="camFavsCloseBtn" aria-label="Stäng favoriter">
+              <svg class="svg-ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
+          </div>
+          <div class="cam-favs-list" id="camFavoritesList"></div>
         </div>
+
+        <div class="cam-hud-bottom">
+          <div class="cam-strip hidden" id="camStrip"></div>
+          <p class="cam-status-pill" id="camStatusText" data-i18n="camHint">Knäpp våg-steg eller tallrik i följd.</p>
+
+          <div class="cam-mode-dock" id="camModeDock">
+            <button type="button" class="cam-mode-pill active" data-cam-mode="food">
+              <svg class="svg-ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V6a2 2 0 0 1 2-2h2"/><path d="M4 16v2a2 2 0 0 0 2 2h2"/><path d="M16 4h2a2 2 0 0 1 2 2v2"/><path d="M16 20h2a2 2 0 0 0 2-2v-2"/><circle cx="12" cy="12" r="3"/></svg>
+              <span data-i18n="camModeFood">Skanna mat</span>
+            </button>
+            <button type="button" class="cam-mode-pill" data-cam-mode="barcode">
+              <svg class="svg-ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5v14M7 5v14M11 5v14M16 5v14M21 5v14"/></svg>
+              <span data-i18n="camModeBarcode">Streckkod</span>
+            </button>
+            <button type="button" class="cam-mode-pill" data-cam-mode="picadeli">
+              <svg class="svg-ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h18"/><path d="M4 12a8 8 0 0 0 16 0Z"/><path d="M12 4v3"/></svg>
+              <span data-i18n="camModePicadeli">Picadeli</span>
+            </button>
+            <button type="button" class="cam-mode-pill" data-cam-mode="gallery">
+              <svg class="svg-ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+              <span data-i18n="camModeGallery">Galleri</span>
+            </button>
+            <button type="button" class="cam-mode-pill" data-cam-mode="favorites">
+              <svg class="svg-ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+              <span data-i18n="camModeFavorites">Favoriter</span>
+            </button>
+          </div>
 
         <div class="cam-controls cam-shutter-row">
           <label id="camNativeFallbackBtn" for="cameraInput" class="cam-glass-pill">

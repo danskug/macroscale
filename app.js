@@ -22,6 +22,8 @@ import {
   getDayMode,
   getAllDayModes,
   setDayMode,
+  getDayHealth,
+  saveDayHealth,
   clearAllData,
   exportPayload,
   importBackup,
@@ -541,6 +543,35 @@ function computeEnergyCurveAt(hour, mealWaves) {
   return Math.min(1.0, energy);
 }
 
+function buildEnergyCurvePoints(startH, endH, mealWaves, steps, toX, baseY, plotH, extraHours = []) {
+  const spanH = endH - startH;
+  const hrs = [];
+  for (let i = 0; i <= steps; i++) {
+    hrs.push(startH + (spanH * i) / steps);
+  }
+  for (const mw of mealWaves) {
+    if (mw.h >= startH && mw.h <= endH) {
+      hrs.push(mw.h);
+      if (mw.h + 0.04 <= endH) hrs.push(mw.h + 0.04);
+      if (mw.h + 0.12 <= endH) hrs.push(mw.h + 0.12);
+    }
+  }
+  for (const eh of extraHours) {
+    if (Number.isFinite(eh) && eh >= startH && eh <= endH) hrs.push(eh);
+  }
+  hrs.sort((a, b) => a - b);
+  const uniq = [];
+  for (const h of hrs) {
+    if (uniq.length === 0 || Math.abs(h - uniq[uniq.length - 1]) > 0.002) {
+      uniq.push(h);
+    }
+  }
+  return uniq.map((h) => ({
+    x: toX(h),
+    y: baseY - computeEnergyCurveAt(h, mealWaves) * plotH,
+  }));
+}
+
 function renderEnergyTimeline(meals, dateKey) {
   const svg = document.getElementById("energyTimelineSvg");
   const statusEl = document.getElementById("timelineStatusPill");
@@ -552,8 +583,8 @@ function renderEnergyTimeline(meals, dateKey) {
   const w = 360;
   const padL = 12;
   const padR = 12;
-  const padT = 15;
-  const baseY = 56;
+  const padT = 20;
+  const baseY = 58;
   const plotH = baseY - padT;
   const plotW = w - padL - padR;
   const toX = (h) => padL + ((Math.min(endH, Math.max(startH, h)) - startH) / spanH) * plotW;
@@ -605,63 +636,35 @@ function renderEnergyTimeline(meals, dateKey) {
   out += `<line x1="${padL}" y1="${baseY}" x2="${w - padR}" y2="${baseY}" stroke="var(--border)" stroke-width="1"/>`;
 
   if (mealWaves.length > 0) {
-    const pts = [];
-    const steps = 42;
-    for (let i = 0; i <= steps; i++) {
-      const h = startH + (spanH * i) / steps;
-      const val = computeEnergyCurveAt(h, mealWaves);
-      const x = toX(h);
-      const y = baseY - val * plotH;
-      pts.push({ x, y });
-    }
+    const pts = buildEnergyCurvePoints(startH, endH, mealWaves, 48, toX, baseY, plotH, isToday ? [nowH] : []);
     const lineD = pts.map((p, idx) => `${idx === 0 ? "M" : "L"}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
     const areaD = `${lineD} L${pts[pts.length - 1].x.toFixed(1)},${baseY} L${pts[0].x.toFixed(1)},${baseY} Z`;
     out += `<path d="${areaD}" fill="url(#tlFillGrad)"/>`;
     out += `<path d="${lineD}" fill="none" stroke="var(--macro-protein)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`;
 
-    const mealPts = mealWaves.map((mw) => {
+    mealWaves.forEach((mw) => {
       const cx = toX(mw.h);
-      const cy = baseY - computeEnergyCurveAt(mw.h + 0.15, mealWaves) * plotH;
-      return { cx, cy, timeStr: mw.timeStr };
-    });
-
-    const placedLabels = [];
-    const hitsLabel = (x, y) => placedLabels.some((p) => Math.abs(p.x - x) < 32 && Math.abs(p.y - y) < 15);
-    const hitsDot = (x, y) => mealPts.some((d) => Math.abs(d.cx - x) < 15 && y >= d.cy - 4 && y <= d.cy + 8);
-    const collides = (x, y) => hitsLabel(x, y) || hitsDot(x, y);
-
-    mealPts.forEach((pt) => {
-      out += `<circle cx="${pt.cx.toFixed(1)}" cy="${pt.cy.toFixed(1)}" r="3.4" fill="var(--surface)" stroke="var(--macro-protein)" stroke-width="2"><title>${escapeHtml(pt.timeStr)}</title></circle>`;
-      const lx = Math.min(w - padR - 15, Math.max(padL + 15, pt.cx));
-      const yAbove = Math.max(10, pt.cy - 8);
-      const yBelow = pt.cy < baseY - 15 ? Math.min(baseY - 3, pt.cy + 13) : null;
-      let labelY = null;
-      if (!collides(lx, yAbove)) labelY = yAbove;
-      else if (yBelow !== null && !collides(lx, yBelow)) labelY = yBelow;
-
-      if (labelY !== null) {
-        placedLabels.push({ x: lx, y: labelY });
-        out += `<text class="tl-dot-lbl" x="${lx.toFixed(1)}" y="${labelY.toFixed(1)}" text-anchor="middle">${escapeHtml(pt.timeStr)}</text>`;
-      }
+      const cy = baseY - computeEnergyCurveAt(mw.h, mealWaves) * plotH;
+      out += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="3.4" fill="var(--surface)" stroke="var(--macro-protein)" stroke-width="2"><title>${escapeHtml(mw.timeStr)}</title></circle>`;
     });
   }
 
-  let nowBadgeX = null;
   if (isToday && nowH >= startH && nowH <= endH) {
     const nx = toX(nowH);
+    const nowY = baseY - computeEnergyCurveAt(nowH, mealWaves) * plotH;
     const nowText = t("timelineNowLbl");
     const bx = Math.min(w - padR - 15, Math.max(padL + 15, nx));
     const bw = Math.max(24, nowText.length * 6.2 + 10);
-    nowBadgeX = bx;
-    out += `<line class="tl-now-line" x1="${nx.toFixed(1)}" y1="${padT - 4}" x2="${nx.toFixed(1)}" y2="${baseY}"/>`;
-    out += `<rect class="tl-now-badge" x="${(bx - bw / 2).toFixed(1)}" y="${(baseY + 3).toFixed(1)}" width="${bw.toFixed(1)}" height="14" rx="5" ry="5"/>`;
-    out += `<text class="tl-now-lbl" x="${bx.toFixed(1)}" y="${(baseY + 12.8).toFixed(1)}" text-anchor="middle">${escapeHtml(nowText)}</text>`;
+    out += `<line class="tl-now-line" x1="${nx.toFixed(1)}" y1="16" x2="${nx.toFixed(1)}" y2="${baseY}"/>`;
+    out += `<rect class="tl-now-badge" x="${(bx - bw / 2).toFixed(1)}" y="2" width="${bw.toFixed(1)}" height="13" rx="5" ry="5"/>`;
+    out += `<text class="tl-now-lbl" x="${bx.toFixed(1)}" y="11.2" text-anchor="middle">${escapeHtml(nowText)}</text>`;
+    out += `<circle class="tl-now-pulse" cx="${nx.toFixed(1)}" cy="${nowY.toFixed(1)}" r="5.5"/>`;
+    out += `<circle class="tl-now-dot" cx="${nx.toFixed(1)}" cy="${nowY.toFixed(1)}" r="3"/>`;
   }
 
   [6, 12, 18, 23].forEach((h) => {
     const hx = toX(h);
-    if (nowBadgeX !== null && Math.abs(hx - nowBadgeX) < 26) return;
-    out += `<text class="tl-axis-lbl" x="${hx.toFixed(1)}" y="${baseY + 13}" text-anchor="${h === 6 ? "start" : h === 23 ? "end" : "middle"}">${String(h).padStart(2, "0")}:00</text>`;
+    out += `<text class="tl-axis-lbl" x="${hx.toFixed(1)}" y="${baseY + 13}" text-anchor="${h === 6 ? "start" : h === 23 ? "end" : "middle"}">${String(h).padStart(2, "0")}</text>`;
   });
 
   svg.innerHTML = out;
@@ -791,11 +794,15 @@ async function runDailyCoach() {
   const ctx = state.coachContext;
   const btn = document.getElementById("coachRefreshBtn");
   const btnLbl = document.getElementById("coachBtnLabel");
+  const btnIco = document.getElementById("coachBtnIco");
+  const spinner = document.getElementById("coachSpinner");
   if (!ctx || !btn || btn.disabled) return;
   const settings = getSettings();
   if (!settings.apiKey) return;
 
   btn.disabled = true;
+  btnIco?.classList.add("hidden");
+  spinner?.classList.remove("hidden");
   if (btnLbl) btnLbl.textContent = t("coachLoadingBtn");
   try {
     const [favorites, recipes] = await Promise.all([getFavorites(), getRecipes()]);
@@ -829,6 +836,52 @@ async function runDailyCoach() {
     if (btnLbl) btnLbl.textContent = t("coachAskBtn");
   } finally {
     btn.disabled = false;
+    spinner?.classList.add("hidden");
+    btnIco?.classList.remove("hidden");
+  }
+}
+
+function getEffectiveDayTargets(dateKey, dayMode, settings = getSettings()) {
+  const base = dayMode === "training" ? settings.trainingTargets : settings.restTargets;
+  const health = getDayHealth(dateKey);
+  if (health && health.totalBurn > 0 && settings.useHealthTarget !== false) {
+    const delta = Number.isFinite(Number(settings.healthDeltaKcal)) ? Number(settings.healthDeltaKcal) : -300;
+    return {
+      ...base,
+      kcal: Math.max(1200, Math.round(health.totalBurn + delta)),
+      _health: health,
+    };
+  }
+  return { ...base, _health: health };
+}
+
+function handleHealthUrlParams() {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const activeRaw = params.get("activeKcal") ?? params.get("active");
+    const restRaw = params.get("restingKcal") ?? params.get("resting") ?? params.get("basal");
+    const totalRaw = params.get("totalKcal") ?? params.get("total");
+    if (activeRaw === null && restRaw === null && totalRaw === null) return;
+
+    const active = Math.max(0, Number(activeRaw) || 0);
+    const resting = Math.max(0, Number(restRaw) || 0);
+    const total = Math.max(0, Number(totalRaw) || 0);
+    const totalBurn = active > 0 || resting > 0 ? Math.round(active + resting) : Math.round(total);
+    if (!(totalBurn > 0)) return;
+
+    const rawDate = (params.get("date") || "").trim();
+    const dateKey = /^\d{4}-\d{2}-\d{2}$/.test(rawDate) ? rawDate : toDateKey(new Date());
+    saveDayHealth(dateKey, {
+      activeKcal: Math.round(active),
+      restingKcal: Math.round(resting),
+      totalBurn,
+      updatedAt: Date.now(),
+    });
+    state.selectedDate = dateKey;
+    window.history.replaceState(null, "", window.location.pathname + window.location.hash);
+    showToast(t("healthUpdatedToast", { kcal: totalBurn }));
+  } catch {
+    // ignore malformed URL params
   }
 }
 
@@ -836,7 +889,7 @@ async function runDailyCoach() {
 async function renderToday() {
   const settings = getSettings();
   state.dayMode = await getDayMode(state.selectedDate);
-  const targets = state.dayMode === "training" ? settings.trainingTargets : settings.restTargets;
+  const targets = getEffectiveDayTargets(state.selectedDate, state.dayMode, settings);
   const meals = await getMealsByDate(state.selectedDate);
 
   updateTodayHeader(state.selectedDate);
@@ -876,6 +929,14 @@ async function renderToday() {
   remEl.classList.toggle("is-over", isOver);
   document.querySelector(".ring-wrap")?.classList.toggle("is-over", isOver);
 
+  const burnPill = document.getElementById("healthBurnPill");
+  const burnTxt = document.getElementById("healthBurnText");
+  if (burnPill && burnTxt) {
+    const burnVal = Math.round(targets._health?.totalBurn || 0);
+    burnPill.classList.toggle("hidden", !(burnVal > 0));
+    if (burnVal > 0) burnTxt.textContent = t("healthBurnBadge", { kcal: burnVal });
+  }
+
   // SVG circle r = 52 -> circumference = 326.73
   const circ = 326.73;
   const ratio = Math.min(1, Math.max(0, kcalDone / Math.max(1, targets.kcal)));
@@ -884,12 +945,11 @@ async function renderToday() {
   ring.style.stroke = isOver ? "var(--rose)" : "var(--emerald)";
 
   // Integrated 4 Colored Macro Rings (r = 22 -> circumference = 138.23)
-  const setMacroRing = (ringId, numId, valId, cur, tgt) => {
+  const setMacroRing = (ringId, _numId, valId, cur, tgt) => {
     const ringEl = document.getElementById(ringId);
-    const numEl = document.getElementById(numId);
     const valEl = document.getElementById(valId);
     const pct = Math.round((cur / Math.max(1, tgt)) * 100);
-    if (numEl) numEl.textContent = `${pct}%`;
+    if (ringEl) ringEl.closest(".macro-ring-wrap")?.setAttribute("title", `${pct}%`);
     if (valEl) valEl.textContent = `${Math.round(cur)}/${Math.round(tgt)}g`;
     if (ringEl) {
       const ratioM = Math.min(1, Math.max(0, cur / Math.max(1, tgt)));
@@ -903,25 +963,6 @@ async function renderToday() {
 
   renderEnergyTimeline(meals, state.selectedDate);
   await renderCoachCard({ dateKey: state.selectedDate, meals, totals, targets, settings });
-
-  // Favorites quick strip
-  const favs = await getFavorites();
-  const favBlock = document.getElementById("favoritesStripBlock");
-  const favStrip = document.getElementById("favoritesStrip");
-  if (favs.length === 0) {
-    favBlock.classList.add("hidden");
-  } else {
-    favBlock.classList.remove("hidden");
-    favStrip.innerHTML = favs
-      .map(
-        (f) => `
-      <button type="button" class="fav-chip" data-fav-id="${escapeHtml(f.id)}">
-        <span class="fav-chip-title">+ ${escapeHtml(f.title)}</span>
-        <span class="fav-chip-meta">${Math.round(f.totals.kcal)} kcal</span>
-      </button>`
-      )
-      .join("");
-  }
 
   // Quiet Expandable 1-Row Meal Cards
   const listEl = document.getElementById("todayMealsList");
@@ -1436,9 +1477,19 @@ function updateLogActionsVisibility() {
   }
 }
 
+function syncLogBuilderCompactState() {
+  const builder = document.getElementById("logBuilder");
+  const compactBar = document.getElementById("logCompactAddBar");
+  const hasMeal = Boolean(state.reviewItems && state.reviewItems.length > 0);
+  const compact = hasMeal && !hasAnyBucketContent();
+  if (builder) builder.classList.toggle("is-compact", compact);
+  if (compactBar) compactBar.classList.toggle("hidden", !compact);
+}
+
 function renderBuckets() {
   const aiSec = document.getElementById("aiBucketsSection");
   if (aiSec) aiSec.classList.toggle("hidden", !hasAnyBucketContent());
+  syncLogBuilderCompactState();
 
   const container = document.getElementById("logBucketsList");
   const multi = state.buckets.length > 1;
@@ -1757,6 +1808,7 @@ function renderReviewCard() {
     .join("");
 
   updateReviewTotalsOnly();
+  syncLogBuilderCompactState();
 }
 
 async function handleImageFiles(fileList, target = "bucket", bucketId = null) {
@@ -1845,11 +1897,13 @@ async function runAiAnalysis(isRecalc = false, { replaceExisting = false } = {})
   const recalcBtn = document.getElementById("recalcBtn");
   const statusBar = document.getElementById("aiStatusBar");
   const statusText = document.getElementById("aiStatusText");
+  const recalcSpin = document.getElementById("recalcSpinner");
   activeAiAbortController = new AbortController();
   state.isAnalyzing = true;
   analyzeBtn.disabled = true;
   if (replaceBtn) replaceBtn.disabled = true;
   recalcBtn.disabled = true;
+  if (isRecalc) recalcSpin?.classList.remove("hidden");
   const waitText = isRecalc
     ? t("analyzingWait")
     : nonEmptyBuckets.length > 1
@@ -1980,6 +2034,7 @@ async function runAiAnalysis(isRecalc = false, { replaceExisting = false } = {})
     analyzeBtn.disabled = false;
     if (replaceBtn) replaceBtn.disabled = false;
     recalcBtn.disabled = false;
+    document.getElementById("recalcSpinner")?.classList.add("hidden");
     analyzeBtn.classList.remove("btn-working");
     replaceBtn?.classList.remove("btn-working");
     statusBar?.classList.add("hidden");
@@ -2008,7 +2063,10 @@ function resetLogDraft() {
   const instrEl = document.getElementById("aiInstructionInput");
   if (instrEl) instrEl.value = "";
   document.getElementById("saveAsFavCheck").checked = false;
+  document.getElementById("saveAsFavBtn")?.classList.remove("is-active");
+  document.getElementById("saveAsFavBtn")?.setAttribute("aria-pressed", "false");
   document.getElementById("analyzeErrorBox").classList.add("hidden");
+  syncLogBuilderCompactState();
 }
 
 // ---------- Week View & Charts ----------
@@ -2039,20 +2097,14 @@ function buildMiniTimelineSvg(dayMeals) {
     return { h: parseMealHourFloat(m), dur, amp };
   });
 
-  const pts = [];
-  const steps = 34;
-  for (let i = 0; i <= steps; i++) {
-    const h = startH + (spanH * i) / steps;
-    const val = computeEnergyCurveAt(h, waves);
-    pts.push({ x: toX(h), y: baseY - val * plotH });
-  }
+  const pts = buildEnergyCurvePoints(startH, endH, waves, 36, toX, baseY, plotH);
   const lineD = pts.map((p, idx) => `${idx === 0 ? "M" : "L"}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
   const areaD = `${lineD} L${pts[pts.length - 1].x.toFixed(1)},${baseY} L${pts[0].x.toFixed(1)},${baseY} Z`;
 
   let dots = "";
   waves.forEach((mw) => {
     const cx = toX(mw.h);
-    const cy = baseY - computeEnergyCurveAt(mw.h + 0.15, waves) * plotH;
+    const cy = baseY - computeEnergyCurveAt(mw.h, waves) * plotH;
     dots += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="2.2" fill="var(--surface-2)" stroke="var(--macro-protein)" stroke-width="1.5"/>`;
   });
 
@@ -2088,7 +2140,7 @@ async function renderWeekTab() {
   const daily = dateKeys.map((dk) => {
     const list = byDate[dk];
     const mode = dayModes[dk] || "rest";
-    const tgt = mode === "training" ? settings.trainingTargets : settings.restTargets;
+    const tgt = getEffectiveDayTargets(dk, mode, settings);
     const sum = list.reduce(
       (a, m) => {
         a.kcal += m.totals?.kcal || 0;
@@ -2169,11 +2221,7 @@ async function renderWeekTab() {
       const dt = new Date(y, mo - 1, da);
       const weekday = dt.toLocaleDateString(loc, { weekday: "short" });
       const dateStr = `${weekday} ${formatDDMM(d.dk)}`;
-      const tgtKcal = Math.max(1, d.tgt?.kcal || settings.restTargets.kcal || 2275);
-      const pct = Math.min(100, Math.round((d.kcal / tgtKcal) * 100));
-      const isOver = d.kcal > tgtKcal * 1.05;
       const modeLbl = d.mode === "training" ? t("modeTraining") : t("modeRest");
-
       return `
       <div class="week-day-card${d.count === 0 ? " is-empty" : ""}">
         <div class="wdc-top">
@@ -2187,7 +2235,6 @@ async function renderWeekTab() {
           </div>
         </div>
         ${d.count > 0 ? `
-        <div class="wdc-bar-track"><div class="wdc-bar-fill${isOver ? " is-over" : ""}" style="width:${pct}%"></div></div>
         <div class="wdc-timeline-wrap">
           ${buildMiniTimelineSvg(d.meals)}
           <span class="wdc-meals-tag">${d.count} ${escapeHtml(t("weekMealsUnit"))}</span>
@@ -2350,6 +2397,20 @@ async function renderSettingsTab() {
     ? (s.lastDriveSync ? t("driveSynced") : t("driveReady"))
     : t("driveNotLinked");
 
+  const todayHealth = getDayHealth(toDateKey(new Date()));
+  const healthStatusEl = document.getElementById("accHealthStatus");
+  if (healthStatusEl) {
+    healthStatusEl.textContent = todayHealth?.totalBurn > 0
+      ? `${Math.round(todayHealth.totalBurn)} kcal`
+      : t("healthAccNotSet");
+  }
+  const useHealthEl = document.getElementById("useHealthTargetCheck");
+  if (useHealthEl) useHealthEl.checked = s.useHealthTarget !== false;
+  const deltaHealthEl = document.getElementById("healthDeltaInput");
+  if (deltaHealthEl) deltaHealthEl.value = Number.isFinite(Number(s.healthDeltaKcal)) ? s.healthDeltaKcal : -300;
+  const scNameEl = document.getElementById("healthShortcutNameInput");
+  if (scNameEl) scNameEl.value = s.healthShortcutName || "MacroScale Health";
+
   updateDriveStatusLabels(s);
 
   document.getElementById("restProtein").value = s.restTargets.protein;
@@ -2422,8 +2483,9 @@ function renderFeedbackList() {
   const listEl = document.getElementById("feedbackList");
   if (!listEl) return;
   const items = getFeedbackItems();
-  const openItems = items.filter((it) => it.status !== "done");
-  const archivedItems = items.filter((it) => it.status === "done");
+  const isArch = (it) => it.status === "done" || it.status === "archived";
+  const openItems = items.filter((it) => !isArch(it));
+  const archivedItems = items.filter(isArch);
 
   if (openItems.length === 0 && archivedItems.length === 0) {
     listEl.innerHTML = `<p class="helper-text">${escapeHtml(t("feedbackEmpty"))}</p>`;
@@ -3475,6 +3537,21 @@ async function commitBarcodeAmount(actionMode = "add") {
   const ctx = state.barcodeAmountContext;
   if (!ctx) return;
   const { prod, target, bucketId, mode } = ctx;
+  if (actionMode === "weigh-ai") {
+    const useBucketId = bucketId || state.activeBucketId || state.buckets[0]?.id;
+    recordRecentBarcode(prod, {
+      amountMode: "g",
+      amountValue: "",
+      mealType: target === "bucket" ? state.mealType : undefined,
+    });
+    const b = getBucketById(useBucketId);
+    b.scannedProducts.push({ ...prod, amountMode: "g", amountValue: "" });
+    renderBuckets();
+    renderLogScannedStrip();
+    closeBarcodeAmountModal();
+    showToast(t("addedToAiWeighToast", { name: prod.name }));
+    return;
+  }
   const valNum = Number(ctx.amount);
   if (!(valNum > 0)) {
     showToast(t("amountGtZero"));
@@ -3530,13 +3607,6 @@ async function commitBarcodeAmount(actionMode = "add") {
     renderRecipeItemsList();
     closeBarcodeAmountModal();
     showToast(t("addedItemToast", { name: prod.name }));
-  } else if (actionMode === "weigh-ai") {
-    const b = getBucketById(bucketId);
-    b.scannedProducts.push({ ...prod, amountMode: "g", amountValue: "" });
-    renderBuckets();
-    renderLogScannedStrip();
-    closeBarcodeAmountModal();
-    showToast(t("addedToAiWeighToast", { name: prod.name }));
   } else {
     const item = productToItem(prod, grams);
     addItemsToLiveMeal([item], {
@@ -3649,15 +3719,43 @@ function syncCamModePills() {
   const isBucket = state.cameraTarget === "bucket";
   dock.classList.toggle("hidden", !isBucket);
   if (!isBucket) return;
+  const isFavs = Boolean(state.camFavoritesOpen);
   const isPicadeli = Boolean(getActiveBucket().picadeliMode);
   dock.querySelectorAll("[data-cam-mode]").forEach((btn) => {
     const m = btn.dataset.camMode;
-    btn.classList.toggle("active", isPicadeli ? m === "picadeli" : m === "food");
+    btn.classList.toggle(
+      "active",
+      isFavs ? m === "favorites" : isPicadeli ? m === "picadeli" : m === "food"
+    );
   });
   const statusEl = document.getElementById("camStatusText");
-  if (statusEl && camStream) {
+  if (statusEl && camStream && !isFavs) {
     statusEl.textContent = isPicadeli ? t("camPicadeliReady") : t("camReady");
   }
+}
+
+async function renderCameraFavoritesOverlay() {
+  const listEl = document.getElementById("camFavoritesList");
+  if (!listEl) return;
+  const favs = await getFavorites();
+  if (favs.length === 0) {
+    listEl.innerHTML = `<p class="helper-text" style="color:rgba(255,255,255,0.75);text-align:center;margin:20px 10px">${escapeHtml(t("camFavsEmpty"))}</p>`;
+    return;
+  }
+  listEl.innerHTML = favs
+    .map(
+      (f) => `
+    <div class="cam-fav-row">
+      <button type="button" class="cam-fav-pick" data-cam-fav-add="${escapeHtml(f.id)}">
+        <strong>${escapeHtml(f.title)}</strong>
+        <span class="cam-fav-meta"><span>${Math.round(f.totals?.kcal || 0)} kcal</span> ${macroBadge("protein", `${round1(f.totals?.protein || 0)} g`)}</span>
+      </button>
+      <button type="button" class="cam-fav-quick-btn" data-cam-fav-log="${escapeHtml(f.id)}" title="${escapeHtml(t("camFavLogNowTitle"))}" aria-label="${escapeHtml(t("camFavLogNowTitle"))}">
+        <svg class="svg-ico-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+      </button>
+    </div>`
+    )
+    .join("");
 }
 
 function renderCamStrip() {
@@ -3720,6 +3818,8 @@ async function openCameraModal(target = "bucket", bucketId = null) {
   fallbackBtn.className = "cam-glass-pill";
   shutterBtn.classList.remove("hidden");
   modal.classList.remove("hidden");
+  state.camFavoritesOpen = false;
+  document.getElementById("camFavoritesOverlay")?.classList.add("hidden");
   renderCamStrip();
   syncCamModePills();
 
@@ -3791,6 +3891,8 @@ async function closeCameraModal(commit = false) {
     vid.classList.remove("is-ready");
     vid.srcObject = null;
   }
+  state.camFavoritesOpen = false;
+  document.getElementById("camFavoritesOverlay")?.classList.add("hidden");
   document.getElementById("cameraModal").classList.add("hidden");
 
   if (state.cameraTarget === "recipe") {
@@ -4384,29 +4486,13 @@ function initEvents() {
     renderToday();
   });
 
-  // Quick favorites on Today
-  document.getElementById("favoritesStrip").addEventListener("click", async (e) => {
-    const chip = e.target.closest("[data-fav-id]");
-    if (!chip) return;
-    const favs = await getFavorites();
-    const fav = favs.find((f) => f.id === chip.dataset.favId);
-    if (!fav) return;
-    const now = new Date();
-    const meal = {
-      id: uid(),
-      dateKey: state.selectedDate,
-      createdAt: Date.now(),
-      timeStr: now.toLocaleTimeString(getLocale(), { hour: "2-digit", minute: "2-digit" }),
-      mealType: guessMealTypeByHour(),
-      title: fav.title,
-      items: structuredClone(fav.items),
-      totals: structuredClone(fav.totals),
-      thumbnails: fav.thumbnails || [],
-    };
-    await saveMeal(meal);
-    await saveFavorite({ ...fav, useCount: (fav.useCount || 0) + 1 });
-    renderToday();
-    showToast(t("loggedItem", { title: fav.title }));
+  document.getElementById("healthBurnPill")?.addEventListener("click", () => {
+    switchTab("settings");
+    const acc = document.getElementById("accAppleHealth");
+    if (acc) {
+      acc.open = true;
+      setTimeout(() => acc.scrollIntoView({ behavior: "smooth", block: "center" }), 60);
+    }
   });
 
   // Expandable quiet meal cards & actions
@@ -4508,9 +4594,21 @@ function initEvents() {
     renderLogTab();
   });
 
-  // Quick Recipes in Logga + Staged Recipe Portions + Picker Modal
+  // Quick Recipes in Logga + Compact Meal Bar + Picker Modal
   document.getElementById("openRecipePickerBtn").addEventListener("click", () => openRecipePicker("log"));
-  document.getElementById("reviewAddRecipeBtn").addEventListener("click", () => openRecipePicker("review"));
+  document.getElementById("logCompactCamBtn")?.addEventListener("click", () => openCameraModal("bucket"));
+  document.getElementById("logCompactScanBtn")?.addEventListener("click", () => {
+    unlockScanAudio();
+    openBarcodeModal("bucket");
+  });
+  document.getElementById("logCompactRecipeBtn")?.addEventListener("click", () => openRecipePicker("review"));
+  document.getElementById("saveAsFavBtn")?.addEventListener("click", (e) => {
+    const chk = document.getElementById("saveAsFavCheck");
+    if (!chk) return;
+    chk.checked = !chk.checked;
+    e.currentTarget.classList.toggle("is-active", chk.checked);
+    e.currentTarget.setAttribute("aria-pressed", chk.checked ? "true" : "false");
+  });
   document.getElementById("recipePickerCloseBtn").addEventListener("click", closeRecipePicker);
   document.getElementById("recipePickerModal").addEventListener("click", (e) => {
     if (e.target.id === "recipePickerModal") closeRecipePicker();
@@ -4556,9 +4654,13 @@ function initEvents() {
     }
     const btn = document.getElementById("aiQuickTextBtn");
     const btnLbl = document.getElementById("aiQuickBtnLabel");
+    const btnIco = document.getElementById("aiQuickBtnIco");
+    const quickSpin = document.getElementById("aiQuickSpinner");
     activeAiAbortController = new AbortController();
     btn.disabled = true;
     btn.classList.add("btn-working");
+    btnIco?.classList.add("hidden");
+    quickSpin?.classList.remove("hidden");
     inp.disabled = true;
     if (btnLbl) btnLbl.textContent = t("aiWorkingBtn");
     try {
@@ -4593,6 +4695,8 @@ function initEvents() {
       activeAiAbortController = null;
       btn.disabled = false;
       btn.classList.remove("btn-working");
+      quickSpin?.classList.add("hidden");
+      btnIco?.classList.remove("hidden");
       inp.disabled = false;
       if (btnLbl) btnLbl.textContent = t("aiQuickAddBtn");
     }
@@ -4624,6 +4728,16 @@ function initEvents() {
     const btn = e.target.closest("[data-cam-mode]");
     if (!btn) return;
     const mode = btn.dataset.camMode;
+    if (mode === "favorites") {
+      state.camFavoritesOpen = !state.camFavoritesOpen;
+      const ov = document.getElementById("camFavoritesOverlay");
+      ov?.classList.toggle("hidden", !state.camFavoritesOpen);
+      if (state.camFavoritesOpen) await renderCameraFavoritesOverlay();
+      syncCamModePills();
+      return;
+    }
+    state.camFavoritesOpen = false;
+    document.getElementById("camFavoritesOverlay")?.classList.add("hidden");
     if (mode === "food") {
       getActiveBucket().picadeliMode = false;
       syncCamModePills();
@@ -4637,6 +4751,52 @@ function initEvents() {
       document.getElementById("logGalleryInput").click();
       closeCameraModal(false);
     }
+  });
+  document.getElementById("camFavsCloseBtn")?.addEventListener("click", () => {
+    state.camFavoritesOpen = false;
+    document.getElementById("camFavoritesOverlay")?.classList.add("hidden");
+    syncCamModePills();
+  });
+  document.getElementById("camFavoritesList")?.addEventListener("click", async (e) => {
+    const logBtn = e.target.closest("[data-cam-fav-log]");
+    if (logBtn) {
+      const favs = await getFavorites();
+      const fav = favs.find((f) => f.id === logBtn.dataset.camFavLog);
+      if (!fav) return;
+      const now = new Date();
+      const meal = {
+        id: uid(),
+        dateKey: state.selectedDate,
+        createdAt: Date.now(),
+        timeStr: now.toLocaleTimeString(getLocale(), { hour: "2-digit", minute: "2-digit" }),
+        mealType: state.mealType || guessMealTypeByHour(),
+        title: fav.title,
+        items: structuredClone(fav.items || []),
+        totals: structuredClone(fav.totals || { kcal: 0, protein: 0, carbs: 0, fat: 0, fiber: 0 }),
+        thumbnails: fav.thumbnails || [],
+      };
+      await saveMeal(meal);
+      await saveFavorite({ ...fav, useCount: (fav.useCount || 0) + 1 });
+      await closeCameraModal(false);
+      switchTab("today");
+      showToast(t("loggedItem", { title: fav.title }));
+      return;
+    }
+    const pickBtn = e.target.closest("[data-cam-fav-add]");
+    if (!pickBtn) return;
+    const favs = await getFavorites();
+    const fav = favs.find((f) => f.id === pickBtn.dataset.camFavAdd);
+    if (!fav) return;
+    addItemsToLiveMeal(structuredClone(fav.items || []), {
+      titleHint: fav.title,
+      scaleSummary: t("favBtn"),
+      confidence: t("confidenceHigh"),
+      thumbUrl: fav.thumbnails?.[0] || "",
+    });
+    await saveFavorite({ ...fav, useCount: (fav.useCount || 0) + 1 });
+    await closeCameraModal(false);
+    switchTab("log");
+    showToast(t("addedItemToast", { name: fav.title }));
   });
   document.getElementById("cameraModal").addEventListener("click", (e) => {
     if (e.target.id === "cameraModal") closeCameraModal(false);
@@ -4853,10 +5013,6 @@ function initEvents() {
   });
 
   // Barcode scanner controls
-  document.getElementById("reviewScanBarcodeBtn").addEventListener("click", () => {
-    unlockScanAudio();
-    openBarcodeModal("review");
-  });
   document.getElementById("barcodeCloseBtn").addEventListener("click", closeBarcodeModal);
   document.getElementById("barcodeSnapAiBtn").addEventListener("click", snapBarcodeWithAi);
   document.getElementById("barcodePhotoProductBtn").addEventListener("click", () => {
@@ -5696,6 +5852,38 @@ function initEvents() {
     showToast(enabled ? t("debugSyncPhotosOnToast") : t("debugSyncPhotosOffToast"));
   });
 
+  document.getElementById("useHealthTargetCheck")?.addEventListener("change", (e) => {
+    const cur = getSettings();
+    saveSettings({ ...cur, useHealthTarget: Boolean(e.target.checked) });
+    renderToday();
+  });
+  document.getElementById("healthDeltaInput")?.addEventListener("change", (e) => {
+    const cur = getSettings();
+    const val = Math.round(Number(e.target.value));
+    saveSettings({ ...cur, healthDeltaKcal: Number.isFinite(val) ? val : -300 });
+    renderToday();
+  });
+  document.getElementById("healthShortcutNameInput")?.addEventListener("change", (e) => {
+    const cur = getSettings();
+    const nm = e.target.value.trim() || "MacroScale Health";
+    saveSettings({ ...cur, healthShortcutName: nm });
+  });
+  document.getElementById("runHealthShortcutBtn")?.addEventListener("click", () => {
+    const s = getSettings();
+    const name = s.healthShortcutName || "MacroScale Health";
+    window.location.href = `shortcuts://run-shortcut?name=${encodeURIComponent(name)}`;
+  });
+  document.getElementById("copyHealthUrlBtn")?.addEventListener("click", async () => {
+    const base = `${window.location.origin}${window.location.pathname}`;
+    const tpl = `${base}?activeKcal=[Aktiv]&restingKcal=[Vila]`;
+    try {
+      await navigator.clipboard.writeText(tpl);
+      showToast(t("healthUrlCopiedToast"));
+    } catch {
+      showToast(tpl);
+    }
+  });
+
   const handleAccentChange = (settingKey, hex) => {
     if (!/^#[0-9a-fA-F]{6}$/.test(hex)) return;
     const cur = getSettings();
@@ -6072,6 +6260,7 @@ if ("serviceWorker" in navigator) {
     // ignore unsupported orientation lock
   }
   await ensureExampleRecipe();
+  handleHealthUrlParams();
   initEvents();
   renderToday();
   loadPicadeliCatalog().then(() => {
