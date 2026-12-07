@@ -863,9 +863,10 @@ function handleHealthUrlParams() {
     const totalRaw = params.get("totalKcal") ?? params.get("total");
     if (activeRaw === null && restRaw === null && totalRaw === null) return;
 
-    const active = Math.max(0, Number(activeRaw) || 0);
-    const resting = Math.max(0, Number(restRaw) || 0);
-    const total = Math.max(0, Number(totalRaw) || 0);
+    const parseLocaleNum = (v) => Math.max(0, Number(String(v ?? "").replace(/\s+/g, "").replace(",", ".")) || 0);
+    const active = parseLocaleNum(activeRaw);
+    const resting = parseLocaleNum(restRaw);
+    const total = parseLocaleNum(totalRaw);
     const totalBurn = active > 0 || resting > 0 ? Math.round(active + resting) : Math.round(total);
     if (!(totalBurn > 0)) return;
 
