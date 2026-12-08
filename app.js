@@ -536,8 +536,11 @@ function computeEnergyCurveAt(hour, mealWaves) {
   let energy = 0;
   for (const mw of mealWaves) {
     const dt = hour - mw.h;
-    if (dt < -0.25 || dt > mw.dur * 1.4) continue;
-    const norm = dt < 0 ? 1 + dt / 0.25 : dt < 0.5 ? dt / 0.5 : Math.exp(-Math.pow((dt - 0.5) / (mw.dur * 0.62), 1.65));
+    if (dt <= 0 || dt > mw.dur * 1.4) continue;
+    const norm =
+      dt < 0.5
+        ? Math.sin((dt / 0.5) * (Math.PI / 2))
+        : Math.exp(-Math.pow((dt - 0.5) / (mw.dur * 0.62), 1.65));
     energy += mw.amp * Math.max(0, norm);
   }
   return Math.min(1.0, energy);
@@ -550,10 +553,9 @@ function buildEnergyCurvePoints(startH, endH, mealWaves, steps, toX, baseY, plot
     hrs.push(startH + (spanH * i) / steps);
   }
   for (const mw of mealWaves) {
-    if (mw.h >= startH && mw.h <= endH) {
-      hrs.push(mw.h);
-      if (mw.h + 0.04 <= endH) hrs.push(mw.h + 0.04);
-      if (mw.h + 0.12 <= endH) hrs.push(mw.h + 0.12);
+    for (const off of [0, 0.15, 0.32, 0.5]) {
+      const tH = mw.h + off;
+      if (tH >= startH && tH <= endH) hrs.push(tH);
     }
   }
   for (const eh of extraHours) {
@@ -643,8 +645,9 @@ function renderEnergyTimeline(meals, dateKey) {
     out += `<path d="${lineD}" fill="none" stroke="var(--macro-protein)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`;
 
     mealWaves.forEach((mw) => {
-      const cx = toX(mw.h);
-      const cy = baseY - computeEnergyCurveAt(mw.h, mealWaves) * plotH;
+      const hClamped = Math.min(endH, Math.max(startH, mw.h));
+      const cx = toX(hClamped);
+      const cy = baseY - computeEnergyCurveAt(hClamped, mealWaves) * plotH;
       out += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="3.4" fill="var(--surface)" stroke="var(--macro-protein)" stroke-width="2"><title>${escapeHtml(mw.timeStr)}</title></circle>`;
     });
   }
@@ -2149,8 +2152,9 @@ function buildMiniTimelineSvg(dayMeals) {
 
   let dots = "";
   waves.forEach((mw) => {
-    const cx = toX(mw.h);
-    const cy = baseY - computeEnergyCurveAt(mw.h, waves) * plotH;
+    const hClamped = Math.min(endH, Math.max(startH, mw.h));
+    const cx = toX(hClamped);
+    const cy = baseY - computeEnergyCurveAt(hClamped, waves) * plotH;
     dots += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="2.2" fill="var(--surface-2)" stroke="var(--macro-protein)" stroke-width="1.5"/>`;
   });
 
