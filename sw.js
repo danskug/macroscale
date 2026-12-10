@@ -1,5 +1,5 @@
 // Copyright (c) 2026 Daniel Granström. All rights reserved.
-const CACHE_NAME = "macroscale-v39";
+const CACHE_NAME = "macroscale-v40";
 const IMG_CACHE_NAME = "macroscale-img-cache-v1";
 const FONT_CACHE_NAME = "macroscale-font-cache-v1";
 const APP_SHELL = [

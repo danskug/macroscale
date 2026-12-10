@@ -2470,8 +2470,8 @@ code {
 
 .cam-mode-dock {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 3px;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
   width: 100%;
   padding: 4px;
   border-radius: 18px;
@@ -2487,12 +2487,12 @@ code {
   background: transparent;
   color: #fff;
   border-radius: 13px;
-  padding: 7px 2px;
+  padding: 7px 4px;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 3px;
-  font-size: 9.5px;
+  font-size: 10.5px;
   font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
@@ -3840,12 +3840,6 @@ code {
   flex-shrink: 0;
 }
 
-.ai-buckets-section {
-  margin-top: 10px;
-  padding-top: 10px;
-  border-top: 0.5px solid var(--border);
-}
-
 .stepper-btn {
   width: 44px;
   height: 44px;
@@ -5078,4 +5072,214 @@ body.is-landscape-locked .portrait-lock-overlay {
   color: var(--muted);
   margin: 4px 0 8px;
   opacity: 0.78;
+}
+
+/* v4.6 Camera HUD Controls & Grouped Meals */
+.cam-meta-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.cam-tare-pill {
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(24, 24, 28, 0.68);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  color: rgba(255, 255, 255, 0.9);
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.cam-tare-pill.is-tared {
+  border-color: rgba(74, 222, 128, 0.38);
+  color: #bbf7d0;
+}
+
+.cam-tare-pill.is-untared {
+  border-color: rgba(251, 191, 36, 0.65);
+  background: rgba(180, 83, 9, 0.58);
+  color: #fef3c7;
+}
+
+.cam-weigh-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 5px 10px 5px 12px;
+  border-radius: 999px;
+  background: rgba(24, 24, 28, 0.78);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(74, 222, 128, 0.4);
+  color: #dcfce7;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.cam-weigh-badge span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cam-weigh-clear {
+  border: 0;
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  font-size: 13px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.cam-strip-item {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.cam-strip-del {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  width: 17px;
+  height: 17px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.75);
+  background: rgba(18, 18, 22, 0.88);
+  color: #fff;
+  font-size: 12px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.meal-thumb-stack {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.meal-group-count-badge {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-size: 10.5px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.meal-group-pill {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  background: var(--surface-2);
+  padding: 1px 7px;
+  border-radius: 999px;
+}
+
+.meal-subentries {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.meal-subentry {
+  background: var(--surface-2);
+  border: 0.5px solid var(--border);
+  border-radius: 12px;
+  padding: 10px 11px;
+}
+
+.meal-subentry-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.meal-subentry-title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+}
+
+.meal-subentry-time {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+.meal-subentry-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.meal-subentry-nums {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.meal-subentry-kcal {
+  font-size: 12.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.meal-subentry-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: nowrap;
+  gap: 8px;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 0.5px solid var(--border);
+}
+
+.meal-subentry-actions .icon-action-btn {
+  font-size: 11.5px;
+  gap: 3px;
+  white-space: nowrap;
+}
+
+.meal-group-footer {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 8px;
 }

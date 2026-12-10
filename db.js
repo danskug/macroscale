@@ -11,7 +11,7 @@ const FEEDBACK_KEY = "macroscale_feedback_v1";
 const HEALTH_KEY = "macroscale_day_health_v1";
 const RETIRED_MODELS = new Set(["gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.0-flash"]);
 
-export const APP_VERSION = "4.5.1";
+export const APP_VERSION = "4.6";
 
 function sanitizeHexColor(val, fallback) {
   const s = String(val || "").trim();

@@ -279,15 +279,19 @@ function buildPrompt({ mealType, userNote, imageCount, previousItems, correction
     : "- Svara alltid på svenska med korta, tydliga ingrediensnamn och avrunda makron rimligt (kcal som heltal, övriga med max 1 decimal).";
 
   if (Array.isArray(buckets) && buckets.length > 0) {
+    const isSingleSession = buckets.length === 1;
     const lines = [
       "Du är en mycket noggrann dietist och livsmedelsexpert med specialkunskap om finska och svenska livsmedel (bl.a. Valio, PROfeel, Arla, Kotimaista, Pirkka, Rainbow, Fazer, Vaasan, Lidl High Protein, Atria, HK samt Fineli näringsdatabas).",
-      `Analysera användarens måltid (${mealType}) som är uppdelad i ${buckets.length} st separata vägomgång(ar) / skålar / tallrikar (buckets).`,
+      isSingleSession
+        ? `Analysera användarens skanningssession för denna måltid (${mealType}).`
+        : `Analysera användarens måltid (${mealType}) som är uppdelad i ${buckets.length} st separata skålar / tallrikar.`,
       "",
-      "GRUNDREGLER FÖR VÄGOMGÅNGAR (BUCKETS):",
-      "- Varje vägomgång nedan är en EGEN tallrik, skål eller uppvägningssekvens. Blanda ALDRIG ihop vågsiffror från en omgång med en annan omgång.",
-      "- Kombinera alla ingredienser från samtliga omgångar till EN samlad lista i 'items'.",
+      "GRUNDREGLER FÖR SKANNING:",
+      isSingleSession
+        ? "- Alla bilder i sessionen hör till samma skanningssession i kronologisk ordning. Läs vågsiffrorna noggrant utan att blanda ihop dem eller dubbelräkna samma vara."
+        : "- Varje del nedan är en egen tallrik/skål. Blanda aldrig ihop vågsiffror mellan olika tallrikar, och kombinera allt i 'items'.",
       "- STRIKT TITELREGEL ('mealTitle'): Skriv en kort, aptitlig rubrik på 2–5 ord (t.ex. 'Laxsallad med grynost'), utan måltidstyp (Frukost/Lunch/Middag) och utan varumärken. Nämn ENDAST råvaror som faktiskt finns i 'items' — hitta ALDRIG på ingredienser som inte ingår i 'items'!",
-      "- I 'scaleSummary': sammanfatta kort vad vågen visade per steg/omgång.",
+      "- I 'scaleSummary': sammanfatta kort vad vågen visade per steg.",
       "- BUTIKSVÅG & SALLADSBAR (t.ex. Prisma Bizerba / Picadeli):",
       "  * Läs kilogram med decimal som gram (t.ex. '0,032 kg' = 32 g, '0,300 kg' = 300 g, '0,576 kg' = 576 g, '0,594 kg' = 594 g).",
       "  * Läs tryckt/visad 'PT Taara' (t.ex. '0,036 kg' = 36 g) och 'NET' / 'Nettopaino' (t.ex. '0,594 kg' = 594 g). Om tom skål vägts separat i bild 1 (t.ex. 32 g) eller PT Taara visas, dra av skålens vikt EN gång så summan av 'items[].grams' exakt motsvarar slutlig Nettopaino.",
@@ -393,8 +397,9 @@ function buildPrompt({ mealType, userNote, imageCount, previousItems, correction
     if (Array.isArray(picadeliCatalog) && picadeliCatalog.length > 0) {
       lines.push(
         "",
-        "OFFICIELL PICADELI-KATALOG (Finland, värden per 100 g — id|namn|kcal|P|K|F|NS):",
-        "Matcha varje Picadeli-ingrediens mot exakt rätt id från listan nedan, sätt 'picadeliId' till id:t, sätt 'nutriscore' till katalogens NS, och räkna makron exakt från katalogens värden per 100 g:"
+        "VALFRI PICADELI-KATALOG (Finland, värden per 100 g — id|namn|kcal|P|K|F|NS):",
+        "VIKTIG KONTEXTREGEL: Använd denna katalog ENBART om bilderna eller användarens anteckning tydligt visar en Picadeli-salladsskål, Picadeli-prislapp/våglapp från salladsbaren eller uttryckligen nämner Picadeli. För alla andra måltider (hemlagat, förpackade varor, restaurangmat, frukost/kaffe): ignorera katalogen helt och lämna 'picadeliId' tomt.",
+        "När det ÄR en Picadeli-sallad: matcha varje salladsbaringrediens mot exakt rätt id från listan nedan, sätt 'picadeliId' till id:t, sätt 'nutriscore' till katalogens NS, och räkna makron exakt från katalogens värden per 100 g:"
       );
       for (const p of picadeliCatalog) {
         const aliasPart = p.alias ? ` (${p.alias})` : "";

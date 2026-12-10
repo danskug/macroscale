@@ -148,22 +148,13 @@ async function loadPicadeliCatalog() {
   }
 }
 
-function createBucket(index = 1) {
+function createScanSession() {
   return {
-    id: uid(),
-    label: `Omgång ${index}`,
     plateTared: true,
-    picadeliMode: false,
     images: [], // { base64, mimeType, dataUrl, thumbUrl, capturedAt }
     scannedProducts: [], // { ean, name, defaultGrams, packageGrams, pieceGrams, amountMode, amountValue, per100g }
-    weighedItems: [], // { id, name, amount, unit }
-    draftName: "",
-    draftAmount: "1",
-    draftUnit: "pkt",
   };
 }
-
-const initialBucket = createBucket(1);
 
 // ---------- App State ----------
 const state = {
@@ -173,13 +164,12 @@ const state = {
   calMonth: new Date().getMonth(),
   dayMode: "rest",
   mealType: guessMealTypeByHour(),
-  buckets: [initialBucket],
-  activeBucketId: initialBucket.id,
+  scanSession: createScanSession(),
   recipeQueuedImages: [],
   productAiImages: [],
   productAiContext: null,
-  cameraTarget: "bucket", // "bucket" | "recipe" | "product-ai"
-  barcodeTarget: "bucket", // "bucket" | "review" | "recipe"
+  cameraTarget: "scan", // "scan" | "recipe" | "product-ai"
+  barcodeTarget: "scan", // "scan" | "review" | "recipe"
   editingMealId: null,
   editingMealCreatedAt: null,
   mealTimeOverride: null,
@@ -1038,110 +1028,227 @@ async function renderToday() {
     if (rb.name && rb.imageUrl) recentImageByName.set(rb.name.toLowerCase(), rb.imageUrl);
   }
 
-  listEl.innerHTML = meals
-    .map((m) => {
-      const thumbHtml =
-        m.thumbnails && m.thumbnails.length > 0
-          ? `<img src="${m.thumbnails[0]}" alt="${escapeHtml(m.title)}" class="meal-thumb" onerror="this.style.display='none'">`
-          : `<div class="meal-thumb-placeholder">${plateIconSvg}</div>`;
-      const timeStr = m.timeStr || "";
-      const typeIcon = mealTypeIcons[m.mealType] || mealTypeIcons.Middag;
-      const topIngs =
-        (m.items || []).length > 1
-          ? [...m.items]
+  const renderMealIngListHtml = (items) =>
+    (items || [])
+      .map((it) => {
+        const itemImg = it.imageUrl || recentImageByName.get(String(it.name || "").toLowerCase()) || "";
+        const itemImgHtml = renderIngThumbHtml(itemImg, "meal-ing", it.name);
+        return `
+        <div class="meal-ing-row">
+          ${itemImgHtml}
+          <span class="meal-ing-name">${escapeHtml(it.name)}</span>
+          <span class="meal-ing-grams">${Math.round(it.grams)} g</span>
+          <span class="meal-ing-kcal">${Math.round(it.kcal)} kcal</span>
+          <span class="meal-ing-ns">${renderNutriscoreBadge(it.nutriscore, true, { placeholder: true, estimated: Boolean(it.nutriscoreEstimated) })}</span>
+        </div>`;
+      })
+      .join("");
+
+  const renderMealActionBtns = (mealId) => `
+    <button type="button" class="icon-action-btn" data-action="fav" data-id="${escapeHtml(mealId)}">${favSvg}<span>${escapeHtml(t("favBtn"))}</span></button>
+    <button type="button" class="icon-action-btn" data-action="copy" data-id="${escapeHtml(mealId)}">${copySvg}<span>${escapeHtml(t("copyBtn"))}</span></button>
+    <button type="button" class="icon-action-btn" data-action="edit" data-id="${escapeHtml(mealId)}">${editSvg}<span>${escapeHtml(t("editBtn"))}</span></button>
+    <button type="button" class="icon-action-btn" style="color:var(--rose)" data-action="del" data-id="${escapeHtml(mealId)}">${trashSvg}<span>${escapeHtml(t("deleteBtn"))}</span></button>`;
+
+  const mealGroups = groupMealsByProximity(meals, 45);
+  listEl.innerHTML = mealGroups
+    .map((grp) => {
+      const thumbSrc = grp.thumbnails?.[0] || "";
+      const thumbInner = thumbSrc
+        ? `<img src="${thumbSrc}" alt="${escapeHtml(grp.title)}" class="meal-thumb" onerror="this.style.display='none'">`
+        : `<div class="meal-thumb-placeholder">${plateIconSvg}</div>`;
+      const primaryType = grp.primaryMeal.mealType || "";
+      const typeIcon = mealTypeIcons[primaryType] || mealTypeIcons.Middag;
+
+      if (grp.meals.length === 1) {
+        const m = grp.meals[0];
+        const timeStr = m.timeStr || "";
+        const topIngs =
+          (m.items || []).length > 1
+            ? [...m.items]
+                .sort((a, b) => (Number(b.grams) || 0) - (Number(a.grams) || 0))
+                .slice(0, 3)
+                .map((it) => it.name)
+                .join(" · ")
+            : "";
+        const itemsHtml = renderMealIngListHtml(m.items);
+        const cardHtml = `
+        <article class="meal-card" data-meal-id="${escapeHtml(m.id)}">
+          <div class="meal-summary-row" data-toggle-meal="${escapeHtml(m.id)}">
+            ${thumbInner}
+            <div class="meal-info">
+              <h3 class="meal-title">${escapeHtml(m.title)}</h3>
+              <div class="meal-meta">
+                <span class="meal-type-badge" data-meal-type="${escapeHtml(primaryType)}">${typeIcon}<span>${escapeHtml(displayMealType(primaryType))}</span></span>
+                ${timeStr ? `<span class="meal-time-str">· ${escapeHtml(timeStr)}</span>` : ""}
+              </div>
+              ${topIngs ? `<div class="meal-top-ings">${escapeHtml(topIngs)}</div>` : ""}
+            </div>
+            <div class="meal-right-nums">
+              <span class="meal-kcal-num">${Math.round(m.totals.kcal)} kcal</span>
+              ${macroBadge("protein", `${round1(m.totals.protein)} g`)}
+            </div>
+          </div>
+          <div class="meal-drawer">
+            ${itemsHtml ? `<div class="meal-ing-list">${itemsHtml}</div>` : ""}
+            <div class="meal-items-preview macro-inline-row">${macroBadge("carbs", `${round1(m.totals.carbs)} g`)}${macroBadge("fat", `${round1(m.totals.fat)} g`)}${macroBadge("fiber", `${round1(m.totals.fiber)} g`)}</div>
+            <div class="meal-actions-row">${renderMealActionBtns(m.id)}</div>
+          </div>
+        </article>`;
+        return wrapSwipe(cardHtml, `data-swipe-type="meal" data-swipe-id="${escapeHtml(m.id)}"`);
+      }
+
+      const timeRange =
+        grp.startTimeStr && grp.endTimeStr && grp.startTimeStr !== grp.endTimeStr
+          ? `${grp.startTimeStr}–${grp.endTimeStr}`
+          : grp.startTimeStr || grp.endTimeStr || "";
+      const groupIds = grp.meals.map((m) => m.id).join(",");
+      const allGroupItems = grp.meals.flatMap((m) => m.items || []);
+      const topGroupIngs =
+        allGroupItems.length > 1
+          ? [...allGroupItems]
               .sort((a, b) => (Number(b.grams) || 0) - (Number(a.grams) || 0))
               .slice(0, 3)
               .map((it) => it.name)
               .join(" · ")
           : "";
-      const itemsHtml = (m.items || [])
-        .map((it) => {
-          const itemImg = it.imageUrl || recentImageByName.get(String(it.name || "").toLowerCase()) || "";
-          const itemImgHtml = renderIngThumbHtml(itemImg, "meal-ing", it.name);
-          return `
-          <div class="meal-ing-row">
-            ${itemImgHtml}
-            <span class="meal-ing-name">${escapeHtml(it.name)}</span>
-            <span class="meal-ing-grams">${Math.round(it.grams)} g</span>
-            <span class="meal-ing-kcal">${Math.round(it.kcal)} kcal</span>
-            <span class="meal-ing-ns">${renderNutriscoreBadge(it.nutriscore, true, { placeholder: true, estimated: Boolean(it.nutriscoreEstimated) })}</span>
+
+      const subEntriesHtml = grp.meals
+        .map((m) => {
+          const mItemsHtml = renderMealIngListHtml(m.items);
+          const mTime = m.timeStr || formatHHMM(m.createdAt);
+          const subHtml = `
+          <div class="meal-subentry" data-meal-id="${escapeHtml(m.id)}">
+            <div class="meal-subentry-head">
+              <div class="meal-subentry-title-row">
+                ${mTime ? `<span class="meal-subentry-time">${escapeHtml(mTime)}</span>` : ""}
+                <strong class="meal-subentry-title">${escapeHtml(m.title)}</strong>
+              </div>
+              <div class="meal-subentry-nums">
+                <span class="meal-subentry-kcal">${Math.round(m.totals?.kcal || 0)} kcal</span>
+                ${macroBadge("protein", `${round1(m.totals?.protein || 0)} g`)}
+              </div>
+            </div>
+            ${mItemsHtml ? `<div class="meal-ing-list">${mItemsHtml}</div>` : ""}
+            <div class="meal-subentry-actions">${renderMealActionBtns(m.id)}</div>
           </div>`;
+          return wrapSwipe(subHtml, `data-swipe-type="meal" data-swipe-id="${escapeHtml(m.id)}"`, true);
         })
         .join("");
 
-      const cardHtml = `
-      <article class="meal-card" data-meal-id="${escapeHtml(m.id)}">
-        <div class="meal-summary-row" data-toggle-meal="${escapeHtml(m.id)}">
-          ${thumbHtml}
+      return `
+      <article class="meal-card meal-group-card" data-group-id="${escapeHtml(grp.id)}">
+        <div class="meal-summary-row" data-toggle-meal="${escapeHtml(grp.id)}">
+          <div class="meal-thumb-stack">
+            ${thumbInner}
+            <span class="meal-group-count-badge">${grp.meals.length}</span>
+          </div>
           <div class="meal-info">
-            <h3 class="meal-title">${escapeHtml(m.title)}</h3>
+            <h3 class="meal-title">${escapeHtml(grp.title)}</h3>
             <div class="meal-meta">
-              <span class="meal-type-badge" data-meal-type="${escapeHtml(m.mealType || "")}">${typeIcon}<span>${escapeHtml(displayMealType(m.mealType))}</span></span>
-              ${timeStr ? `<span class="meal-time-str">· ${escapeHtml(timeStr)}</span>` : ""}
+              <span class="meal-type-badge" data-meal-type="${escapeHtml(primaryType)}">${typeIcon}<span>${escapeHtml(displayMealType(primaryType))}</span></span>
+              ${timeRange ? `<span class="meal-time-str">· ${escapeHtml(timeRange)}</span>` : ""}
+              <span class="meal-group-pill">${escapeHtml(t("mealGroupLogsCount", { n: grp.meals.length }))}</span>
             </div>
-            ${topIngs ? `<div class="meal-top-ings">${escapeHtml(topIngs)}</div>` : ""}
+            ${topGroupIngs ? `<div class="meal-top-ings">${escapeHtml(topGroupIngs)}</div>` : ""}
           </div>
           <div class="meal-right-nums">
-            <span class="meal-kcal-num">${Math.round(m.totals.kcal)} kcal</span>
-            ${macroBadge("protein", `${round1(m.totals.protein)} g`)}
+            <span class="meal-kcal-num">${Math.round(grp.totals.kcal)} kcal</span>
+            ${macroBadge("protein", `${round1(grp.totals.protein)} g`)}
           </div>
         </div>
         <div class="meal-drawer">
-          ${itemsHtml ? `<div class="meal-ing-list">${itemsHtml}</div>` : ""}
-          <div class="meal-items-preview macro-inline-row">${macroBadge("carbs", `${round1(m.totals.carbs)} g`)}${macroBadge("fat", `${round1(m.totals.fat)} g`)}${macroBadge("fiber", `${round1(m.totals.fiber)} g`)}</div>
-          <div class="meal-actions-row">
-            <button type="button" class="icon-action-btn" data-action="fav" data-id="${escapeHtml(m.id)}">${favSvg}<span>${escapeHtml(t("favBtn"))}</span></button>
-            <button type="button" class="icon-action-btn" data-action="copy" data-id="${escapeHtml(m.id)}">${copySvg}<span>${escapeHtml(t("copyBtn"))}</span></button>
-            <button type="button" class="icon-action-btn" data-action="edit" data-id="${escapeHtml(m.id)}">${editSvg}<span>${escapeHtml(t("editBtn"))}</span></button>
-            <button type="button" class="icon-action-btn" style="color:var(--rose)" data-action="del" data-id="${escapeHtml(m.id)}">${trashSvg}<span>${escapeHtml(t("deleteBtn"))}</span></button>
+          <div class="meal-items-preview macro-inline-row">${macroBadge("carbs", `${round1(grp.totals.carbs)} g`)}${macroBadge("fat", `${round1(grp.totals.fat)} g`)}${macroBadge("fiber", `${round1(grp.totals.fiber)} g`)}</div>
+          <div class="meal-subentries">${subEntriesHtml}</div>
+          <div class="meal-group-footer">
+            <button type="button" class="icon-action-btn" data-action="fav-group" data-group-ids="${escapeHtml(groupIds)}">${favSvg}<span>${escapeHtml(t("saveGroupFavBtn"))}</span></button>
           </div>
         </div>
       </article>`;
-      return wrapSwipe(cardHtml, `data-swipe-type="meal" data-swipe-id="${escapeHtml(m.id)}"`);
     })
     .join("");
 }
 
-function getBucketById(id) {
-  if (!Array.isArray(state.buckets) || state.buckets.length === 0) {
-    const b = createBucket(1);
-    state.buckets = [b];
-    state.activeBucketId = b.id;
+function groupMealsByProximity(meals, maxGapMinutes = 45) {
+  const list = [...(meals || [])].sort((a, b) => {
+    const dm = parseMealHourFloat(a) * 60 - parseMealHourFloat(b) * 60;
+    if (Math.abs(dm) > 0.01) return dm;
+    return (a.createdAt || 0) - (b.createdAt || 0);
+  });
+  const clusters = [];
+  for (const m of list) {
+    const mins = parseMealHourFloat(m) * 60;
+    const last = clusters[clusters.length - 1];
+    if (last && mins - last.lastMins <= maxGapMinutes) {
+      last.meals.push(m);
+      last.lastMins = mins;
+    } else {
+      clusters.push({ meals: [m], lastMins: mins });
+    }
   }
-  return state.buckets.find((b) => b.id === id) || state.buckets[0];
+  return clusters.map((c) => {
+    const ms = c.meals;
+    const primaryMeal = ms.reduce(
+      (best, m) => ((Number(m.totals?.kcal) || 0) > (Number(best.totals?.kcal) || 0) ? m : best),
+      ms[0]
+    );
+    const totals = ms.reduce(
+      (acc, m) => {
+        acc.kcal += Number(m.totals?.kcal) || 0;
+        acc.protein += Number(m.totals?.protein) || 0;
+        acc.carbs += Number(m.totals?.carbs) || 0;
+        acc.fat += Number(m.totals?.fat) || 0;
+        acc.fiber += Number(m.totals?.fiber) || 0;
+        return acc;
+      },
+      { kcal: 0, protein: 0, carbs: 0, fat: 0, fiber: 0 }
+    );
+    const titleParts = [];
+    for (const m of ms) {
+      const ttl = String(m.title || "").trim();
+      if (ttl && !titleParts.includes(ttl)) titleParts.push(ttl);
+    }
+    const thumbs = [
+      ...(primaryMeal.thumbnails || []),
+      ...ms.flatMap((m) => m.thumbnails || []),
+    ].filter(Boolean);
+    return {
+      id: ms.map((m) => m.id).join("_"),
+      meals: ms,
+      primaryMeal,
+      totals,
+      startTimeStr: ms[0].timeStr || formatHHMM(ms[0].createdAt),
+      endTimeStr: ms[ms.length - 1].timeStr || formatHHMM(ms[ms.length - 1].createdAt),
+      title: titleParts.join(" + ") || primaryMeal.title || displayMealType(primaryMeal.mealType),
+      thumbnails: [...new Set(thumbs)].slice(0, 2),
+    };
+  });
 }
 
-function getActiveBucket() {
-  return getBucketById(state.activeBucketId);
+function getScanSession() {
+  if (!state.scanSession) state.scanSession = createScanSession();
+  return state.scanSession;
 }
 
-function isBucketNonEmpty(b) {
+function hasScanSessionContent() {
+  const sess = state.scanSession;
   return Boolean(
-    b &&
-      ((b.images && b.images.length > 0) ||
-        (b.scannedProducts && b.scannedProducts.length > 0) ||
-        (b.weighedItems && b.weighedItems.length > 0) ||
-        (b.draftName && b.draftName.trim().length > 0))
+    sess &&
+      ((sess.images && sess.images.length > 0) ||
+        (sess.scannedProducts && sess.scannedProducts.length > 0))
   );
 }
 
-function hasAnyBucketContent() {
-  return (state.buckets || []).some((b) => isBucketNonEmpty(b));
-}
-
 function hasAnyLogInput() {
-  return hasAnyBucketContent() || Boolean(state.reviewItems?.length);
+  return hasScanSessionContent() || Boolean(state.reviewItems?.length);
 }
 
 function getAllLogThumbnails() {
+  const sess = state.scanSession;
   const candidates = [
     ...(state.mealThumbnails || []),
-    ...(state.buckets || [])
-      .flatMap((b) => b.images || [])
-      .map((img) => img.thumbUrl || img.dataUrl),
-    ...(state.buckets || [])
-      .flatMap((b) => b.scannedProducts || [])
-      .map((p) => p.imageUrl),
+    ...(sess?.images || []).map((img) => img.thumbUrl || img.dataUrl),
+    ...(sess?.scannedProducts || []).map((p) => p.imageUrl),
   ].filter(Boolean);
   return [...new Set(candidates)].slice(0, 2);
 }
@@ -1432,7 +1539,7 @@ function renderLogTab() {
 
   renderLogScannedStrip();
   renderLogRecipeStrip();
-  renderBuckets();
+  syncLogBuilderCompactState();
   renderReviewCard();
 }
 
@@ -1453,248 +1560,12 @@ function productToItem(prod, grams) {
   };
 }
 
-function resolveScannedGrams(sp) {
-  const mode = sp?.amountMode || "pkt";
-  const val = Number(sp?.amountValue ?? sp?.userGrams) || 0;
-  if (mode === "pkt") {
-    const pkgG = sp?.packageGrams || sp?.defaultGrams || 0;
-    return val > 0 && pkgG > 0 ? Math.round(val * pkgG) : null;
-  }
-  if (mode === "st") {
-    return val > 0 && sp?.pieceGrams > 0 ? Math.round(val * sp.pieceGrams) : null;
-  }
-  return val > 0 ? val : null;
-}
-
-function formatScannedHint(sp) {
-  const mode = sp?.amountMode || "pkt";
-  const resolved = resolveScannedGrams(sp);
-  const baseHtml = `<span>${Math.round(sp.per100g.kcal)} kcal/100 g</span> ${macroBadge("protein", `${round1(sp.per100g.protein)} g`)}`;
-  if (resolved) return `${baseHtml} <span>· = ${resolved} g</span>`;
-  if (mode === "pkt") return `${baseHtml} <span>· ${escapeHtml(t("hintWholePkg"))}</span>`;
-  if (mode === "st") return `${baseHtml} <span>· ${escapeHtml(t("hintAiPiece"))}</span>`;
-  return `${baseHtml} <span>· ${escapeHtml(t("hintFromScale"))}</span>`;
-}
-
-function updateLogActionsVisibility() {
-  const wrap = document.getElementById("analyzeActionsWrap");
-  const analyzeBtn = document.getElementById("analyzeBtn");
-  const label = document.getElementById("analyzeBtnLabel");
-  const replaceBtn = document.getElementById("analyzeReplaceBtn");
-  const replaceLabel = document.getElementById("analyzeReplaceLabel");
-  const instrInp = document.getElementById("aiInstructionInput");
-  const quickBtn = document.getElementById("aiQuickTextBtn");
-  const modeHint = document.getElementById("aiInstrModeHint");
-  const nonEmpty = (state.buckets || []).filter((b) => isBucketNonEmpty(b));
-  const hasBuckets = nonEmpty.length > 0;
-  const canReplaceExisting =
-    hasBuckets && Boolean(state.editingMealId) && Array.isArray(state.reviewItems) && state.reviewItems.length > 0;
-
-  if (instrInp) {
-    instrInp.placeholder = hasBuckets ? t("aiPhotoNotePlaceholder") : t("aiTextFoodPlaceholder");
-  }
-  if (quickBtn) quickBtn.classList.toggle("hidden", hasBuckets);
-  if (modeHint) modeHint.classList.toggle("hidden", !hasBuckets);
-
-  if (!hasBuckets) {
-    wrap.classList.add("hidden");
-    analyzeBtn.className = "btn btn-primary btn-full";
-    if (replaceBtn) replaceBtn.classList.add("hidden");
-    return;
-  }
-
-  wrap.classList.remove("hidden");
-  analyzeBtn.className = "btn btn-primary btn-full";
-  if (replaceBtn) {
-    replaceBtn.classList.toggle("hidden", !canReplaceExisting);
-    if (canReplaceExisting) {
-      replaceBtn.className = "btn btn-ghost btn-sm btn-full replace-subtle-btn";
-      if (!state.isAnalyzing && replaceLabel) {
-        replaceLabel.textContent =
-          nonEmpty.length > 1
-            ? t("analyzeReplaceRoundsBtn", { n: nonEmpty.length })
-            : t("analyzeReplaceMealBtn");
-      }
-    }
-  }
-
-  if (!state.isAnalyzing) {
-    label.textContent =
-      nonEmpty.length > 1
-        ? t("analyzeAddRoundsBtn", { n: nonEmpty.length })
-        : t("analyzeAddToMealBtn");
-  }
-}
-
 function syncLogBuilderCompactState() {
   const builder = document.getElementById("logBuilder");
   const compactBar = document.getElementById("logCompactAddBar");
   const hasMeal = Boolean(state.reviewItems && state.reviewItems.length > 0);
-  const compact = hasMeal && !hasAnyBucketContent();
-  if (builder) builder.classList.toggle("is-compact", compact);
-  if (compactBar) compactBar.classList.toggle("hidden", !compact);
-}
-
-function renderBuckets() {
-  const aiSec = document.getElementById("aiBucketsSection");
-  if (aiSec) aiSec.classList.toggle("hidden", !hasAnyBucketContent());
-  syncLogBuilderCompactState();
-
-  const container = document.getElementById("logBucketsList");
-  const multi = state.buckets.length > 1;
-  const loc = getLocale();
-
-  container.innerHTML = state.buckets
-    .map((b, idx) => {
-      b.label = t("roundLabel", { n: idx + 1 });
-      const counts = [];
-      if (b.images.length) counts.push(t("photoCount", { n: b.images.length }));
-      if (b.scannedProducts.length) counts.push(t("codeCount", { n: b.scannedProducts.length }));
-      if (b.weighedItems.length) counts.push(t("itemCount", { n: b.weighedItems.length }));
-
-      const queueHtml = b.images.length
-        ? `<div class="photo-queue">${b.images
-            .map((img, i) => {
-              const tStr = img.capturedAt
-                ? new Date(img.capturedAt).toLocaleTimeString(loc, { hour: "2-digit", minute: "2-digit" })
-                : "";
-              return `
-                <div class="queue-item">
-                  <img src="${img.thumbUrl || img.dataUrl}" alt="Bild ${i + 1}">
-                  <span class="queue-num">${i + 1}</span>
-                  ${tStr ? `<span class="queue-time">${tStr}</span>` : ""}
-                  <button type="button" class="queue-del" data-bucket-id="${b.id}" data-remove-img="${i}" aria-label="×">×</button>
-                </div>`;
-            })
-            .join("")}</div>`
-        : "";
-
-      const scannedHtml = b.scannedProducts.length
-        ? `<div class="scanned-list">${b.scannedProducts
-            .map((p, i) => {
-              const mode = p.amountMode || "pkt";
-              const valStr = p.amountValue !== undefined ? p.amountValue : (p.userGrams || "1");
-              const imgHtml = p.imageUrl
-                ? `<img class="scanned-thumb" src="${escapeHtml(p.imageUrl)}" alt="" loading="lazy" onerror="this.style.display='none'">`
-                : "";
-              const rowHtml = `
-              <div class="scanned-item scanned-item-stack">
-                <div class="scanned-top-row">
-                  <div class="scanned-main-row">
-                    ${imgHtml}
-                    <div class="scanned-name">${escapeHtml(p.name)}</div>
-                    ${renderNutriscoreBadge(p.nutriscore, true)}
-                  </div>
-                  <button type="button" class="text-btn" style="color:var(--rose)" data-bucket-id="${b.id}" data-remove-scan="${i}" aria-label="×">×</button>
-                </div>
-                <div class="scanned-bottom-row">
-                  <div class="scanned-sub macro-inline-row" data-scan-hint="${b.id}:${i}">${formatScannedHint(p)}</div>
-                  <div class="unit-controls">
-                    <input type="number" inputmode="decimal" step="any" class="unit-num-input" data-bucket-id="${b.id}" data-scan-val="${i}" value="${escapeHtml(valStr)}" placeholder="${mode === "g" ? t("scaleGPlaceholder") : t("qtyPlaceholder")}">
-                    <select class="unit-select" data-bucket-id="${b.id}" data-scan-unit="${i}">
-                      <option value="pkt"${mode === "pkt" ? " selected" : ""}>${t("unitPkgShort")}</option>
-                      <option value="st"${mode === "st" ? " selected" : ""}>${t("unitPieceShort")}</option>
-                      <option value="g"${mode === "g" ? " selected" : ""}>${t("unitGramShort")}</option>
-                    </select>
-                  </div>
-                </div>
-              </div>`;
-              return wrapSwipe(rowHtml, `data-swipe-type="scan" data-swipe-bucket="${b.id}" data-swipe-idx="${i}"`, true);
-            })
-            .join("")}</div>`
-        : "";
-
-      const weighedHtml = b.weighedItems.length
-        ? `<div class="weighed-list">${b.weighedItems
-            .map((w, i) => {
-              const unit = w.unit || "g";
-              const amt = w.amount ?? w.grams ?? "";
-              const rowHtml = `
-              <div class="weighed-row">
-                <span class="weighed-name">${escapeHtml(w.name)}</span>
-                <input type="number" inputmode="decimal" step="any" class="unit-num-input" data-bucket-id="${b.id}" data-weighed-val="${i}" value="${amt ? escapeHtml(amt) : ""}" placeholder="0">
-                <select class="unit-select" data-bucket-id="${b.id}" data-weighed-unit="${i}">
-                  <option value="pkt"${unit === "pkt" ? " selected" : ""}>${t("unitPkgShort")}</option>
-                  <option value="st"${unit === "st" ? " selected" : ""}>${t("unitPieceShort")}</option>
-                  <option value="g"${unit === "g" ? " selected" : ""}>${t("unitGramShort")}</option>
-                </select>
-                <button type="button" class="text-btn" style="color:var(--rose)" data-bucket-id="${b.id}" data-remove-weighed="${i}" aria-label="×">×</button>
-              </div>`;
-              return wrapSwipe(rowHtml, `data-swipe-type="weighed" data-swipe-bucket="${b.id}" data-swipe-idx="${i}"`, true);
-            })
-            .join("")}</div>`
-        : "";
-
-      const clearOrDelBtn = multi
-        ? `<button type="button" class="text-btn" style="color:var(--rose)" data-bucket-action="remove-bucket" data-bucket-id="${b.id}">${escapeHtml(t("deleteBtn"))}</button>`
-        : isBucketNonEmpty(b)
-          ? `<button type="button" class="text-btn" style="color:var(--muted)" data-bucket-action="clear-bucket" data-bucket-id="${b.id}">${escapeHtml(t("clearBtn"))}</button>`
-          : "";
-
-      const draftUnit = b.draftUnit || "pkt";
-
-      return `
-      <div class="bucket-card" data-bucket-id="${b.id}">
-        <div class="bucket-head">
-          <div class="bucket-title-group">
-            <span class="bucket-title">${escapeHtml(b.label)}</span>
-            ${counts.length ? `<span class="bucket-count-pill">${counts.join(" · ")}</span>` : ""}
-          </div>
-          ${clearOrDelBtn}
-        </div>
-
-        <label class="tare-row ${b.plateTared ? "" : "is-untared"}">
-          <span class="tare-left">
-            <input type="checkbox" data-bucket-tare="${b.id}" ${b.plateTared ? "checked" : ""}>
-            <span>${escapeHtml(t("taredLabel"))}</span>
-          </span>
-          <span class="tare-hint">${escapeHtml(b.plateTared ? t("taredHint") : t("untaredHint"))}</span>
-        </label>
-
-        <label class="tare-row picadeli-toggle-row ${b.picadeliMode ? "is-picadeli" : ""}">
-          <span class="tare-left">
-            <input type="checkbox" data-bucket-picadeli="${b.id}" ${b.picadeliMode ? "checked" : ""}>
-            <span>${escapeHtml(t("picadeliToggleLabel"))}</span>
-          </span>
-          <span class="tare-hint">${escapeHtml(t("picadeliToggleHint"))}</span>
-        </label>
-
-        <div class="photo-actions bucket-photo-actions">
-          <button type="button" class="photo-btn photo-btn-primary" data-bucket-action="camera" data-bucket-id="${b.id}">
-            <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
-            <span>${escapeHtml(t("takePhotoBtn"))}</span>
-          </button>
-          <button type="button" class="photo-btn photo-btn-laser" data-bucket-action="barcode" data-bucket-id="${b.id}">
-            <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5v14M7 5v14M11 5v14M16 5v14M21 5v14" stroke="currentColor"/><line x1="1" y1="12" x2="23" y2="12" stroke="#ff453a" stroke-width="2.4"/></svg>
-            <span>${escapeHtml(t("scanCodeBtn"))}</span>
-          </button>
-          <button type="button" class="photo-btn photo-btn-secondary" data-bucket-action="gallery" data-bucket-id="${b.id}">
-            <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
-            <span>${escapeHtml(t("chooseImagesBtn"))}</span>
-          </button>
-        </div>
-
-        ${queueHtml}
-        ${scannedHtml}
-        ${weighedHtml}
-
-        <div class="weighed-add-box">
-          <input type="text" class="input-field input-compact" data-draft-name="${b.id}" value="${escapeHtml(b.draftName)}" placeholder="${escapeHtml(t("weighedPlaceholder"))}">
-          <div class="weighed-add-row">
-            <input type="number" inputmode="decimal" step="any" class="input-field input-compact" data-draft-amount="${b.id}" value="${escapeHtml(b.draftAmount)}" placeholder="${draftUnit === "g" ? "g" : t("qtyPlaceholder")}">
-            <select class="unit-select" data-draft-unit="${b.id}">
-              <option value="pkt"${draftUnit === "pkt" ? " selected" : ""}>${t("unitPkgFull")}</option>
-              <option value="st"${draftUnit === "st" ? " selected" : ""}>${t("unitPieceFull")}</option>
-              <option value="g"${draftUnit === "g" ? " selected" : ""}>${t("unitGramFull")}</option>
-            </select>
-            <button type="button" class="btn btn-secondary btn-sm" data-bucket-action="add-weighed" data-bucket-id="${b.id}">${escapeHtml(t("addBtn"))}</button>
-          </div>
-        </div>
-      </div>`;
-    })
-    .join("");
-
-  updateLogActionsVisibility();
+  if (builder) builder.classList.toggle("is-compact", hasMeal);
+  if (compactBar) compactBar.classList.toggle("hidden", !hasMeal);
 }
 
 function attachBase(items) {
@@ -1860,12 +1731,12 @@ function renderReviewCard() {
   syncLogBuilderCompactState();
 }
 
-async function handleImageFiles(fileList, target = "bucket", bucketId = null) {
+async function handleImageFiles(fileList, target = "scan") {
   const files = Array.from(fileList || []);
   if (files.length === 0) return;
 
-  const bucket = target === "recipe" ? null : getBucketById(bucketId || state.activeBucketId);
-  const queue = target === "recipe" ? state.recipeQueuedImages : bucket.images;
+  const sess = getScanSession();
+  const queue = target === "recipe" ? state.recipeQueuedImages : sess.images;
   const remainingSlots = MAX_BUCKET_PHOTOS - queue.length;
   if (remainingSlots <= 0) {
     showToast(t("maxPhotosToast"));
@@ -1890,45 +1761,25 @@ async function handleImageFiles(fileList, target = "bucket", bucketId = null) {
     }
   }
   queue.sort((a, b) => (a.capturedAt || 0) - (b.capturedAt || 0));
-  if (target !== "recipe") renderBuckets();
 }
 
-function flushBucketDrafts() {
-  let flushed = false;
-  for (const b of state.buckets) {
-    const nm = (b.draftName || "").trim();
-    if (nm) {
-      const unit = b.draftUnit || "pkt";
-      const amt = Math.max(0, Number(b.draftAmount) || (unit === "g" ? 0 : 1));
-      b.weighedItems.push({ id: uid(), name: nm, amount: amt, unit });
-      b.draftName = "";
-      b.draftAmount = unit === "g" ? "" : "1";
-      flushed = true;
-    }
-  }
-  if (flushed) renderBuckets();
-}
-
-async function runAiAnalysis(isRecalc = false, { replaceExisting = false } = {}) {
+async function runAiAnalysis(isRecalc = false) {
   if (state.isAnalyzing) return;
   const settings = getSettings();
   const errBox = document.getElementById("analyzeErrorBox");
-  errBox.classList.add("hidden");
+  errBox?.classList.add("hidden");
 
   await flushPendingInlineDeletes();
-  flushBucketDrafts();
-  const nonEmptyBuckets = state.buckets.filter((b) => isBucketNonEmpty(b));
-  const aiBuckets = isRecalc
-    ? (nonEmptyBuckets.length > 0 ? nonEmptyBuckets : state.buckets)
-    : nonEmptyBuckets;
+  const sess = getScanSession();
+  const hasScan = hasScanSessionContent();
 
-  if (!isRecalc && aiBuckets.length === 0) {
+  if (!isRecalc && !hasScan) {
     showToast(t("needMealInputToast"));
     return;
   }
 
   const recalcText = isRecalc ? (document.getElementById("recalcInput")?.value || "").trim() : "";
-  if (isRecalc && !recalcText && nonEmptyBuckets.length === 0) {
+  if (isRecalc && !recalcText) {
     showToast(t("needRecalcNoteToast"));
     return;
   }
@@ -1939,59 +1790,37 @@ async function runAiAnalysis(isRecalc = false, { replaceExisting = false } = {})
     return;
   }
 
-  const analyzeBtn = document.getElementById("analyzeBtn");
-  const analyzeLabel = document.getElementById("analyzeBtnLabel");
-  const replaceBtn = document.getElementById("analyzeReplaceBtn");
-  const replaceLabel = document.getElementById("analyzeReplaceLabel");
   const recalcBtn = document.getElementById("recalcBtn");
   const statusBar = document.getElementById("aiStatusBar");
   const statusText = document.getElementById("aiStatusText");
   const recalcSpin = document.getElementById("recalcSpinner");
   activeAiAbortController = new AbortController();
   state.isAnalyzing = true;
-  analyzeBtn.disabled = true;
-  if (replaceBtn) replaceBtn.disabled = true;
-  recalcBtn.disabled = true;
+  if (recalcBtn) recalcBtn.disabled = true;
   if (isRecalc) recalcSpin?.classList.remove("hidden");
-  const waitText = isRecalc
-    ? t("analyzingWait")
-    : nonEmptyBuckets.length > 1
-      ? t("analyzingBuckets", { n: nonEmptyBuckets.length })
-      : t("analyzingSingle");
-  if (replaceExisting && replaceLabel) {
-    replaceBtn?.classList.add("btn-working");
-    replaceLabel.textContent = waitText;
-  } else {
-    analyzeBtn.classList.add("btn-working");
-    analyzeLabel.textContent = waitText;
-  }
+  const waitText = isRecalc ? t("analyzingWait") : t("analyzingSingle");
   if (statusBar && statusText) {
     statusText.textContent = waitText;
     statusBar.classList.remove("hidden");
   }
 
   try {
-    const upfrontNote = document.getElementById("aiInstructionInput")?.value.trim() || "";
-    const correctionNote = isRecalc
-      ? document.getElementById("recalcInput").value
-      : upfrontNote;
+    const correctionNote = isRecalc ? recalcText : "";
     const previousItems =
       (isRecalc || state.editingMealId) && state.reviewItems
         ? state.reviewItems.map(({ _base, ...rest }) => rest)
         : null;
 
-    const mealTitleVal = document.getElementById("reviewMealTitle")?.value || "";
-    const usePicadeli =
-      aiBuckets.some((b) => b.picadeliMode) ||
-      (previousItems || []).some((it) => Boolean(it.picadeliId) || String(it.imageUrl || "").includes("picadeli")) ||
-      /(picadeli|salladsbar|salaattibaari)/i.test(`${correctionNote || ""} ${mealTitleVal}`);
-    const picadeliCatalog = usePicadeli ? await loadPicadeliCatalog() : [];
+    const picadeliCatalog = await loadPicadeliCatalog();
+    const scanBucket = hasScan
+      ? [{ label: "Skanning", plateTared: sess.plateTared, images: sess.images, scannedProducts: sess.scannedProducts, weighedItems: [] }]
+      : null;
 
     const result = await analyzeMealImages({
       apiKey: settings.apiKey,
       model: settings.model,
-      buckets: aiBuckets,
-      stagedRecipeNames: (isRecalc || replaceExisting || state.editingMealId) ? [] : (state.reviewItems || []).map((r) => r.name),
+      buckets: scanBucket,
+      stagedRecipeNames: (isRecalc || state.editingMealId) ? [] : (state.reviewItems || []).map((r) => r.name),
       picadeliCatalog,
       aiProfile: settings.aiProfile || "",
       lang: getActiveLang(),
@@ -2013,40 +1842,12 @@ async function runAiAnalysis(isRecalc = false, { replaceExisting = false } = {})
       state.reviewItems = attachBase(returnedItems);
       document.getElementById("recalcInput").value = "";
       renderReviewCard();
-    } else if (replaceExisting) {
-      const bucketThumbs = aiBuckets
-        .flatMap((b) => [
-          ...(b.images || []).map((img) => img.thumbUrl || img.dataUrl),
-          ...(b.scannedProducts || []).map((p) => p.imageUrl),
-        ])
-        .filter(Boolean);
-      if (bucketThumbs.length > 0) {
-        state.mealThumbnails = bucketThumbs.slice(0, 2);
-      }
-      state.reviewItems = attachBase(returnedItems);
-      state.reviewScaleSummary = result.scaleSummary || "";
-      state.reviewConfidence = result.confidence || "medel";
-      document.getElementById("reviewMealTitle").value =
-        result.mealTitle || buildShortMealTitle(returnedItems) || document.getElementById("reviewMealTitle").value;
-      state.mealTitleManuallyEdited = false;
-      state.aiTitleGeneratedForCurrentItems = Boolean(result.mealTitle);
-      renderReviewCard();
-
-      const nb = createBucket(1);
-      state.buckets = [nb];
-      state.activeBucketId = nb.id;
-      const instrEl = document.getElementById("aiInstructionInput");
-      if (instrEl) instrEl.value = "";
-      renderBuckets();
-      showToast(t("aiReplacedItemsToast", { n: returnedItems.length }));
     } else {
-      const bucketThumbs = aiBuckets
-        .flatMap((b) => [
-          ...(b.images || []).map((img) => img.thumbUrl || img.dataUrl),
-          ...(b.scannedProducts || []).map((p) => p.imageUrl),
-        ])
-        .filter(Boolean);
-      bucketThumbs.forEach((th) => {
+      const scanThumbs = [
+        ...(sess.images || []).map((img) => img.thumbUrl || img.dataUrl),
+        ...(sess.scannedProducts || []).map((p) => p.imageUrl),
+      ].filter(Boolean);
+      scanThumbs.forEach((th) => {
         if (!state.mealThumbnails.includes(th) && state.mealThumbnails.length < 2) {
           state.mealThumbnails.push(th);
         }
@@ -2059,43 +1860,35 @@ async function runAiAnalysis(isRecalc = false, { replaceExisting = false } = {})
         skipAutoTitle: Boolean(result.mealTitle),
       });
 
-      const nb = createBucket(1);
-      state.buckets = [nb];
-      state.activeBucketId = nb.id;
-      const instrEl = document.getElementById("aiInstructionInput");
-      if (instrEl) instrEl.value = "";
-      renderBuckets();
+      state.scanSession = createScanSession();
       showToast(t("aiAddedItemsToast", { n: returnedItems.length }));
     }
 
     document.getElementById("reviewCard").scrollIntoView({ behavior: "smooth", block: "start" });
   } catch (err) {
+    if (!isRecalc) state.scanSession = createScanSession();
     if (err?.name === "AbortError") {
       showToast(t("aiCancelledToast"));
     } else {
       logAppError("ai", err, { context: isRecalc ? "recalc" : "analyzeMealImages" });
-      errBox.textContent = err.message || "Okänt fel vid AI-analys.";
-      errBox.classList.remove("hidden");
+      if (errBox) {
+        errBox.textContent = err.message || "Okänt fel vid AI-analys.";
+        errBox.classList.remove("hidden");
+      }
     }
   } finally {
     activeAiAbortController = null;
     state.isAnalyzing = false;
-    analyzeBtn.disabled = false;
-    if (replaceBtn) replaceBtn.disabled = false;
-    recalcBtn.disabled = false;
+    if (recalcBtn) recalcBtn.disabled = false;
     document.getElementById("recalcSpinner")?.classList.add("hidden");
-    analyzeBtn.classList.remove("btn-working");
-    replaceBtn?.classList.remove("btn-working");
     statusBar?.classList.add("hidden");
-    updateLogActionsVisibility();
+    syncLogBuilderCompactState();
   }
 }
 
 function resetLogDraft() {
   clearTimeout(aiTitleDebounceTimer);
-  const b = createBucket(1);
-  state.buckets = [b];
-  state.activeBucketId = b.id;
+  state.scanSession = createScanSession();
   state.mealThumbnails = [];
   state.editingMealId = null;
   state.editingMealCreatedAt = null;
@@ -2114,7 +1907,8 @@ function resetLogDraft() {
   document.getElementById("saveAsFavCheck").checked = false;
   document.getElementById("saveAsFavBtn")?.classList.remove("is-active");
   document.getElementById("saveAsFavBtn")?.setAttribute("aria-pressed", "false");
-  document.getElementById("analyzeErrorBox").classList.add("hidden");
+  document.getElementById("aiStatusBar")?.classList.add("hidden");
+  document.getElementById("analyzeErrorBox")?.classList.add("hidden");
   syncLogBuilderCompactState();
 }
 
@@ -3407,10 +3201,9 @@ function renderRecentBarcodes() {
   sec.classList.remove("hidden");
 }
 
-async function openBarcodeModal(target = "bucket", bucketId = null) {
+async function openBarcodeModal(target = "scan") {
   await closeCameraModal(false);
-  state.barcodeTarget = target;
-  if (target === "bucket" && bucketId) state.activeBucketId = bucketId;
+  state.barcodeTarget = target === "bucket" ? "scan" : target;
   document.getElementById("manualEanInput").value = "";
   const statusEl = document.getElementById("barcodeStatus");
   statusEl.textContent = t("startingCamera");
@@ -3542,14 +3335,11 @@ function renderBarcodeAmountModal() {
       .join("");
   }
 
+  const isScanTarget = target === "scan" || target === "bucket";
   document.getElementById("confirmBarcodeAddLabel").textContent =
-    target === "bucket"
-      ? t("addToMealBtn")
-      : target === "review"
-        ? t("addToListBtn")
-        : t("addToListBtn");
-  document.getElementById("confirmBarcodeLogNowBtn").classList.toggle("hidden", target !== "bucket");
-  document.getElementById("confirmBarcodeWeighAiBtn").classList.toggle("hidden", target !== "bucket");
+    isScanTarget ? t("addToMealBtn") : t("addToListBtn");
+  document.getElementById("confirmBarcodeLogNowBtn").classList.toggle("hidden", !isScanTarget);
+  document.getElementById("confirmBarcodeWeighAiBtn").classList.toggle("hidden", !isScanTarget);
 
   updateBarcodeAmountPreview();
 }
@@ -3560,8 +3350,7 @@ function openBarcodeAmountModal(prod) {
   const suggestedAmount = saved?.lastAmountValue ?? (mode === "g" ? String(prod.defaultGrams || 100) : "1");
   state.barcodeAmountContext = {
     prod,
-    target: state.barcodeTarget || "bucket",
-    bucketId: state.activeBucketId,
+    target: state.barcodeTarget || "scan",
     mode,
     amount: "",
     suggestedAmount,
@@ -3586,20 +3375,20 @@ function closeBarcodeAmountModal() {
 async function commitBarcodeAmount(actionMode = "add") {
   const ctx = state.barcodeAmountContext;
   if (!ctx) return;
-  const { prod, target, bucketId, mode } = ctx;
+  const { prod, target, mode } = ctx;
+  const isScanTarget = target === "scan" || target === "bucket";
   if (actionMode === "weigh-ai") {
-    const useBucketId = bucketId || state.activeBucketId || state.buckets[0]?.id;
+    const sess = getScanSession();
     recordRecentBarcode(prod, {
       amountMode: "g",
       amountValue: "",
-      mealType: target === "bucket" ? state.mealType : undefined,
+      mealType: isScanTarget ? state.mealType : undefined,
     });
-    const b = getBucketById(useBucketId);
-    b.scannedProducts.push({ ...prod, amountMode: "g", amountValue: "" });
-    renderBuckets();
+    sess.scannedProducts = [{ ...prod, amountMode: "g", amountValue: "" }];
     renderLogScannedStrip();
     closeBarcodeAmountModal();
     showToast(t("addedToAiWeighToast", { name: prod.name }));
+    await openCameraModal("scan");
     return;
   }
   const valNum = Number(ctx.amount);
@@ -3613,10 +3402,10 @@ async function commitBarcodeAmount(actionMode = "add") {
   recordRecentBarcode(prod, {
     amountMode: mode,
     amountValue: valStr,
-    mealType: target === "bucket" ? state.mealType : undefined,
+    mealType: isScanTarget ? state.mealType : undefined,
   });
 
-  if (actionMode === "log-now" && target === "bucket") {
+  if (actionMode === "log-now" && isScanTarget) {
     const item = productToItem(prod, grams);
     const now = new Date();
     const title = `${prod.name} (${mode === "g" ? `${grams} g` : formatAmountShort(mode, valStr)})`;
@@ -3671,11 +3460,11 @@ async function commitBarcodeAmount(actionMode = "add") {
   }
 
   if (actionMode === "scan-more") {
-    openBarcodeModal(target, bucketId);
+    openBarcodeModal(target);
   }
 }
 
-async function openProductAiCamera({ ean = "", returnTarget = "bucket", bucketId = null } = {}) {
+async function openProductAiCamera({ ean = "", returnTarget = "scan" } = {}) {
   const s = getSettings();
   if (!s.apiKey) {
     showToast(t("addApiKeySettings"));
@@ -3684,8 +3473,7 @@ async function openProductAiCamera({ ean = "", returnTarget = "bucket", bucketId
   state.productAiImages = [];
   state.productAiContext = {
     ean: String(ean || "").replace(/\D/g, ""),
-    returnTarget: returnTarget || "bucket",
-    bucketId: bucketId || state.activeBucketId,
+    returnTarget: returnTarget === "bucket" ? "scan" : (returnTarget || "scan"),
   };
   await closeBarcodeModal();
   await new Promise((r) => setTimeout(r, 150));
@@ -3708,8 +3496,7 @@ async function handleEanDetected(rawCode) {
       showToast(t("barcodeNotFoundOpenCamToast"));
       await openProductAiCamera({
         ean: rawCode,
-        returnTarget: state.barcodeTarget || "bucket",
-        bucketId: state.activeBucketId,
+        returnTarget: state.barcodeTarget || "scan",
       });
       return;
     }
@@ -3760,27 +3547,46 @@ let camTorchOn = false;
 function getCameraQueue() {
   if (state.cameraTarget === "recipe") return state.recipeQueuedImages;
   if (state.cameraTarget === "product-ai") return state.productAiImages;
-  return getActiveBucket().images;
+  return getScanSession().images;
 }
 
 function syncCamModePills() {
   const dock = document.getElementById("camModeDock");
+  const tareBtn = document.getElementById("camTareToggleBtn");
+  const tareLbl = document.getElementById("camTareToggleLabel");
+  const weighBadge = document.getElementById("camWeighBadge");
+  const weighTxt = document.getElementById("camWeighBadgeText");
+  const isScan = state.cameraTarget === "scan" || state.cameraTarget === "bucket";
+  const sess = getScanSession();
+
+  if (tareBtn) {
+    tareBtn.classList.toggle("hidden", !isScan);
+    tareBtn.classList.toggle("is-tared", Boolean(sess.plateTared));
+    tareBtn.classList.toggle("is-untared", !sess.plateTared);
+  }
+  if (tareLbl) {
+    tareLbl.textContent = sess.plateTared ? t("camTareOn") : t("camTareOff");
+  }
+  if (weighBadge && weighTxt) {
+    const prods = isScan ? (sess.scannedProducts || []) : [];
+    const showWeigh = prods.length > 0;
+    weighBadge.classList.toggle("hidden", !showWeigh);
+    if (showWeigh) {
+      weighTxt.textContent = t("camWeighingBadge", { name: prods.map((p) => p.name).join(", ") });
+    }
+  }
+
   if (!dock) return;
-  const isBucket = state.cameraTarget === "bucket";
-  dock.classList.toggle("hidden", !isBucket);
-  if (!isBucket) return;
+  dock.classList.toggle("hidden", !isScan);
+  if (!isScan) return;
   const isFavs = Boolean(state.camFavoritesOpen);
-  const isPicadeli = Boolean(getActiveBucket().picadeliMode);
   dock.querySelectorAll("[data-cam-mode]").forEach((btn) => {
     const m = btn.dataset.camMode;
-    btn.classList.toggle(
-      "active",
-      isFavs ? m === "favorites" : isPicadeli ? m === "picadeli" : m === "food"
-    );
+    btn.classList.toggle("active", isFavs ? m === "favorites" : m === "food");
   });
   const statusEl = document.getElementById("camStatusText");
   if (statusEl && camStream && !isFavs) {
-    statusEl.textContent = isPicadeli ? t("camPicadeliReady") : t("camReady");
+    statusEl.textContent = t("camReady");
   }
 }
 
@@ -3813,11 +3619,12 @@ function renderCamStrip() {
   const doneBtn = document.getElementById("camDoneBtn");
   const countPill = document.getElementById("camCountPill");
   const queue = getCameraQueue();
+  const isScan = state.cameraTarget === "scan" || state.cameraTarget === "bucket";
   if (countPill) {
     countPill.textContent = t("camPhotoCount", { n: queue.length, max: MAX_BUCKET_PHOTOS });
   }
   doneBtn.textContent =
-    state.cameraTarget === "product-ai" || (state.cameraTarget === "bucket" && queue.length > 0)
+    state.cameraTarget === "product-ai" || (isScan && queue.length > 0)
       ? t("camAnalyzeCountBtn", { n: queue.length })
       : t("doneCountBtn", { n: queue.length });
   if (queue.length === 0) {
@@ -3827,20 +3634,24 @@ function renderCamStrip() {
   }
   strip.classList.remove("hidden");
   strip.innerHTML = queue
-    .map((img, i) => `<img src="${img.thumbUrl || img.dataUrl}" alt="${i + 1}">`)
+    .map(
+      (img, i) => `
+    <div class="cam-strip-item">
+      <img src="${img.thumbUrl || img.dataUrl}" alt="${i + 1}">
+      <button type="button" class="cam-strip-del" data-cam-remove-img="${i}" aria-label="×">×</button>
+    </div>`
+    )
     .join("");
   strip.scrollLeft = strip.scrollWidth;
 }
 
-async function openCameraModal(target = "bucket", bucketId = null) {
+async function openCameraModal(target = "scan") {
   unlockScanAudio();
-  state.cameraTarget = target;
-  if (target === "recipe") {
+  state.cameraTarget = target === "bucket" ? "scan" : target;
+  if (state.cameraTarget === "recipe") {
     state.recipeQueuedImages = [];
-  } else if (target === "product-ai") {
+  } else if (state.cameraTarget === "product-ai") {
     if (!Array.isArray(state.productAiImages)) state.productAiImages = [];
-  } else if (bucketId) {
-    state.activeBucketId = bucketId;
   }
   const queue = getCameraQueue();
   if (queue.length >= MAX_BUCKET_PHOTOS) {
@@ -3913,10 +3724,8 @@ async function openCameraModal(target = "bucket", bucketId = null) {
     if (torchBtn && track?.getCapabilities?.()?.torch) {
       torchBtn.classList.remove("hidden");
     }
-    if (target === "product-ai") {
+    if (state.cameraTarget === "product-ai") {
       statusEl.textContent = t("camProductHint");
-    } else if (target === "bucket" && getActiveBucket().picadeliMode) {
-      statusEl.textContent = t("camPicadeliReady");
     } else {
       statusEl.textContent = t("camReady");
     }
@@ -3972,8 +3781,7 @@ async function closeCameraModal(commit = false) {
           lang: getActiveLang(),
         });
         cacheCustomBarcodeProduct(ctx?.ean || prod.ean, prod);
-        state.barcodeTarget = ctx?.returnTarget || "bucket";
-        if (ctx?.bucketId) state.activeBucketId = ctx.bucketId;
+        state.barcodeTarget = ctx?.returnTarget || "scan";
         showToast(t("productAiAddedToast", { name: prod.name }));
         openBarcodeAmountModal(prod);
       } catch (err) {
@@ -3982,9 +3790,12 @@ async function closeCameraModal(commit = false) {
       }
     }
   } else {
-    renderBuckets();
-    if (commit && getActiveBucket().images.length > 0) {
+    const sess = getScanSession();
+    if (commit && sess.images.length > 0) {
+      if (state.activeTab !== "log") await switchTab("log");
       runAiAnalysis(false);
+    } else if (!commit) {
+      state.scanSession = createScanSession();
     }
   }
 }
@@ -4171,38 +3982,6 @@ async function resolveSwipeTarget(wrapEl) {
 
   const idx = Number(wrapEl.dataset.swipeIdx);
   if (Number.isNaN(idx)) return null;
-
-  if (type === "scan") {
-    const b = getBucketById(wrapEl.dataset.swipeBucket);
-    const item = b.scannedProducts[idx];
-    if (!item) return null;
-    return {
-      label: item.name,
-      commitData: () => {
-        const curIdx = b.scannedProducts.indexOf(item);
-        if (curIdx !== -1) b.scannedProducts.splice(curIdx, 1);
-      },
-      rerender: () => {
-        renderBuckets();
-      },
-    };
-  }
-
-  if (type === "weighed") {
-    const b = getBucketById(wrapEl.dataset.swipeBucket);
-    const item = b.weighedItems[idx];
-    if (!item) return null;
-    return {
-      label: item.name,
-      commitData: () => {
-        const curIdx = b.weighedItems.indexOf(item);
-        if (curIdx !== -1) b.weighedItems.splice(curIdx, 1);
-      },
-      rerender: () => {
-        renderBuckets();
-      },
-    };
-  }
 
   if (type === "review-item" && state.reviewItems) {
     const item = state.reviewItems[idx];
@@ -4449,11 +4228,10 @@ function initEvents() {
         const alreadyLog = state.activeTab === "log";
         const hasDraft =
           Boolean(state.editingMealId) ||
-          (Array.isArray(state.reviewItems) && state.reviewItems.length > 0) ||
-          hasAnyBucketContent();
+          (Array.isArray(state.reviewItems) && state.reviewItems.length > 0);
         await switchTab("log");
         if (alreadyLog || !hasDraft) {
-          openCameraModal("bucket");
+          openCameraModal("scan");
         }
         return;
       }
@@ -4549,9 +4327,41 @@ function initEvents() {
   document.getElementById("todayMealsList").addEventListener("click", async (e) => {
     const actionBtn = e.target.closest("[data-action]");
     if (actionBtn) {
-      const id = actionBtn.dataset.id;
       const action = actionBtn.dataset.action;
       const meals = await getMealsByDate(state.selectedDate);
+
+      if (action === "fav-group") {
+        const ids = new Set(String(actionBtn.dataset.groupIds || "").split(",").filter(Boolean));
+        const groupMeals = meals.filter((m) => ids.has(m.id));
+        if (groupMeals.length === 0) return;
+        const combinedItems = groupMeals.flatMap((m) => structuredClone(m.items || []));
+        const totals = computeTotalsFromItems(combinedItems);
+        const titleParts = [];
+        for (const m of groupMeals) {
+          const ttl = String(m.title || "").trim();
+          if (ttl && !titleParts.includes(ttl)) titleParts.push(ttl);
+        }
+        const thumbs = groupMeals.flatMap((m) => m.thumbnails || []).filter(Boolean);
+        await saveFavorite({
+          id: uid(),
+          title: titleParts.join(" + ") || groupMeals[0].title,
+          items: combinedItems,
+          totals: {
+            kcal: Math.round(totals.kcal),
+            protein: round1(totals.protein),
+            carbs: round1(totals.carbs),
+            fat: round1(totals.fat),
+            fiber: round1(totals.fiber),
+          },
+          thumbnails: [...new Set(thumbs)].slice(0, 2),
+          useCount: 1,
+        });
+        renderToday();
+        showToast(t("mealGroupFavSaved"));
+        return;
+      }
+
+      const id = actionBtn.dataset.id;
       const meal = meals.find((m) => m.id === id);
       if (!meal) return;
 
@@ -4593,9 +4403,7 @@ function initEvents() {
         state.mealTimeOverride = normalizeTimeStrToHHMM(meal.timeStr, meal.createdAt);
         state.mealType = meal.mealType || guessMealTypeByHour();
         state.mealThumbnails = [...(meal.thumbnails || [])];
-        const b = createBucket(1);
-        state.buckets = [b];
-        state.activeBucketId = b.id;
+        state.scanSession = createScanSession();
         state.reviewItems = attachBase(structuredClone(meal.items || []));
         state.reviewScaleSummary = t("editingSavedMeal");
         state.reviewConfidence = "sparad";
@@ -4646,10 +4454,10 @@ function initEvents() {
 
   // Quick Recipes in Logga + Compact Meal Bar + Picker Modal
   document.getElementById("openRecipePickerBtn").addEventListener("click", () => openRecipePicker("log"));
-  document.getElementById("logCompactCamBtn")?.addEventListener("click", () => openCameraModal("bucket"));
+  document.getElementById("logCompactCamBtn")?.addEventListener("click", () => openCameraModal("scan"));
   document.getElementById("logCompactScanBtn")?.addEventListener("click", () => {
     unlockScanAudio();
-    openBarcodeModal("bucket");
+    openBarcodeModal("scan");
   });
   document.getElementById("logCompactRecipeBtn")?.addEventListener("click", () => openRecipePicker("review"));
   document.getElementById("saveAsFavBtn")?.addEventListener("click", (e) => {
@@ -4682,14 +4490,10 @@ function initEvents() {
 
   // Top primary quick action in Logga
   document.getElementById("logCameraBtn").addEventListener("click", () => {
-    openCameraModal("bucket");
+    openCameraModal("scan");
   });
 
-  async function handleQuickAiTextOrAnalyze() {
-    if (hasAnyBucketContent()) {
-      await runAiAnalysis(false);
-      return;
-    }
+  async function handleQuickAiText() {
     const inp = document.getElementById("aiInstructionInput");
     const text = inp?.value.trim() || "";
     if (!text) {
@@ -4752,17 +4556,36 @@ function initEvents() {
     }
   }
 
-  document.getElementById("aiQuickTextBtn").addEventListener("click", handleQuickAiTextOrAnalyze);
+  document.getElementById("aiQuickTextBtn").addEventListener("click", handleQuickAiText);
   document.getElementById("aiInstructionInput").addEventListener("keydown", (e) => {
     if (e.key === "Enter") {
       e.preventDefault();
-      handleQuickAiTextOrAnalyze();
+      handleQuickAiText();
     }
   });
 
   document.getElementById("camCloseBtn").addEventListener("click", () => closeCameraModal(false));
   document.getElementById("camDoneBtn").addEventListener("click", () => closeCameraModal(true));
   document.getElementById("camShutterBtn").addEventListener("click", takeCameraShot);
+  document.getElementById("camTareToggleBtn")?.addEventListener("click", () => {
+    const sess = getScanSession();
+    sess.plateTared = !sess.plateTared;
+    syncCamModePills();
+  });
+  document.getElementById("camWeighBadgeClearBtn")?.addEventListener("click", () => {
+    getScanSession().scannedProducts = [];
+    syncCamModePills();
+  });
+  document.getElementById("camStrip")?.addEventListener("click", (e) => {
+    const delBtn = e.target.closest("[data-cam-remove-img]");
+    if (!delBtn) return;
+    const idx = Number(delBtn.dataset.camRemoveImg);
+    const queue = getCameraQueue();
+    if (!Number.isNaN(idx) && idx >= 0 && idx < queue.length) {
+      queue.splice(idx, 1);
+      renderCamStrip();
+    }
+  });
   document.getElementById("camTorchBtn")?.addEventListener("click", async (e) => {
     const track = camStream?.getVideoTracks?.()[0];
     if (!track?.applyConstraints) return;
@@ -4789,17 +4612,16 @@ function initEvents() {
     state.camFavoritesOpen = false;
     document.getElementById("camFavoritesOverlay")?.classList.add("hidden");
     if (mode === "food") {
-      getActiveBucket().picadeliMode = false;
-      syncCamModePills();
-    } else if (mode === "picadeli") {
-      getActiveBucket().picadeliMode = true;
       syncCamModePills();
     } else if (mode === "barcode") {
-      await closeCameraModal(false);
-      await openBarcodeModal("bucket", state.activeBucketId);
+      await openBarcodeModal("scan");
     } else if (mode === "gallery") {
+      const keepWeigh = [...(getScanSession().scannedProducts || [])];
+      const keepTare = getScanSession().plateTared;
       document.getElementById("logGalleryInput").click();
-      closeCameraModal(false);
+      await closeCameraModal(false);
+      state.scanSession.scannedProducts = keepWeigh;
+      state.scanSession.plateTared = keepTare;
     }
   });
   document.getElementById("camFavsCloseBtn")?.addEventListener("click", () => {
@@ -4853,7 +4675,7 @@ function initEvents() {
   });
 
   document.getElementById("cameraInput").addEventListener("change", async (e) => {
-    const target = state.cameraTarget || "bucket";
+    const target = state.cameraTarget || "scan";
     const files = Array.from(e.target.files || []);
     e.target.value = "";
     if (target === "product-ai") {
@@ -4872,193 +4694,17 @@ function initEvents() {
       await closeCameraModal(state.productAiImages.length > 0);
       return;
     }
-    await handleImageFiles(files, target, state.activeBucketId);
-    await closeCameraModal(target === "recipe");
+    await handleImageFiles(files, target);
+    await closeCameraModal(true);
   });
-  document.getElementById("logGalleryInput").addEventListener("change", (e) => {
-    handleImageFiles(e.target.files, "bucket", state.activeBucketId);
+  document.getElementById("logGalleryInput").addEventListener("change", async (e) => {
+    const files = Array.from(e.target.files || []);
     e.target.value = "";
-  });
-
-  // Weighing Buckets (Omgångar) delegated controls
-  document.getElementById("addBucketBtn").addEventListener("click", () => {
-    const nb = createBucket(state.buckets.length + 1);
-    state.buckets.push(nb);
-    state.activeBucketId = nb.id;
-    renderBuckets();
-  });
-
-  const bucketsEl = document.getElementById("logBucketsList");
-  bucketsEl.addEventListener("change", (e) => {
-    const tareId = e.target.dataset.bucketTare;
-    if (tareId) {
-      const b = getBucketById(tareId);
-      b.plateTared = e.target.checked;
-      const row = e.target.closest(".tare-row");
-      row?.classList.toggle("is-untared", !b.plateTared);
-      const hint = row?.querySelector(".tare-hint");
-      if (hint) hint.textContent = b.plateTared ? t("taredHint") : t("untaredHint");
-      return;
-    }
-
-    const picadeliId = e.target.dataset.bucketPicadeli;
-    if (picadeliId) {
-      const b = getBucketById(picadeliId);
-      b.picadeliMode = e.target.checked;
-      const row = e.target.closest(".picadeli-toggle-row");
-      row?.classList.toggle("is-picadeli", b.picadeliMode);
-      return;
-    }
-
-    const bid = e.target.dataset.bucketId;
-    if (e.target.dataset.scanUnit !== undefined && bid) {
-      const b = getBucketById(bid);
-      const sp = b.scannedProducts[Number(e.target.dataset.scanUnit)];
-      if (sp) {
-        const nextUnit = e.target.value;
-        sp.amountMode = nextUnit;
-        if (nextUnit === "g" && sp.amountValue === "1") sp.amountValue = String(sp.defaultGrams || 100);
-        else if (nextUnit !== "g" && !sp.amountValue) sp.amountValue = "1";
-        recordRecentBarcode(sp, {
-          amountMode: sp.amountMode,
-          amountValue: sp.amountValue || "1",
-          mealType: state.mealType,
-        });
-        renderBuckets();
-        renderLogScannedStrip();
-      }
-      return;
-    }
-
-    if (e.target.dataset.weighedUnit !== undefined && bid) {
-      const b = getBucketById(bid);
-      const wi = b.weighedItems[Number(e.target.dataset.weighedUnit)];
-      if (wi) wi.unit = e.target.value;
-      return;
-    }
-
-    if (e.target.dataset.draftUnit !== undefined) {
-      const b = getBucketById(e.target.dataset.draftUnit);
-      const nextUnit = e.target.value;
-      b.draftUnit = nextUnit;
-      if (nextUnit === "g" && b.draftAmount === "1") b.draftAmount = "";
-      else if (nextUnit !== "g" && !b.draftAmount) b.draftAmount = "1";
-      renderBuckets();
-    }
-  });
-
-  bucketsEl.addEventListener("input", (e) => {
-    const bid = e.target.dataset.bucketId;
-    if (e.target.dataset.scanVal !== undefined && bid) {
-      const idx = Number(e.target.dataset.scanVal);
-      const b = getBucketById(bid);
-      const sp = b.scannedProducts[idx];
-      if (sp) {
-        sp.amountValue = e.target.value;
-        if (Number(e.target.value) > 0) {
-          recordRecentBarcode(sp, {
-            amountMode: sp.amountMode || "pkt",
-            amountValue: e.target.value,
-            mealType: state.mealType,
-          });
-        }
-        const hintEl = bucketsEl.querySelector(`[data-scan-hint="${bid}:${idx}"]`);
-        if (hintEl) hintEl.innerHTML = formatScannedHint(sp);
-        updateLogActionsVisibility();
-      }
-      return;
-    }
-    if (e.target.dataset.weighedVal !== undefined && bid) {
-      const b = getBucketById(bid);
-      const wi = b.weighedItems[Number(e.target.dataset.weighedVal)];
-      if (wi) wi.amount = Math.max(0, Number(e.target.value) || 0);
-      return;
-    }
-    if (e.target.dataset.draftName !== undefined) {
-      getBucketById(e.target.dataset.draftName).draftName = e.target.value;
-      updateLogActionsVisibility();
-      return;
-    }
-    if (e.target.dataset.draftAmount !== undefined) {
-      getBucketById(e.target.dataset.draftAmount).draftAmount = e.target.value;
-    }
-  });
-
-  bucketsEl.addEventListener("keydown", (e) => {
-    if (e.key !== "Enter") return;
-    const bid = e.target.dataset.draftName || e.target.dataset.draftAmount;
-    if (!bid) return;
-    e.preventDefault();
-    const b = getBucketById(bid);
-    const nm = (b.draftName || "").trim();
-    if (!nm) return;
-    const unit = b.draftUnit || "pkt";
-    const amt = Math.max(0, Number(b.draftAmount) || (unit === "g" ? 0 : 1));
-    b.weighedItems.push({ id: uid(), name: nm, amount: amt, unit });
-    b.draftName = "";
-    b.draftAmount = unit === "g" ? "" : "1";
-    renderBuckets();
-  });
-
-  bucketsEl.addEventListener("click", async (e) => {
-    const rmImg = e.target.closest("[data-remove-img]");
-    if (rmImg) {
-      const b = getBucketById(rmImg.dataset.bucketId);
-      b.images.splice(Number(rmImg.dataset.removeImg), 1);
-      renderBuckets();
-      return;
-    }
-    const rmScan = e.target.closest("[data-remove-scan]");
-    if (rmScan) {
-      const wrap = rmScan.closest(".swipe-wrap");
-      if (wrap) await triggerInlineUndoDelete(wrap);
-      return;
-    }
-    const rmWeighed = e.target.closest("[data-remove-weighed]");
-    if (rmWeighed) {
-      const wrap = rmWeighed.closest(".swipe-wrap");
-      if (wrap) await triggerInlineUndoDelete(wrap);
-      return;
-    }
-
-    const actBtn = e.target.closest("[data-bucket-action]");
-    if (!actBtn) return;
-    const action = actBtn.dataset.bucketAction;
-    const bid = actBtn.dataset.bucketId;
-    const b = getBucketById(bid);
-    state.activeBucketId = b.id;
-
-    if (action === "camera") {
-      openCameraModal("bucket", b.id);
-    } else if (action === "barcode") {
-      unlockScanAudio();
-      openBarcodeModal("bucket", b.id);
-    } else if (action === "gallery") {
-      document.getElementById("logGalleryInput").click();
-    } else if (action === "add-weighed") {
-      const nm = (b.draftName || "").trim();
-      if (!nm) {
-        showToast(t("enterFoodNameFirst"));
-        return;
-      }
-      const unit = b.draftUnit || "pkt";
-      const amt = Math.max(0, Number(b.draftAmount) || (unit === "g" ? 0 : 1));
-      b.weighedItems.push({ id: uid(), name: nm, amount: amt, unit });
-      b.draftName = "";
-      b.draftAmount = unit === "g" ? "" : "1";
-      renderBuckets();
-    } else if (action === "clear-bucket") {
-      b.images = [];
-      b.scannedProducts = [];
-      b.weighedItems = [];
-      b.draftName = "";
-      b.draftAmount = b.draftUnit === "g" ? "" : "1";
-      renderBuckets();
-    } else if (action === "remove-bucket") {
-      if (state.buckets.length <= 1) return;
-      state.buckets = state.buckets.filter((x) => x.id !== b.id);
-      if (state.activeBucketId === b.id) state.activeBucketId = state.buckets[0].id;
-      renderBuckets();
+    if (files.length === 0) return;
+    await handleImageFiles(files, "scan");
+    if (getScanSession().images.length > 0) {
+      if (state.activeTab !== "log") await switchTab("log");
+      runAiAnalysis(false);
     }
   });
 
@@ -5070,8 +4716,7 @@ function initEvents() {
     const typedEan = document.getElementById("manualEanInput")?.value.trim() || "";
     openProductAiCamera({
       ean: typedEan,
-      returnTarget: state.barcodeTarget || "bucket",
-      bucketId: state.activeBucketId,
+      returnTarget: state.barcodeTarget || "scan",
     });
   });
   document.getElementById("barcodeModal").addEventListener("click", (e) => {
@@ -5174,8 +4819,6 @@ function initEvents() {
   document.getElementById("confirmBarcodeLogNowBtn").addEventListener("click", () => commitBarcodeAmount("log-now"));
   document.getElementById("confirmBarcodeWeighAiBtn").addEventListener("click", () => commitBarcodeAmount("weigh-ai"));
 
-  document.getElementById("analyzeBtn").addEventListener("click", () => runAiAnalysis(false));
-  document.getElementById("analyzeReplaceBtn")?.addEventListener("click", () => runAiAnalysis(false, { replaceExisting: true }));
   document.getElementById("recalcBtn").addEventListener("click", () => runAiAnalysis(true));
   document.getElementById("cancelAiBtn")?.addEventListener("click", () => {
     activeAiAbortController?.abort();
@@ -5756,14 +5399,12 @@ function initEvents() {
         .catch(() => {});
     }
 
-    for (const b of state.buckets || []) {
-      for (const p of b.scannedProducts || []) {
-        recordRecentBarcode(p, {
-          amountMode: p.amountMode || "pkt",
-          amountValue: p.amountValue ?? "1",
-          mealType: state.mealType,
-        });
-      }
+    for (const p of state.scanSession?.scannedProducts || []) {
+      recordRecentBarcode(p, {
+        amountMode: p.amountMode || "pkt",
+        amountValue: p.amountValue ?? "1",
+        mealType: state.mealType,
+      });
     }
 
     if (document.getElementById("saveAsFavCheck").checked) {
