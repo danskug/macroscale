@@ -3725,10 +3725,23 @@ async function snapBarcodeDigitsInCamera() {
   }
 }
 
+function updateCameraTitleBadge() {
+  const titleEl = document.getElementById("cameraModalTitle");
+  if (!titleEl) return;
+  const isScan = state.cameraTarget === "scan" || state.cameraTarget === "bucket";
+  const isBarcode = isScan && state.camMode === "barcode";
+  const queue = getCameraQueue();
+  if (state.cameraTarget === "product-ai") {
+    titleEl.textContent = `${t("camProductTitle")} (${queue.length}/${MAX_BUCKET_PHOTOS})`;
+  } else if (isBarcode) {
+    titleEl.textContent = t("camBarcodeTitle");
+  } else {
+    titleEl.textContent = `${t("cameraTitle")} (${queue.length}/${MAX_BUCKET_PHOTOS})`;
+  }
+}
+
 function applyCameraModeUi() {
   const dock = document.getElementById("camModeDock");
-  const titleEl = document.getElementById("cameraModalTitle");
-  const countPill = document.getElementById("camCountPill");
   const laserEl = document.getElementById("camLaserLine");
   const overlayEl = document.getElementById("camQuickOverlay");
   const recentEl = document.getElementById("camRecentBarcodesStrip");
@@ -3751,15 +3764,7 @@ function applyCameraModeUi() {
   const queue = getCameraQueue();
   const sess = getScanSession();
 
-  if (titleEl) {
-    titleEl.textContent =
-      state.cameraTarget === "product-ai"
-        ? t("camProductTitle")
-        : isBarcode
-          ? t("camBarcodeTitle")
-          : t("cameraTitle");
-  }
-  if (countPill) countPill.classList.toggle("hidden", isBarcode);
+  updateCameraTitleBadge();
   if (laserEl) laserEl.classList.toggle("hidden", !(isBarcode && !hasOverlay));
   if (overlayEl) overlayEl.classList.toggle("hidden", !hasOverlay);
   if (eanBar && (!isBarcode || hasOverlay)) eanBar.classList.add("hidden");
@@ -3826,13 +3831,10 @@ function applyCameraModeUi() {
 function renderCamStrip() {
   const strip = document.getElementById("camStrip");
   const doneBtn = document.getElementById("camDoneBtn");
-  const countPill = document.getElementById("camCountPill");
   const queue = getCameraQueue();
   const isScan = state.cameraTarget === "scan" || state.cameraTarget === "bucket";
   const isBarcode = isScan && state.camMode === "barcode";
-  if (countPill) {
-    countPill.textContent = t("camPhotoCount", { n: queue.length, max: MAX_BUCKET_PHOTOS });
-  }
+  updateCameraTitleBadge();
   doneBtn.textContent =
     state.cameraTarget === "product-ai" || (isScan && queue.length > 0)
       ? t("camAnalyzeCountBtn", { n: queue.length })
