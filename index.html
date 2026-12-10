@@ -205,38 +205,13 @@
         </div>
 
         <div class="log-compact-bar hidden" id="logCompactAddBar">
-          <button type="button" class="log-compact-pill" id="logCompactCamBtn">
-            <svg class="svg-ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
-            <span data-i18n="camBarShort">Kamera</span>
-          </button>
-          <button type="button" class="log-compact-pill" id="logCompactScanBtn">
-            <svg class="svg-ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5v14M7 5v14M11 5v14M16 5v14M21 5v14"/></svg>
-            <span data-i18n="scanBarShort">Streckkod</span>
-          </button>
-          <button type="button" class="log-compact-pill" id="logCompactRecipeBtn">
-            <svg class="svg-ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
-            <span data-i18n="recipeBarShort">Recept</span>
+          <button type="button" class="log-compact-pill log-compact-pill-full" id="logCompactAddBtn">
+            <svg class="svg-ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            <span data-i18n="addMoreToMealBtn">Lägg till mer i måltiden</span>
           </button>
         </div>
 
         <div class="log-builder" id="logBuilder">
-          <!-- Quick Scanned Products per Meal Type -->
-          <div class="log-recipe-strip-block hidden" id="logScannedStripBlock">
-            <div class="log-recipe-strip-head">
-              <span class="mini-section-lbl" id="logScannedStripTitle">Senast skannade</span>
-            </div>
-            <div class="chips-scroll" id="logScannedStrip"></div>
-          </div>
-
-          <!-- Quick Recipes Strip (recent/saved recipes to combine with meal) -->
-          <div class="log-recipe-strip-block hidden" id="logRecipeStripBlock">
-            <div class="log-recipe-strip-head">
-              <span class="mini-section-lbl" data-i18n="addFromRecipe">Lägg till från recept</span>
-              <button type="button" class="text-btn" id="openRecipePickerBtn" data-i18n="allRecipesBtn">Alla recept</button>
-            </div>
-            <div class="chips-scroll" id="logRecipeStrip"></div>
-          </div>
-
           <!-- Primary Studio Action: Unified Camera Scanner Hero -->
           <div class="log-actions-studio" id="logQuickActions">
             <button type="button" class="log-scanner-hero" id="logCameraBtn">
@@ -244,8 +219,8 @@
                 <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
               </span>
               <span class="log-scanner-copy">
-                <strong data-i18n="openScannerBtn">Öppna kameraskanner</strong>
-                <small data-i18n="openScannerSub">Foto · Våg · Picadeli · Streckkod</small>
+                <strong data-i18n="openScannerBtn">Lägg till i måltiden</strong>
+                <small data-i18n="openScannerSub">Foto · Streckkod · Recept · Favoriter</small>
               </span>
               <svg class="svg-ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
             </button>
@@ -1069,6 +1044,7 @@
           <span class="reticle-corner rc-tr"></span>
           <span class="reticle-corner rc-bl"></span>
           <span class="reticle-corner rc-br"></span>
+          <div class="cam-laser-line hidden" id="camLaserLine" aria-hidden="true"></div>
         </div>
       </div>
 
@@ -1085,20 +1061,25 @@
         </div>
       </div>
 
-        <div class="cam-favorites-overlay hidden" id="camFavoritesOverlay">
+        <div class="cam-favorites-overlay hidden" id="camQuickOverlay">
           <div class="cam-favs-head">
-            <span data-i18n="camFavsTitle">Snabbval från favoriter</span>
-            <button type="button" class="cam-glass-circle" id="camFavsCloseBtn" aria-label="Stäng favoriter">
+            <span id="camQuickOverlayTitle" data-i18n="camFavsTitle">Snabbval från favoriter</span>
+            <button type="button" class="cam-glass-circle" id="camQuickOverlayCloseBtn" aria-label="Stäng">
               <svg class="svg-ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
             </button>
           </div>
-          <div class="cam-favs-list" id="camFavoritesList"></div>
+          <div class="cam-favs-list" id="camQuickOverlayList"></div>
         </div>
 
         <div class="cam-hud-bottom">
           <div class="cam-weigh-badge hidden" id="camWeighBadge">
             <span id="camWeighBadgeText"></span>
             <button type="button" class="cam-weigh-clear" id="camWeighBadgeClearBtn" aria-label="×">×</button>
+          </div>
+          <div class="cam-recent-strip hidden" id="camRecentBarcodesStrip"></div>
+          <div class="cam-manual-ean hidden" id="camManualEanBar">
+            <input type="text" inputmode="numeric" id="camManualEanInput" class="cam-manual-ean-input" data-i18n-placeholder="manualEanPlaceholder" placeholder="Eller skriv EAN-kod manuellt...">
+            <button type="button" class="cam-done-pill" id="camManualEanGoBtn" data-i18n="fetchBtn">Hämta</button>
           </div>
           <div class="cam-strip hidden" id="camStrip"></div>
           <div class="cam-meta-row">
@@ -1111,15 +1092,15 @@
           <div class="cam-mode-dock" id="camModeDock">
             <button type="button" class="cam-mode-pill active" data-cam-mode="food">
               <svg class="svg-ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V6a2 2 0 0 1 2-2h2"/><path d="M4 16v2a2 2 0 0 0 2 2h2"/><path d="M16 4h2a2 2 0 0 1 2 2v2"/><path d="M16 20h2a2 2 0 0 0 2-2v-2"/><circle cx="12" cy="12" r="3"/></svg>
-              <span data-i18n="camModeFood">Skanna mat</span>
+              <span data-i18n="camModeFood">Skanna</span>
             </button>
             <button type="button" class="cam-mode-pill" data-cam-mode="barcode">
               <svg class="svg-ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5v14M7 5v14M11 5v14M16 5v14M21 5v14"/></svg>
               <span data-i18n="camModeBarcode">Streckkod</span>
             </button>
-            <button type="button" class="cam-mode-pill" data-cam-mode="gallery">
-              <svg class="svg-ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
-              <span data-i18n="camModeGallery">Galleri</span>
+            <button type="button" class="cam-mode-pill" data-cam-mode="recipes">
+              <svg class="svg-ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+              <span data-i18n="camModeRecipes">Recept</span>
             </button>
             <button type="button" class="cam-mode-pill" data-cam-mode="favorites">
               <svg class="svg-ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
@@ -1132,8 +1113,14 @@
             <input type="file" accept="image/*" capture="environment" id="cameraInput" class="sr-only">
             <span data-i18n="iphoneCameraBtn">iPhone-kamera</span>
           </label>
+          <button type="button" class="cam-glass-pill hidden" id="camManualEanToggleBtn" data-i18n="camManualEanBtn">Skriv EAN</button>
           <button type="button" class="shutter-btn" id="camShutterBtn" aria-label="Ta bild"></button>
-          <button type="button" class="cam-done-pill" id="camDoneBtn">Klar (0)</button>
+          <button type="button" class="cam-glass-pill cam-glass-pill-right" id="camGalleryBtn">
+            <svg class="svg-ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+            <span data-i18n="camModeGallery">Galleri</span>
+          </button>
+          <button type="button" class="cam-done-pill hidden" id="camDoneBtn">Klar (0)</button>
+          <button type="button" class="cam-glass-pill cam-glass-pill-right hidden" id="camProductAiBtn" data-i18n="camPhotoProductShort">Fota produkt</button>
         </div>
       </div>
     </div>

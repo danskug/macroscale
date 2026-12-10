@@ -61,6 +61,8 @@ import {
   getBarcodeVideoEl,
   startLiveScanner,
   stopLiveScanner,
+  startVideoBarcodeLoop,
+  stopVideoBarcodeLoop,
 } from "./barcode.js";
 import { syncWithGoogleDrive } from "./driveSync.js";
 import {
@@ -169,6 +171,8 @@ const state = {
   productAiImages: [],
   productAiContext: null,
   cameraTarget: "scan", // "scan" | "recipe" | "product-ai"
+  camMode: "food", // "food" | "barcode"
+  camOverlay: null, // null | "recipes" | "favorites"
   barcodeTarget: "scan", // "scan" | "review" | "recipe"
   editingMealId: null,
   editingMealCreatedAt: null,
@@ -1262,26 +1266,6 @@ function sortRecipesRecent(recipes) {
   );
 }
 
-async function renderLogRecipeStrip() {
-  const block = document.getElementById("logRecipeStripBlock");
-  const strip = document.getElementById("logRecipeStrip");
-  const recipes = sortRecipesRecent(await getRecipes());
-  if (recipes.length === 0) {
-    block.classList.add("hidden");
-    strip.innerHTML = "";
-    return;
-  }
-  block.classList.remove("hidden");
-  const bookIco = `<svg class="svg-ico-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>`;
-  strip.innerHTML = recipes
-    .slice(0, 4)
-    .map(
-      (r) =>
-        `<button type="button" class="recipe-quick-chip" data-quick-recipe="${escapeHtml(r.id)}">${bookIco}<span>${escapeHtml(getLocalizedRecipeField(r, "title"))}</span></button>`
-    )
-    .join("");
-}
-
 function cleanShortFoodName(rawName) {
   let s = String(rawName || "").split(" (")[0].trim();
   s = s.replace(/^(kotimaista|valio|arla|pirkka|rainbow|fazer|vaasan|meira|elovena|lidl|profeel|x-tra|coop|atria|hk|snellman|kariniemen)\s+/i, "");
@@ -1479,42 +1463,6 @@ function formatAmountShort(mode, val) {
   return `${v} ${t("unitGramShort")}`;
 }
 
-async function renderLogScannedStrip() {
-  const block = document.getElementById("logScannedStripBlock");
-  const titleEl = document.getElementById("logScannedStripTitle");
-  const strip = document.getElementById("logScannedStrip");
-  if (!block || !strip || !titleEl) return;
-
-  const { items, isMealSpecific } = getRecentBarcodesForMealType(state.mealType, getActiveLang(), 8);
-  if (items.length === 0) {
-    block.classList.add("hidden");
-    strip.innerHTML = "";
-    return;
-  }
-
-  titleEl.textContent = isMealSpecific
-    ? t("quickPickForMeal", { meal: displayMealType(state.mealType) })
-    : t("recentScannedHeading");
-
-  strip.innerHTML = items
-    .map((p) => {
-      const thumbHtml = p.imageUrl
-        ? `<img class="scanned-quick-thumb" src="${escapeHtml(p.imageUrl)}" alt="" loading="lazy" onerror="this.style.display='none'">`
-        : "";
-      const nutriHtml = renderNutriscoreBadge(p.nutriscore, true);
-      const amtLbl = formatAmountShort(p.lastAmountMode || "pkt", p.lastAmountValue || "1");
-      return `
-      <button type="button" class="scanned-quick-chip" data-quick-scan-ean="${escapeHtml(p.ean)}">
-        ${thumbHtml}
-        <span class="scanned-quick-name">${escapeHtml(p.name)}</span>
-        ${nutriHtml}
-        <span class="scanned-quick-amt">${escapeHtml(amtLbl)}</span>
-      </button>`;
-    })
-    .join("");
-  block.classList.remove("hidden");
-}
-
 function renderLogTab() {
   const settings = getSettings();
   document.getElementById("missingKeyBanner").classList.toggle("hidden", Boolean(settings.apiKey));
@@ -1537,8 +1485,6 @@ function renderLogTab() {
   document.getElementById("cancelEditBtn").classList.toggle("hidden", !isEditing);
   document.getElementById("manualEntryBtn").classList.toggle("hidden", isEditing);
 
-  renderLogScannedStrip();
-  renderLogRecipeStrip();
   syncLogBuilderCompactState();
   renderReviewCard();
 }
@@ -3202,8 +3148,13 @@ function renderRecentBarcodes() {
 }
 
 async function openBarcodeModal(target = "scan") {
+  const norm = target === "bucket" ? "scan" : target;
+  if (norm === "scan") {
+    await openCameraModal("scan", { initialMode: "barcode" });
+    return;
+  }
   await closeCameraModal(false);
-  state.barcodeTarget = target === "bucket" ? "scan" : target;
+  state.barcodeTarget = norm;
   document.getElementById("manualEanInput").value = "";
   const statusEl = document.getElementById("barcodeStatus");
   statusEl.textContent = t("startingCamera");
@@ -3367,9 +3318,17 @@ function openBarcodeAmountModal(prod) {
   });
 }
 
-function closeBarcodeAmountModal() {
+function isCameraModalOpen() {
+  const modal = document.getElementById("cameraModal");
+  return Boolean(modal && !modal.classList.contains("hidden"));
+}
+
+function closeBarcodeAmountModal({ resumeLoop = true } = {}) {
   state.barcodeAmountContext = null;
   document.getElementById("barcodeAmountModal").classList.add("hidden");
+  if (resumeLoop && isCameraModalOpen()) {
+    syncBarcodeLoopForCamera();
+  }
 }
 
 async function commitBarcodeAmount(actionMode = "add") {
@@ -3377,6 +3336,7 @@ async function commitBarcodeAmount(actionMode = "add") {
   if (!ctx) return;
   const { prod, target, mode } = ctx;
   const isScanTarget = target === "scan" || target === "bucket";
+  const camOpen = isCameraModalOpen();
   if (actionMode === "weigh-ai") {
     const sess = getScanSession();
     recordRecentBarcode(prod, {
@@ -3385,10 +3345,16 @@ async function commitBarcodeAmount(actionMode = "add") {
       mealType: isScanTarget ? state.mealType : undefined,
     });
     sess.scannedProducts = [{ ...prod, amountMode: "g", amountValue: "" }];
-    renderLogScannedStrip();
-    closeBarcodeAmountModal();
+    closeBarcodeAmountModal({ resumeLoop: false });
     showToast(t("addedToAiWeighToast", { name: prod.name }));
-    await openCameraModal("scan");
+    if (camOpen) {
+      state.cameraTarget = "scan";
+      state.camMode = "food";
+      state.camOverlay = null;
+      applyCameraModeUi();
+    } else {
+      await openCameraModal("scan");
+    }
     return;
   }
   const valNum = Number(ctx.amount);
@@ -3427,7 +3393,8 @@ async function commitBarcodeAmount(actionMode = "add") {
       thumbnails: prod.imageUrl ? [prod.imageUrl] : [],
     };
     await saveMeal(meal);
-    closeBarcodeAmountModal();
+    closeBarcodeAmountModal({ resumeLoop: false });
+    if (isCameraModalOpen()) await closeCameraModal(false);
     switchTab("today");
     showToast(t("loggedItem", { title }));
     return;
@@ -3437,14 +3404,15 @@ async function commitBarcodeAmount(actionMode = "add") {
     if (!state.reviewItems) state.reviewItems = [];
     state.reviewItems.push(...attachBase([productToItem(prod, grams)]));
     renderReviewCard();
-    closeBarcodeAmountModal();
+    closeBarcodeAmountModal({ resumeLoop: false });
+    if (isCameraModalOpen()) await closeCameraModal(false);
     showToast(t("addedItemToast", { name: prod.name }));
   } else if (target === "recipe") {
     if (!state.recipeDraft) openRecipeEditor();
     state.recipeDraft.items.push(...attachBase([productToItem(prod, grams)]));
     persistRecipeDraft();
     renderRecipeItemsList();
-    closeBarcodeAmountModal();
+    closeBarcodeAmountModal({ resumeLoop: false });
     showToast(t("addedItemToast", { name: prod.name }));
   } else {
     const item = productToItem(prod, grams);
@@ -3454,8 +3422,25 @@ async function commitBarcodeAmount(actionMode = "add") {
       confidence: t("confidenceHigh"),
       thumbUrl: prod.imageUrl || "",
     });
-    renderLogScannedStrip();
-    closeBarcodeAmountModal();
+    if (actionMode === "scan-more") {
+      renderCamRecentBarcodes();
+      closeBarcodeAmountModal({ resumeLoop: false });
+      showToast(t("addedItemToast", { name: prod.name }));
+      if (!isCameraModalOpen()) {
+        await openCameraModal("scan", { initialMode: "barcode" });
+      } else {
+        state.cameraTarget = "scan";
+        state.camMode = "barcode";
+        state.camOverlay = null;
+        applyCameraModeUi();
+      }
+      return;
+    }
+    closeBarcodeAmountModal({ resumeLoop: false });
+    if (isCameraModalOpen()) {
+      await closeCameraModal(false);
+      await switchTab("log");
+    }
     showToast(t("addedItemToast", { name: prod.name }));
   }
 
@@ -3543,6 +3528,7 @@ async function snapBarcodeWithAi() {
 // ---------- Multi-Shot Unified Studio Camera Modal ----------
 let camStream = null;
 let camTorchOn = false;
+let camBarcodeLoopDesired = false;
 
 function getCameraQueue() {
   if (state.cameraTarget === "recipe") return state.recipeQueuedImages;
@@ -3550,49 +3536,68 @@ function getCameraQueue() {
   return getScanSession().images;
 }
 
-function syncCamModePills() {
-  const dock = document.getElementById("camModeDock");
-  const tareBtn = document.getElementById("camTareToggleBtn");
-  const tareLbl = document.getElementById("camTareToggleLabel");
-  const weighBadge = document.getElementById("camWeighBadge");
-  const weighTxt = document.getElementById("camWeighBadgeText");
-  const isScan = state.cameraTarget === "scan" || state.cameraTarget === "bucket";
-  const sess = getScanSession();
-
-  if (tareBtn) {
-    tareBtn.classList.toggle("hidden", !isScan);
-    tareBtn.classList.toggle("is-tared", Boolean(sess.plateTared));
-    tareBtn.classList.toggle("is-untared", !sess.plateTared);
+function renderCamRecentBarcodes() {
+  const strip = document.getElementById("camRecentBarcodesStrip");
+  if (!strip) return false;
+  const { items } = getRecentBarcodesForMealType(state.mealType, getActiveLang(), 8);
+  if (items.length === 0) {
+    strip.innerHTML = "";
+    strip.classList.add("hidden");
+    return false;
   }
-  if (tareLbl) {
-    tareLbl.textContent = sess.plateTared ? t("camTareOn") : t("camTareOff");
-  }
-  if (weighBadge && weighTxt) {
-    const prods = isScan ? (sess.scannedProducts || []) : [];
-    const showWeigh = prods.length > 0;
-    weighBadge.classList.toggle("hidden", !showWeigh);
-    if (showWeigh) {
-      weighTxt.textContent = t("camWeighingBadge", { name: prods.map((p) => p.name).join(", ") });
-    }
-  }
-
-  if (!dock) return;
-  dock.classList.toggle("hidden", !isScan);
-  if (!isScan) return;
-  const isFavs = Boolean(state.camFavoritesOpen);
-  dock.querySelectorAll("[data-cam-mode]").forEach((btn) => {
-    const m = btn.dataset.camMode;
-    btn.classList.toggle("active", isFavs ? m === "favorites" : m === "food");
-  });
-  const statusEl = document.getElementById("camStatusText");
-  if (statusEl && camStream && !isFavs) {
-    statusEl.textContent = t("camReady");
-  }
+  strip.innerHTML = items
+    .map((p) => {
+      const thumbHtml = p.imageUrl
+        ? `<img class="scanned-quick-thumb" src="${escapeHtml(p.imageUrl)}" alt="" loading="lazy" onerror="this.style.display='none'">`
+        : "";
+      const amtLbl = formatAmountShort(p.lastAmountMode || "pkt", p.lastAmountValue || "1");
+      return `
+      <button type="button" class="cam-recent-chip" data-cam-recent-ean="${escapeHtml(p.ean)}">
+        ${thumbHtml}
+        <span class="scanned-quick-name">${escapeHtml(p.name)}</span>
+        <span class="scanned-quick-amt">${escapeHtml(amtLbl)}</span>
+      </button>`;
+    })
+    .join("");
+  return true;
 }
 
-async function renderCameraFavoritesOverlay() {
-  const listEl = document.getElementById("camFavoritesList");
+async function renderCameraQuickOverlay(kind) {
+  const listEl = document.getElementById("camQuickOverlayList");
+  const titleEl = document.getElementById("camQuickOverlayTitle");
   if (!listEl) return;
+  if (kind === "recipes") {
+    if (titleEl) titleEl.textContent = t("camRecipesTitle");
+    const recipes = sortRecipesRecent(await getRecipes());
+    if (recipes.length === 0) {
+      listEl.innerHTML = `<p class="helper-text" style="color:rgba(255,255,255,0.75);text-align:center;margin:20px 10px">${escapeHtml(t("camRecipesEmpty"))}</p>`;
+      return;
+    }
+    const bookSvg = `<svg class="svg-ico-sm" style="color:var(--emerald);flex-shrink:0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>`;
+    listEl.innerHTML = recipes
+      .map((r) => {
+        const totals = r.totals || computeTotalsFromItems(r.items || []);
+        const serv = Math.max(0.5, Number(r.servings) || 1);
+        const pKcal = Math.round((totals.kcal || 0) / serv);
+        const pProt = round1((totals.protein || 0) / serv);
+        const thumb = r.imageUrl
+          ? `<img class="cam-recipe-thumb" src="${escapeHtml(r.imageUrl)}" alt="" onerror="this.style.display='none'">`
+          : `<span class="cam-recipe-ico">${bookSvg}</span>`;
+        return `
+        <button type="button" class="cam-recipe-row" data-cam-recipe-pick="${escapeHtml(r.id)}">
+          ${thumb}
+          <span class="cam-fav-pick">
+            <strong>${escapeHtml(getLocalizedRecipeField(r, "title"))}</strong>
+            <span class="cam-fav-meta"><span>${pKcal} kcal/${escapeHtml(t("unitPortShort"))}</span> ${macroBadge("protein", `${pProt} g`)} ${renderNutriscoreBadge(r.nutriscore, true)}</span>
+          </span>
+          <svg class="svg-ico-sm" style="opacity:0.7;flex-shrink:0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+        </button>`;
+      })
+      .join("");
+    return;
+  }
+
+  if (titleEl) titleEl.textContent = t("camFavsTitle");
   const favs = await getFavorites();
   if (favs.length === 0) {
     listEl.innerHTML = `<p class="helper-text" style="color:rgba(255,255,255,0.75);text-align:center;margin:20px 10px">${escapeHtml(t("camFavsEmpty"))}</p>`;
@@ -3614,12 +3619,217 @@ async function renderCameraFavoritesOverlay() {
     .join("");
 }
 
+function syncBarcodeLoopForCamera() {
+  const isScan = state.cameraTarget === "scan" || state.cameraTarget === "bucket";
+  const amountOpen = Boolean(state.barcodeAmountContext);
+  const recipeOpen = !document.getElementById("recipeLogModal")?.classList.contains("hidden");
+  const shouldRun =
+    isCameraModalOpen() &&
+    isScan &&
+    state.camMode === "barcode" &&
+    !state.camOverlay &&
+    !amountOpen &&
+    !recipeOpen &&
+    Boolean(camStream);
+
+  if (shouldRun && !camBarcodeLoopDesired) {
+    camBarcodeLoopDesired = true;
+    const vid = document.getElementById("cameraVideo");
+    startVideoBarcodeLoop(
+      vid,
+      (code) => handleCameraBarcodeDetected(code),
+      (msg) => {
+        const el = document.getElementById("camStatusText");
+        if (el && state.camMode === "barcode" && !state.camOverlay) {
+          el.textContent = msg;
+        }
+      }
+    );
+  } else if (!shouldRun && camBarcodeLoopDesired) {
+    camBarcodeLoopDesired = false;
+    stopVideoBarcodeLoop();
+  }
+}
+
+async function handleCameraBarcodeDetected(rawCode) {
+  camBarcodeLoopDesired = false;
+  stopVideoBarcodeLoop();
+  const statusEl = document.getElementById("camStatusText");
+  if (statusEl) statusEl.textContent = t("searchingProduct", { code: rawCode });
+  playScanBlip();
+
+  try {
+    const prod = await lookupBarcode(rawCode, getActiveLang());
+    state.barcodeTarget = "scan";
+    openBarcodeAmountModal(prod);
+  } catch (err) {
+    logAppError("barcode", err, { context: rawCode });
+    if (err?.code === "NOT_FOUND" && getSettings().apiKey) {
+      showToast(t("barcodeNotFoundOpenCamToast"));
+      state.cameraTarget = "product-ai";
+      state.camMode = "food";
+      state.camOverlay = null;
+      state.productAiImages = [];
+      state.productAiContext = {
+        ean: String(rawCode || "").replace(/\D/g, ""),
+        returnTarget: "scan",
+      };
+      applyCameraModeUi();
+      renderCamStrip();
+      return;
+    }
+    const msg = err?.message || t("barcodeNotFound");
+    if (statusEl) statusEl.textContent = msg;
+    showToast(msg);
+    setTimeout(() => {
+      if (isCameraModalOpen() && state.camMode === "barcode" && !state.barcodeAmountContext) {
+        syncBarcodeLoopForCamera();
+      }
+    }, 1500);
+  }
+}
+
+async function snapBarcodeDigitsInCamera() {
+  const vid = document.getElementById("cameraVideo");
+  if (!vid || !vid.videoWidth) {
+    showToast(t("noActiveScanner"));
+    return;
+  }
+  const s = getSettings();
+  if (!s.apiKey) {
+    showToast(t("addApiKeySettings"));
+    return;
+  }
+  const statusEl = document.getElementById("camStatusText");
+  const shutterBtn = document.getElementById("camShutterBtn");
+  if (statusEl) statusEl.textContent = t("readingDigitsAi");
+  if (shutterBtn) shutterBtn.disabled = true;
+  try {
+    const frame = captureVideoFrame(vid, 1280, 0.88);
+    const ean = await readBarcodeDigitsFromImage({
+      apiKey: s.apiKey,
+      model: s.model,
+      image: frame,
+    });
+    if (!ean || ean.length < 7) {
+      if (statusEl) statusEl.textContent = t("digitsUnreadable");
+      showToast(t("digitsUnreadable"));
+      return;
+    }
+    await handleCameraBarcodeDetected(ean);
+  } catch (err) {
+    logAppError("barcode-ai", err, { context: "snapBarcodeDigitsInCamera" });
+    if (statusEl) statusEl.textContent = err.message || t("aiFailed");
+  } finally {
+    if (shutterBtn) shutterBtn.disabled = false;
+  }
+}
+
+function applyCameraModeUi() {
+  const dock = document.getElementById("camModeDock");
+  const titleEl = document.getElementById("cameraModalTitle");
+  const countPill = document.getElementById("camCountPill");
+  const laserEl = document.getElementById("camLaserLine");
+  const overlayEl = document.getElementById("camQuickOverlay");
+  const recentEl = document.getElementById("camRecentBarcodesStrip");
+  const eanBar = document.getElementById("camManualEanBar");
+  const tareBtn = document.getElementById("camTareToggleBtn");
+  const tareLbl = document.getElementById("camTareToggleLabel");
+  const weighBadge = document.getElementById("camWeighBadge");
+  const weighTxt = document.getElementById("camWeighBadgeText");
+  const nativeBtn = document.getElementById("camNativeFallbackBtn");
+  const eanToggleBtn = document.getElementById("camManualEanToggleBtn");
+  const shutterBtn = document.getElementById("camShutterBtn");
+  const galleryBtn = document.getElementById("camGalleryBtn");
+  const doneBtn = document.getElementById("camDoneBtn");
+  const prodAiBtn = document.getElementById("camProductAiBtn");
+  const stripEl = document.getElementById("camStrip");
+
+  const isScan = state.cameraTarget === "scan" || state.cameraTarget === "bucket";
+  const isBarcode = isScan && state.camMode === "barcode";
+  const hasOverlay = isScan && Boolean(state.camOverlay);
+  const queue = getCameraQueue();
+  const sess = getScanSession();
+
+  if (titleEl) {
+    titleEl.textContent =
+      state.cameraTarget === "product-ai"
+        ? t("camProductTitle")
+        : isBarcode
+          ? t("camBarcodeTitle")
+          : t("cameraTitle");
+  }
+  if (countPill) countPill.classList.toggle("hidden", isBarcode);
+  if (laserEl) laserEl.classList.toggle("hidden", !(isBarcode && !hasOverlay));
+  if (overlayEl) overlayEl.classList.toggle("hidden", !hasOverlay);
+  if (eanBar && (!isBarcode || hasOverlay)) eanBar.classList.add("hidden");
+
+  if (recentEl) {
+    const hasRecent = isBarcode && !hasOverlay ? renderCamRecentBarcodes() : false;
+    recentEl.classList.toggle("hidden", !hasRecent);
+  }
+  if (stripEl && isBarcode) {
+    stripEl.classList.add("hidden");
+  } else if (stripEl && queue.length > 0) {
+    stripEl.classList.remove("hidden");
+  }
+
+  if (tareBtn) {
+    tareBtn.classList.toggle("hidden", !(isScan && !isBarcode));
+    tareBtn.classList.toggle("is-tared", Boolean(sess.plateTared));
+    tareBtn.classList.toggle("is-untared", !sess.plateTared);
+  }
+  if (tareLbl) {
+    tareLbl.textContent = sess.plateTared ? t("camTareOn") : t("camTareOff");
+  }
+  if (weighBadge && weighTxt) {
+    const prods = isScan && !isBarcode ? (sess.scannedProducts || []) : [];
+    const showWeigh = prods.length > 0;
+    weighBadge.classList.toggle("hidden", !showWeigh);
+    if (showWeigh) {
+      weighTxt.textContent = t("camWeighingBadge", { name: prods.map((p) => p.name).join(", ") });
+    }
+  }
+
+  if (dock) {
+    dock.classList.toggle("hidden", !isScan);
+    if (isScan) {
+      dock.querySelectorAll("[data-cam-mode]").forEach((btn) => {
+        const m = btn.dataset.camMode;
+        btn.classList.toggle("active", hasOverlay ? m === state.camOverlay : m === state.camMode);
+      });
+    }
+  }
+
+  if (nativeBtn) nativeBtn.classList.toggle("hidden", isBarcode);
+  if (eanToggleBtn) eanToggleBtn.classList.toggle("hidden", !isBarcode);
+  if (shutterBtn) shutterBtn.classList.toggle("is-barcode-mode", isBarcode);
+  if (prodAiBtn) prodAiBtn.classList.toggle("hidden", !isBarcode);
+
+  const showGalleryRight = isScan && !isBarcode && queue.length === 0;
+  if (galleryBtn) galleryBtn.classList.toggle("hidden", !showGalleryRight);
+  if (doneBtn) doneBtn.classList.toggle("hidden", isBarcode || showGalleryRight);
+
+  const statusEl = document.getElementById("camStatusText");
+  if (statusEl && camStream && !hasOverlay) {
+    statusEl.textContent =
+      state.cameraTarget === "product-ai"
+        ? t("camProductHint")
+        : isBarcode
+          ? t("camBarcodeHint")
+          : t("camReady");
+  }
+
+  syncBarcodeLoopForCamera();
+}
+
 function renderCamStrip() {
   const strip = document.getElementById("camStrip");
   const doneBtn = document.getElementById("camDoneBtn");
   const countPill = document.getElementById("camCountPill");
   const queue = getCameraQueue();
   const isScan = state.cameraTarget === "scan" || state.cameraTarget === "bucket";
+  const isBarcode = isScan && state.camMode === "barcode";
   if (countPill) {
     countPill.textContent = t("camPhotoCount", { n: queue.length, max: MAX_BUCKET_PHOTOS });
   }
@@ -3627,27 +3837,33 @@ function renderCamStrip() {
     state.cameraTarget === "product-ai" || (isScan && queue.length > 0)
       ? t("camAnalyzeCountBtn", { n: queue.length })
       : t("doneCountBtn", { n: queue.length });
-  if (queue.length === 0) {
+  if (queue.length === 0 || isBarcode) {
     strip.classList.add("hidden");
-    strip.innerHTML = "";
-    return;
+    if (queue.length === 0) strip.innerHTML = "";
+  } else {
+    strip.classList.remove("hidden");
+    strip.innerHTML = queue
+      .map(
+        (img, i) => `
+      <div class="cam-strip-item">
+        <img src="${img.thumbUrl || img.dataUrl}" alt="${i + 1}">
+        <button type="button" class="cam-strip-del" data-cam-remove-img="${i}" aria-label="×">×</button>
+      </div>`
+      )
+      .join("");
+    strip.scrollLeft = strip.scrollWidth;
   }
-  strip.classList.remove("hidden");
-  strip.innerHTML = queue
-    .map(
-      (img, i) => `
-    <div class="cam-strip-item">
-      <img src="${img.thumbUrl || img.dataUrl}" alt="${i + 1}">
-      <button type="button" class="cam-strip-del" data-cam-remove-img="${i}" aria-label="×">×</button>
-    </div>`
-    )
-    .join("");
-  strip.scrollLeft = strip.scrollWidth;
+  const galleryBtn = document.getElementById("camGalleryBtn");
+  const showGalleryRight = isScan && !isBarcode && queue.length === 0;
+  if (galleryBtn) galleryBtn.classList.toggle("hidden", !showGalleryRight);
+  if (doneBtn) doneBtn.classList.toggle("hidden", isBarcode || showGalleryRight);
 }
 
-async function openCameraModal(target = "scan") {
+async function openCameraModal(target = "scan", { initialMode = "food" } = {}) {
   unlockScanAudio();
   state.cameraTarget = target === "bucket" ? "scan" : target;
+  state.camMode = state.cameraTarget === "scan" && initialMode === "barcode" ? "barcode" : "food";
+  state.camOverlay = null;
   if (state.cameraTarget === "recipe") {
     state.recipeQueuedImages = [];
   } else if (state.cameraTarget === "product-ai") {
@@ -3662,27 +3878,26 @@ async function openCameraModal(target = "scan") {
 
   const modal = document.getElementById("cameraModal");
   const stage = document.getElementById("cameraStage");
-  const titleEl = document.getElementById("cameraModalTitle");
   const statusEl = document.getElementById("camStatusText");
   const fallbackBtn = document.getElementById("camNativeFallbackBtn");
   const shutterBtn = document.getElementById("camShutterBtn");
   const torchBtn = document.getElementById("camTorchBtn");
 
   camTorchOn = false;
+  camBarcodeLoopDesired = false;
+  stopVideoBarcodeLoop();
   torchBtn?.classList.add("hidden");
   torchBtn?.classList.remove("is-on");
+  document.getElementById("camManualEanBar")?.classList.add("hidden");
+  const manualEanInp = document.getElementById("camManualEanInput");
+  if (manualEanInp) manualEanInp.value = "";
 
-  if (titleEl) {
-    titleEl.textContent = target === "product-ai" ? t("camProductTitle") : t("cameraTitle");
-  }
   stage.classList.remove("is-error");
   fallbackBtn.className = "cam-glass-pill";
   shutterBtn.classList.remove("hidden");
   modal.classList.remove("hidden");
-  state.camFavoritesOpen = false;
-  document.getElementById("camFavoritesOverlay")?.classList.add("hidden");
   renderCamStrip();
-  syncCamModePills();
+  applyCameraModeUi();
 
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
     stage.classList.add("is-error");
@@ -3724,11 +3939,7 @@ async function openCameraModal(target = "scan") {
     if (torchBtn && track?.getCapabilities?.()?.torch) {
       torchBtn.classList.remove("hidden");
     }
-    if (state.cameraTarget === "product-ai") {
-      statusEl.textContent = t("camProductHint");
-    } else {
-      statusEl.textContent = t("camReady");
-    }
+    applyCameraModeUi();
   } catch (err) {
     logAppError("camera", err, { context: "openCameraModal" });
     stage.classList.add("is-error");
@@ -3739,6 +3950,8 @@ async function openCameraModal(target = "scan") {
 }
 
 async function closeCameraModal(commit = false) {
+  camBarcodeLoopDesired = false;
+  stopVideoBarcodeLoop();
   camTorchOn = false;
   document.getElementById("camTorchBtn")?.classList.remove("is-on");
   if (camStream) {
@@ -3750,8 +3963,12 @@ async function closeCameraModal(commit = false) {
     vid.classList.remove("is-ready");
     vid.srcObject = null;
   }
-  state.camFavoritesOpen = false;
-  document.getElementById("camFavoritesOverlay")?.classList.add("hidden");
+  state.camOverlay = null;
+  state.camMode = "food";
+  document.getElementById("camQuickOverlay")?.classList.add("hidden");
+  document.getElementById("camManualEanBar")?.classList.add("hidden");
+  document.getElementById("camLaserLine")?.classList.add("hidden");
+  document.getElementById("camRecentBarcodesStrip")?.classList.add("hidden");
   document.getElementById("cameraModal").classList.add("hidden");
 
   if (state.cameraTarget === "recipe") {
@@ -3975,7 +4192,6 @@ async function resolveSwipeTarget(wrapEl) {
       },
       rerender: async () => {
         await renderRecipesTab();
-        await renderLogRecipeStrip();
       },
     };
   }
@@ -4452,14 +4668,8 @@ function initEvents() {
     renderLogTab();
   });
 
-  // Quick Recipes in Logga + Compact Meal Bar + Picker Modal
-  document.getElementById("openRecipePickerBtn").addEventListener("click", () => openRecipePicker("log"));
-  document.getElementById("logCompactCamBtn")?.addEventListener("click", () => openCameraModal("scan"));
-  document.getElementById("logCompactScanBtn")?.addEventListener("click", () => {
-    unlockScanAudio();
-    openBarcodeModal("scan");
-  });
-  document.getElementById("logCompactRecipeBtn")?.addEventListener("click", () => openRecipePicker("review"));
+  // Compact Add Pill + Recipe Picker Modal
+  document.getElementById("logCompactAddBtn")?.addEventListener("click", () => openCameraModal("scan"));
   document.getElementById("saveAsFavBtn")?.addEventListener("click", (e) => {
     const chk = document.getElementById("saveAsFavCheck");
     if (!chk) return;
@@ -4478,14 +4688,6 @@ function initEvents() {
     const rec = recipes.find((r) => r.id === btn.dataset.pickRecipe);
     closeRecipePicker();
     if (rec) openRecipeLogModal(rec, state.recipePickerTarget || "log");
-  });
-
-  document.getElementById("logRecipeStrip").addEventListener("click", async (e) => {
-    const chip = e.target.closest("[data-quick-recipe]");
-    if (!chip) return;
-    const recipes = await getRecipes();
-    const rec = recipes.find((r) => r.id === chip.dataset.quickRecipe);
-    if (rec) openRecipeLogModal(rec, "log");
   });
 
   // Top primary quick action in Logga
@@ -4566,15 +4768,79 @@ function initEvents() {
 
   document.getElementById("camCloseBtn").addEventListener("click", () => closeCameraModal(false));
   document.getElementById("camDoneBtn").addEventListener("click", () => closeCameraModal(true));
-  document.getElementById("camShutterBtn").addEventListener("click", takeCameraShot);
+  document.getElementById("camShutterBtn").addEventListener("click", () => {
+    if ((state.cameraTarget === "scan" || state.cameraTarget === "bucket") && state.camMode === "barcode") {
+      snapBarcodeDigitsInCamera();
+    } else {
+      takeCameraShot();
+    }
+  });
   document.getElementById("camTareToggleBtn")?.addEventListener("click", () => {
     const sess = getScanSession();
     sess.plateTared = !sess.plateTared;
-    syncCamModePills();
+    applyCameraModeUi();
   });
   document.getElementById("camWeighBadgeClearBtn")?.addEventListener("click", () => {
     getScanSession().scannedProducts = [];
-    syncCamModePills();
+    applyCameraModeUi();
+  });
+  document.getElementById("camGalleryBtn")?.addEventListener("click", async () => {
+    const keepWeigh = [...(getScanSession().scannedProducts || [])];
+    const keepTare = getScanSession().plateTared;
+    document.getElementById("logGalleryInput").click();
+    await closeCameraModal(false);
+    state.scanSession.scannedProducts = keepWeigh;
+    state.scanSession.plateTared = keepTare;
+  });
+  document.getElementById("camManualEanToggleBtn")?.addEventListener("click", () => {
+    const bar = document.getElementById("camManualEanBar");
+    if (!bar) return;
+    const willOpen = bar.classList.contains("hidden");
+    bar.classList.toggle("hidden", !willOpen);
+    if (willOpen) document.getElementById("camManualEanInput")?.focus();
+  });
+  document.getElementById("camManualEanGoBtn")?.addEventListener("click", () => {
+    const code = document.getElementById("camManualEanInput")?.value.trim() || "";
+    if (!code) {
+      showToast(t("enterEanFirst"));
+      return;
+    }
+    document.getElementById("camManualEanBar")?.classList.add("hidden");
+    handleCameraBarcodeDetected(code);
+  });
+  document.getElementById("camManualEanInput")?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      document.getElementById("camManualEanGoBtn")?.click();
+    }
+  });
+  document.getElementById("camProductAiBtn")?.addEventListener("click", () => {
+    const s = getSettings();
+    if (!s.apiKey) {
+      showToast(t("addApiKeySettings"));
+      return;
+    }
+    const typedEan = document.getElementById("camManualEanInput")?.value.trim() || "";
+    state.cameraTarget = "product-ai";
+    state.camMode = "food";
+    state.camOverlay = null;
+    state.productAiImages = [];
+    state.productAiContext = {
+      ean: typedEan.replace(/\D/g, ""),
+      returnTarget: "scan",
+    };
+    applyCameraModeUi();
+    renderCamStrip();
+  });
+  document.getElementById("camRecentBarcodesStrip")?.addEventListener("click", (e) => {
+    const chip = e.target.closest("[data-cam-recent-ean]");
+    if (!chip) return;
+    const prod = getRecentBarcodes(getActiveLang()).find((p) => p.ean === chip.dataset.camRecentEan);
+    if (!prod) return;
+    camBarcodeLoopDesired = false;
+    stopVideoBarcodeLoop();
+    state.barcodeTarget = "scan";
+    openBarcodeAmountModal(prod);
   });
   document.getElementById("camStrip")?.addEventListener("click", (e) => {
     const delBtn = e.target.closest("[data-cam-remove-img]");
@@ -4601,35 +4867,36 @@ function initEvents() {
     const btn = e.target.closest("[data-cam-mode]");
     if (!btn) return;
     const mode = btn.dataset.camMode;
-    if (mode === "favorites") {
-      state.camFavoritesOpen = !state.camFavoritesOpen;
-      const ov = document.getElementById("camFavoritesOverlay");
-      ov?.classList.toggle("hidden", !state.camFavoritesOpen);
-      if (state.camFavoritesOpen) await renderCameraFavoritesOverlay();
-      syncCamModePills();
+    if (mode === "favorites" || mode === "recipes") {
+      state.camOverlay = state.camOverlay === mode ? null : mode;
+      if (state.camOverlay) {
+        await renderCameraQuickOverlay(state.camOverlay);
+      }
+      applyCameraModeUi();
       return;
     }
-    state.camFavoritesOpen = false;
-    document.getElementById("camFavoritesOverlay")?.classList.add("hidden");
-    if (mode === "food") {
-      syncCamModePills();
-    } else if (mode === "barcode") {
-      await openBarcodeModal("scan");
-    } else if (mode === "gallery") {
-      const keepWeigh = [...(getScanSession().scannedProducts || [])];
-      const keepTare = getScanSession().plateTared;
-      document.getElementById("logGalleryInput").click();
-      await closeCameraModal(false);
-      state.scanSession.scannedProducts = keepWeigh;
-      state.scanSession.plateTared = keepTare;
+    state.camOverlay = null;
+    if (mode === "food" || mode === "barcode") {
+      state.camMode = mode;
+      applyCameraModeUi();
     }
   });
-  document.getElementById("camFavsCloseBtn")?.addEventListener("click", () => {
-    state.camFavoritesOpen = false;
-    document.getElementById("camFavoritesOverlay")?.classList.add("hidden");
-    syncCamModePills();
+  document.getElementById("camQuickOverlayCloseBtn")?.addEventListener("click", () => {
+    state.camOverlay = null;
+    applyCameraModeUi();
   });
-  document.getElementById("camFavoritesList")?.addEventListener("click", async (e) => {
+  document.getElementById("camQuickOverlayList")?.addEventListener("click", async (e) => {
+    const recBtn = e.target.closest("[data-cam-recipe-pick]");
+    if (recBtn) {
+      const recipes = await getRecipes();
+      const rec = recipes.find((r) => r.id === recBtn.dataset.camRecipePick);
+      if (rec) {
+        state.camOverlay = null;
+        applyCameraModeUi();
+        openRecipeLogModal(rec, "log");
+      }
+      return;
+    }
     const logBtn = e.target.closest("[data-cam-fav-log]");
     if (logBtn) {
       const favs = await getFavorites();
@@ -4738,30 +5005,6 @@ function initEvents() {
     if (!prod) return;
     await closeBarcodeModal();
     openBarcodeAmountModal(prod);
-  });
-
-  // 1-tap quick add from Meal-Type Scanned Strip directly into Din måltid
-  document.getElementById("logScannedStrip").addEventListener("click", (e) => {
-    const chip = e.target.closest("[data-quick-scan-ean]");
-    if (!chip) return;
-    const prod = getRecentBarcodes(getActiveLang()).find((p) => p.ean === chip.dataset.quickScanEan);
-    if (!prod) return;
-    const amountMode = prod.lastAmountMode || "pkt";
-    const amountValue = prod.lastAmountValue || "1";
-    const grams =
-      computeBarcodeAmountGrams({ prod, mode: amountMode, amount: amountValue }) ||
-      prod.defaultGrams ||
-      100;
-    const item = productToItem(prod, grams);
-    addItemsToLiveMeal([item], {
-      titleHint: prod.name,
-      scaleSummary: t("barcodeComputed"),
-      confidence: t("confidenceHigh"),
-      thumbUrl: prod.imageUrl || "",
-    });
-    recordRecentBarcode(prod, { amountMode, amountValue, mealType: state.mealType });
-    renderLogScannedStrip();
-    showToast(t("addedItemToast", { name: prod.name }));
   });
 
   // Post-scan Product Amount Picker Modal events
@@ -5229,7 +5472,10 @@ function initEvents() {
         thumbUrl: recipe.imageUrl || "",
       });
       closeRecipeLogModal();
-      renderLogRecipeStrip();
+      if (isCameraModalOpen()) {
+        await closeCameraModal(false);
+        await switchTab("log");
+      }
       showToast(t("addedPortionLogToast", { title: item.name }));
       return;
     }
@@ -5238,6 +5484,10 @@ function initEvents() {
       if (!state.reviewItems) state.reviewItems = [];
       state.reviewItems.push(...attachBase([item]));
       closeRecipeLogModal();
+      if (isCameraModalOpen()) {
+        await closeCameraModal(false);
+        await switchTab("log");
+      }
       renderReviewCard();
       showToast(t("addedItemToast", { name: item.name }));
       return;

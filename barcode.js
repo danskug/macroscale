@@ -412,3 +412,118 @@ export async function stopLiveScanner() {
     currentContainerId = null;
   }
 }
+
+let videoLoopActive = false;
+let videoLoopTimer = null;
+let videoLoopCanvas = null;
+
+export function stopVideoBarcodeLoop() {
+  videoLoopActive = false;
+  if (videoLoopTimer) {
+    clearTimeout(videoLoopTimer);
+    videoLoopTimer = null;
+  }
+}
+
+export async function startVideoBarcodeLoop(videoEl, onDetected, onStatus) {
+  stopVideoBarcodeLoop();
+  if (!videoEl) return;
+
+  videoLoopActive = true;
+  const hits = new Map();
+  let detector = null;
+  const hasNativeDetector = typeof window.BarcodeDetector === "function";
+
+  if (hasNativeDetector) {
+    try {
+      const supported = await window.BarcodeDetector.getSupportedFormats?.();
+      const wanted = ["ean_13", "ean_8", "upc_a", "upc_e"];
+      const formats = Array.isArray(supported) ? wanted.filter((f) => supported.includes(f)) : wanted;
+      if (formats.length > 0) {
+        detector = new window.BarcodeDetector({ formats });
+      }
+    } catch {
+      detector = null;
+    }
+  }
+
+  let Quagga = null;
+  if (!detector) {
+    try {
+      Quagga = await loadQuaggaLib();
+    } catch (err) {
+      if (!videoLoopActive) return;
+      onStatus?.(err?.message || "Kunde inte starta streckkodsläsaren.");
+      return;
+    }
+  }
+
+  if (!videoLoopActive) return;
+  onStatus?.("Håll streckkoden över den röda laserlinjen...");
+
+  const registerHit = (raw) => {
+    const code = String(raw || "").replace(/\D/g, "");
+    if (code.length < 8 || code.length > 14) return false;
+    const now = Date.now();
+    const prev = hits.get(code);
+    const nextCount = prev && now - prev.lastAt <= 4000 ? prev.count + 1 : 1;
+    hits.set(code, { count: nextCount, lastAt: now });
+    if (nextCount >= 2) {
+      stopVideoBarcodeLoop();
+      Promise.resolve(onDetected?.(code)).catch(() => {});
+      return true;
+    }
+    return false;
+  };
+
+  const scanOnce = async () => {
+    if (!videoLoopActive) return;
+    const vw = videoEl.videoWidth || 0;
+    const vh = videoEl.videoHeight || 0;
+    if (videoEl.readyState >= 2 && vw > 0 && vh > 0) {
+      try {
+        if (detector) {
+          const found = await detector.detect(videoEl);
+          if (!videoLoopActive) return;
+          for (const item of found || []) {
+            if (registerHit(item?.rawValue)) return;
+          }
+        } else if (Quagga) {
+          const cropY = Math.round(vh * 0.25);
+          const cropH = Math.max(120, Math.round(vh * 0.5));
+          const targetW = Math.min(800, vw);
+          const targetH = Math.max(120, Math.round((cropH / vw) * targetW));
+          if (!videoLoopCanvas) videoLoopCanvas = document.createElement("canvas");
+          if (videoLoopCanvas.width !== targetW || videoLoopCanvas.height !== targetH) {
+            videoLoopCanvas.width = targetW;
+            videoLoopCanvas.height = targetH;
+          }
+          const ctx = videoLoopCanvas.getContext("2d", { willReadFrequently: false });
+          ctx.drawImage(videoEl, 0, cropY, vw, cropH, 0, 0, targetW, targetH);
+          const src = videoLoopCanvas.toDataURL("image/jpeg", 0.85);
+          const res = await new Promise((resolve) => {
+            Quagga.decodeSingle(
+              {
+                src,
+                numOfWorkers: 0,
+                locate: true,
+                inputStream: { size: targetW },
+                decoder: { readers: ["ean_reader", "ean_8_reader", "upc_reader", "upc_e_reader"] },
+              },
+              (r) => resolve(r)
+            );
+          });
+          if (!videoLoopActive) return;
+          if (res?.codeResult?.code && registerHit(res.codeResult.code)) return;
+        }
+      } catch {
+        // ignore transient frame decode error
+      }
+    }
+    if (videoLoopActive) {
+      videoLoopTimer = setTimeout(scanOnce, detector ? 180 : 240);
+    }
+  };
+
+  videoLoopTimer = setTimeout(scanOnce, 120);
+}

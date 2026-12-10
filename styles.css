@@ -2648,7 +2648,7 @@ code {
   left: 50%;
   top: calc(14px + env(safe-area-inset-top, 0px));
   transform: translateX(-50%);
-  z-index: 60;
+  z-index: 120;
   background: var(--toast-bg);
   color: #ffffff;
   border: 1px solid var(--border);
@@ -4878,7 +4878,7 @@ body.is-landscape-locked .portrait-lock-overlay {
 
 .log-compact-bar {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: 1fr;
   gap: 8px;
 }
 
@@ -4897,14 +4897,21 @@ body.is-landscape-locked .portrait-lock-overlay {
   cursor: pointer;
 }
 
+.log-compact-pill-full {
+  width: 100%;
+  min-height: 44px;
+  font-size: 13.5px;
+  background: var(--emerald);
+  color: var(--on-emerald);
+  border-color: transparent;
+}
+
 .log-compact-pill .svg-ico-sm {
   opacity: 0.9;
 }
 
 .log-builder.is-compact .log-actions-studio,
-.log-builder.is-compact #aiInstructionWrap,
-.log-builder.is-compact #logScannedStripBlock,
-.log-builder.is-compact #logRecipeStripBlock {
+.log-builder.is-compact #aiInstructionWrap {
   display: none !important;
 }
 
@@ -5282,4 +5289,119 @@ body.is-landscape-locked .portrait-lock-overlay {
   display: flex;
   justify-content: flex-end;
   margin-top: 8px;
+}
+
+/* v4.7 Unified Camera + Barcode Studio & Quick Overlay */
+#barcodeAmountModal,
+#recipeLogModal {
+  z-index: 95;
+}
+
+.cam-laser-line {
+  position: absolute;
+  left: -4%;
+  right: -4%;
+  top: 50%;
+  height: 2px;
+  background: #ff453a;
+  box-shadow: 0 0 10px 2px rgba(255, 69, 58, 0.85);
+  pointer-events: none;
+  animation: laser-pulse 1.8s ease-in-out infinite;
+}
+
+.cam-glass-pill-right {
+  justify-self: end;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.shutter-btn.is-barcode-mode {
+  border-color: rgba(255, 69, 58, 0.95);
+  box-shadow: 0 0 0 3px rgba(255, 69, 58, 0.28);
+}
+
+.cam-recent-strip {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  overflow-x: auto;
+  padding: 2px 0;
+  scrollbar-width: none;
+}
+
+.cam-recent-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.cam-recent-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(24, 24, 28, 0.72);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  color: #fff;
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.cam-recent-chip .scanned-quick-amt {
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.cam-manual-ean {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cam-manual-ean-input {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  background: rgba(20, 20, 24, 0.78);
+  color: #fff;
+  font-size: 13px;
+  outline: none;
+}
+
+.cam-manual-ean-input::placeholder {
+  color: rgba(255, 255, 255, 0.6);
+}
+
+.cam-recipe-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 0.5px solid rgba(255, 255, 255, 0.12);
+  color: #fff;
+  cursor: pointer;
+}
+
+.cam-recipe-thumb,
+.cam-recipe-ico {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  object-fit: cover;
+  background: rgba(255, 255, 255, 0.08);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
 }
