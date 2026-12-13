@@ -207,6 +207,7 @@ html, body {
   font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
   line-height: 1.4;
   height: 100%;
+  height: 100dvh;
   overflow: hidden;
   overscroll-behavior-y: contain;
   touch-action: pan-y;
@@ -215,11 +216,24 @@ html, body {
 }
 
 body {
-  position: fixed;
-  inset: 0;
+  position: relative;
   width: 100%;
-  height: 100%;
   overflow: hidden;
+}
+
+@media (display-mode: standalone), (display-mode: fullscreen) {
+  html, body {
+    height: 100vh;
+    height: 100lvh;
+    height: var(--app-vh, 100vh);
+  }
+}
+
+html.is-standalone,
+html.is-standalone body {
+  height: 100vh;
+  height: 100lvh;
+  height: var(--app-vh, 100vh);
 }
 
 button, a, label, input, select, textarea, summary {
@@ -2069,7 +2083,7 @@ code {
 
 /* Liquid Glass Floating Capsule Bottom Navigation */
 .bottom-nav {
-  position: fixed;
+  position: absolute;
   left: 0;
   right: 0;
   margin: 0 auto;
@@ -2165,7 +2179,7 @@ code {
 
 /* Modals (Calendar, Barcode, Camera, Amount Sheets — Picture 3 Clean Style) */
 .modal-backdrop {
-  position: fixed;
+  position: absolute;
   inset: 0;
   z-index: 55;
   background: rgba(0, 0, 0, 0.68);
@@ -5191,6 +5205,8 @@ body.is-landscape-locked .portrait-lock-overlay {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  min-height: 30px;
+  padding: 2px 0;
   cursor: pointer;
   min-width: 0;
 }
@@ -5267,6 +5283,39 @@ body.is-landscape-locked .portrait-lock-overlay {
 
 .coach-card.is-collapsed .coach-body {
   display: none;
+}
+
+.coach-body-actions {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 4px;
+}
+
+.coach-refresh-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: color 0.16s ease, border-color 0.16s ease, background 0.16s ease;
+}
+
+.coach-refresh-pill:hover,
+.coach-refresh-pill:active {
+  color: var(--text);
+  border-color: var(--emerald-border);
+}
+
+.coach-refresh-pill:disabled {
+  opacity: 0.65;
+  cursor: default;
 }
 
 .coach-badge {

@@ -679,6 +679,30 @@ function getAppScroller() {
   return document.querySelector(".app-shell");
 }
 
+function syncStandaloneViewportHeight() {
+  const isStandalone = Boolean(
+    window.matchMedia?.("(display-mode: standalone)")?.matches ||
+    window.matchMedia?.("(display-mode: fullscreen)")?.matches ||
+    window.navigator?.standalone === true
+  );
+  document.documentElement.classList.toggle("is-standalone", isStandalone);
+  if (!isStandalone) {
+    document.documentElement.style.removeProperty("--app-vh");
+    return;
+  }
+  const isPortrait = window.innerHeight >= window.innerWidth;
+  const isPhone = Math.min(window.screen?.width || 0, window.screen?.height || 0) <= 500;
+  const mainEl = document.querySelector(".main-content");
+  const mainPadTop = mainEl ? parseFloat(getComputedStyle(mainEl).paddingTop) || 28 : 28;
+  const safeTop = Math.max(0, mainPadTop - 28);
+  if (isPortrait && isPhone && safeTop > 0 && window.screen?.height) {
+    const fullH = Math.max(window.innerHeight, window.screen.height);
+    document.documentElement.style.setProperty("--app-vh", `${fullH}px`);
+  } else {
+    document.documentElement.style.removeProperty("--app-vh");
+  }
+}
+
 async function switchTab(tabName) {
   await flushPendingInlineDeletes();
   if (tabName === "log" && isFutureDateKey(state.selectedDate)) {
@@ -998,12 +1022,14 @@ async function runDailyCoach() {
   const btn = document.getElementById("coachRefreshBtn");
   const morningBtn = document.querySelector("[data-run-morning-coach]");
   const btnIco = document.getElementById("coachBtnIco");
+  const refreshLabel = document.getElementById("coachRefreshLabel");
   const spinner = document.getElementById("coachSpinner");
   if (btn?.disabled || morningBtn?.disabled) return;
   const settings = getSettings();
   if (!settings.apiKey) return;
 
   if (btn) btn.disabled = true;
+  if (refreshLabel) refreshLabel.textContent = t("coachLoadingBtn");
   if (morningBtn) {
     morningBtn.disabled = true;
     morningBtn.dataset.prevText = morningBtn.textContent;
@@ -1050,6 +1076,7 @@ async function runDailyCoach() {
     }
   } finally {
     if (btn) btn.disabled = false;
+    if (refreshLabel) refreshLabel.textContent = t("coachRefreshBtn");
     if (morningBtn) morningBtn.disabled = false;
     spinner?.classList.add("hidden");
     btnIco?.classList.remove("hidden");
@@ -6984,6 +7011,7 @@ window.addEventListener("unhandledrejection", (event) => {
 
 window.addEventListener("pageshow", () => {
   requestAnimationFrame(() => {
+    syncStandaloneViewportHeight();
     getAppScroller()?.scrollTo(0, 0);
     window.scrollTo(0, 0);
   });
@@ -6994,14 +7022,26 @@ window.matchMedia?.("(prefers-color-scheme: dark)")?.addEventListener?.("change"
   if ((s.theme || "auto") === "auto") applyTheme("auto", s);
 });
 
-window.addEventListener("orientationchange", updatePortraitLock);
-window.screen?.orientation?.addEventListener?.("change", updatePortraitLock);
-window.addEventListener("resize", updatePortraitLock);
+const handleViewportChange = () => {
+  updatePortraitLock();
+  syncStandaloneViewportHeight();
+};
+window.addEventListener("orientationchange", handleViewportChange);
+window.screen?.orientation?.addEventListener?.("change", handleViewportChange);
+window.addEventListener("resize", handleViewportChange);
+
+document.addEventListener("focusout", () => {
+  setTimeout(() => {
+    window.scrollTo(0, 0);
+    syncStandaloneViewportHeight();
+  }, 60);
+});
 
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) {
     state.lastHiddenAt = Date.now();
   } else {
+    syncStandaloneViewportHeight();
     if (state.lastHiddenAt && Date.now() - state.lastHiddenAt > 15 * 60 * 1000) {
       state.greetingSeed = Math.floor(Math.random() * 10000);
       if (state.activeTab === "today") updateTodayHeader(state.selectedDate);
@@ -7015,6 +7055,7 @@ document.addEventListener("visibilitychange", () => {
 // ---------- Bootstrap ----------
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
+    syncStandaloneViewportHeight();
     getAppScroller()?.scrollTo(0, 0);
     window.scrollTo(0, 0);
     navigator.serviceWorker.register("./sw.js").catch(() => {});
@@ -7024,6 +7065,7 @@ if ("serviceWorker" in navigator) {
 (async () => {
   const settings = getSettings();
   applyTheme(settings.theme, settings);
+  syncStandaloneViewportHeight();
   setActiveLang(settings.language);
   applyStaticTranslations();
   document.querySelectorAll(".version-pill").forEach((el) => {

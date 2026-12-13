@@ -166,10 +166,6 @@
                 <span class="coach-collapsed-summary" id="coachCollapsedSummary"></span>
               </div>
               <div class="coach-bar-right">
-                <button type="button" class="coach-refresh-icon-btn" id="coachRefreshBtn" aria-label="Uppdatera" title="Uppdatera">
-                  <svg class="svg-ico-xs" id="coachBtnIco" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
-                  <span class="ms-spinner hidden" id="coachSpinner" aria-hidden="true"></span>
-                </button>
                 <svg class="svg-ico-xs coach-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
               </div>
             </div>
@@ -177,6 +173,13 @@
               <strong class="coach-title" id="coachTitle"></strong>
               <p class="coach-summary" id="coachSummary"></p>
               <div class="coach-tips hidden" id="coachTipsList"></div>
+              <div class="coach-body-actions">
+                <button type="button" class="coach-refresh-pill" id="coachRefreshBtn" aria-label="Uppdatera" title="Uppdatera">
+                  <svg class="svg-ico-xs" id="coachBtnIco" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+                  <span class="ms-spinner hidden" id="coachSpinner" aria-hidden="true"></span>
+                  <span id="coachRefreshLabel" data-i18n="coachRefreshBtn">Uppdatera</span>
+                </button>
+              </div>
             </div>
           </div>
         </div>
