@@ -607,12 +607,11 @@
             <div class="accent-slide-tray" id="accentPickerDrawer" aria-hidden="true">
               <div class="accent-swatches" id="accentSwatches"></div>
               <div class="accent-slide-actions">
-                <label class="accent-custom-btn" id="accentCustomBtn" data-i18n-title="accentCustomTitle" title="Egen färg" aria-label="Egen färg">
+                <button type="button" class="accent-custom-btn" id="accentCustomBtn" data-i18n-title="accentCustomTitle" title="Egen färg" aria-label="Egen färg">
                   <span class="accent-custom-inner" aria-hidden="true">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m2 22 1-1h3l9-9"/><path d="M3 21v-3l9-9"/><path d="m15 6 3.4-3.4a2.1 2.1 0 1 1 3 3L18 9l.4.4a2.1 2.1 0 1 1-3 3l-3.8-3.8a2.1 2.1 0 1 1 3-3l.4.4Z"/></svg>
                   </span>
-                  <input type="color" id="accentCustomInput" class="accent-color-native" value="#111111" aria-label="Egen färg">
-                </label>
+                </button>
                 <button type="button" class="accent-close-btn" id="closeAccentPickerBtn" aria-label="Stäng" title="Stäng">
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
                 </button>
@@ -1251,6 +1250,56 @@
         </button>
       </div>
       <div id="recipePickerList" class="recipe-picker-list"></div>
+    </div>
+  </div>
+
+  <!-- Custom Accent Color Modal -->
+  <div class="modal-backdrop hidden" id="customColorModal" role="dialog" aria-modal="true" aria-labelledby="customColorTitle">
+    <div class="modal-sheet custom-color-sheet">
+      <div class="cal-head">
+        <h3 class="cal-month-title" id="customColorTitle" data-i18n="accentCustomTitle">Egen färg</h3>
+        <button type="button" class="icon-circle-btn" id="customColorCloseBtn" aria-label="Stäng">
+          <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="color-preview-row">
+        <div class="color-preview-chip color-preview-light">
+          <span class="color-preview-badge" id="ccPreviewLightBadge" data-i18n="themeLight">Ljust</span>
+          <span class="color-preview-hex" id="ccPreviewLightHex">#BE123C</span>
+        </div>
+        <div class="color-preview-chip color-preview-dark">
+          <span class="color-preview-badge" id="ccPreviewDarkBadge" data-i18n="themeDark">Mörkt</span>
+          <span class="color-preview-hex" id="ccPreviewDarkHex">#FB7185</span>
+        </div>
+      </div>
+      <div class="color-sliders">
+        <div class="color-slider-group">
+          <div class="color-slider-head">
+            <label for="ccHueSlider" data-i18n="colorHueLabel">Nyans</label>
+            <span id="ccHueVal">345°</span>
+          </div>
+          <input type="range" id="ccHueSlider" class="color-range color-range-hue" min="0" max="360" value="345">
+        </div>
+        <div class="color-slider-group">
+          <div class="color-slider-head">
+            <label for="ccSatSlider" data-i18n="colorSatLabel">Mättnad</label>
+            <span id="ccSatVal">83%</span>
+          </div>
+          <input type="range" id="ccSatSlider" class="color-range" min="0" max="100" value="83">
+        </div>
+        <div class="color-slider-group">
+          <div class="color-slider-head">
+            <label for="ccLightSlider" data-i18n="colorLightLabel">Ljushet</label>
+            <span id="ccLightVal">41%</span>
+          </div>
+          <input type="range" id="ccLightSlider" class="color-range" min="15" max="80" value="41">
+        </div>
+      </div>
+      <div class="color-hex-row">
+        <label class="acc-title" for="ccHexInput">Hex</label>
+        <input type="text" id="ccHexInput" class="input-field color-hex-input" maxlength="7" autocomplete="off" spellcheck="false" placeholder="#BE123C">
+      </div>
+      <button type="button" class="btn btn-primary" id="customColorDoneBtn" data-i18n="colorDoneBtn">Klar</button>
     </div>
   </div>
 

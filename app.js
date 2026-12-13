@@ -2577,13 +2577,76 @@ function renderAccentPicker(settings = getSettings()) {
       )
       .join("");
   }
-  const customInput = document.getElementById("accentCustomInput");
-  if (customInput) customInput.value = activeHex;
   const customBtn = document.getElementById("accentCustomBtn");
   if (customBtn) {
     const isPreset = presets.some((hex) => hex.toLowerCase() === activeHex);
     customBtn.classList.toggle("active", !isPreset);
   }
+}
+
+function syncCustomColorModalUi(hex, { updateHexInput = true } = {}) {
+  const { r, g, b } = hexToRgb(hex);
+  const { h, s, l } = rgbToHsl(r, g, b);
+  const hue = Math.round(h);
+  const sat = Math.round(s * 100);
+  const light = Math.round(Math.min(80, Math.max(15, l * 100)));
+
+  const hueEl = document.getElementById("ccHueSlider");
+  const satEl = document.getElementById("ccSatSlider");
+  const lightEl = document.getElementById("ccLightSlider");
+  if (hueEl) hueEl.value = hue;
+  if (satEl) {
+    satEl.value = sat;
+    satEl.style.background = `linear-gradient(90deg, hsl(${hue}, 0%, ${light}%), hsl(${hue}, 100%, ${light}%))`;
+  }
+  if (lightEl) {
+    lightEl.value = light;
+    lightEl.style.background = `linear-gradient(90deg, hsl(${hue}, ${sat}%, 15%), hsl(${hue}, ${sat}%, 50%), hsl(${hue}, ${sat}%, 80%))`;
+  }
+
+  const hueVal = document.getElementById("ccHueVal");
+  const satVal = document.getElementById("ccSatVal");
+  const lightVal = document.getElementById("ccLightVal");
+  if (hueVal) hueVal.textContent = `${hue}°`;
+  if (satVal) satVal.textContent = `${sat}%`;
+  if (lightVal) lightVal.textContent = `${light}%`;
+
+  const lightHex = adaptAccentForTheme(hex, false);
+  const darkHex = adaptAccentForTheme(hex, true);
+  const lBadge = document.getElementById("ccPreviewLightBadge");
+  const lHexEl = document.getElementById("ccPreviewLightHex");
+  const dBadge = document.getElementById("ccPreviewDarkBadge");
+  const dHexEl = document.getElementById("ccPreviewDarkHex");
+  if (lBadge) {
+    lBadge.style.background = lightHex;
+    lBadge.style.color = contrastOnColor(lightHex);
+  }
+  if (lHexEl) lHexEl.textContent = lightHex.toUpperCase();
+  if (dBadge) {
+    dBadge.style.background = darkHex;
+    dBadge.style.color = contrastOnColor(darkHex);
+  }
+  if (dHexEl) dHexEl.textContent = darkHex.toUpperCase();
+
+  const hexInput = document.getElementById("ccHexInput");
+  if (hexInput && updateHexInput) hexInput.value = hex.toUpperCase();
+
+  return { lightHex, darkHex };
+}
+
+function openCustomColorModal() {
+  const s = getSettings();
+  const isDark = isDarkThemeMode(s.theme);
+  const activeHex = String(
+    (isDark ? s.accentDark : s.accentLight) ||
+      (isDark ? DEFAULT_SETTINGS.accentDark : DEFAULT_SETTINGS.accentLight)
+  ).toLowerCase();
+  syncCustomColorModalUi(activeHex);
+  document.getElementById("customColorModal")?.classList.remove("hidden");
+}
+
+function closeCustomColorModal() {
+  document.getElementById("customColorModal")?.classList.add("hidden");
 }
 
 function syncTargetKcal(prefix) {
@@ -6574,8 +6637,11 @@ function initEvents() {
   document.addEventListener("click", (e) => {
     const row = document.getElementById("themeRow");
     if (!row?.classList.contains("is-accent-open")) return;
+    const modal = document.getElementById("customColorModal");
     const path = typeof e.composedPath === "function" ? e.composedPath() : [];
-    const inside = path.length > 0 ? path.includes(row) : (e.target.isConnected && row.contains(e.target));
+    const inside = path.length > 0
+      ? (path.includes(row) || (modal && path.includes(modal)))
+      : (e.target.isConnected && (row.contains(e.target) || Boolean(modal?.contains(e.target))));
     if (!inside) {
       setAccentPickerOpen(false);
     }
@@ -6651,13 +6717,37 @@ function initEvents() {
     applySyncedAccentPair(ACCENT_PRESETS_LIGHT[idx], ACCENT_PRESETS_DARK[idx]);
   });
 
-  document.getElementById("accentCustomInput")?.addEventListener("input", (e) => {
-    const hex = e.target.value;
+  document.getElementById("accentCustomBtn")?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    openCustomColorModal();
+  });
+
+  document.getElementById("customColorCloseBtn")?.addEventListener("click", closeCustomColorModal);
+  document.getElementById("customColorDoneBtn")?.addEventListener("click", closeCustomColorModal);
+  document.getElementById("customColorModal")?.addEventListener("click", (e) => {
+    if (e.target === e.currentTarget) closeCustomColorModal();
+  });
+
+  const handleCustomSlidersInput = () => {
+    const h = Number(document.getElementById("ccHueSlider")?.value || 0);
+    const s = Number(document.getElementById("ccSatSlider")?.value || 0) / 100;
+    const l = Number(document.getElementById("ccLightSlider")?.value || 50) / 100;
+    const rgb = hslToRgb(h, s, l);
+    const hex = rgbToHex(rgb.r, rgb.g, rgb.b);
+    const { lightHex, darkHex } = syncCustomColorModalUi(hex);
+    applySyncedAccentPair(lightHex, darkHex);
+  };
+
+  ["ccHueSlider", "ccSatSlider", "ccLightSlider"].forEach((id) => {
+    document.getElementById(id)?.addEventListener("input", handleCustomSlidersInput);
+  });
+
+  document.getElementById("ccHexInput")?.addEventListener("input", (e) => {
+    const raw = String(e.target.value || "").trim();
+    const hex = raw.startsWith("#") ? raw : `#${raw}`;
     if (!/^#[0-9a-fA-F]{6}$/.test(hex)) return;
-    applySyncedAccentPair(
-      adaptAccentForTheme(hex, false),
-      adaptAccentForTheme(hex, true)
-    );
+    const { lightHex, darkHex } = syncCustomColorModalUi(hex, { updateHexInput: false });
+    applySyncedAccentPair(lightHex, darkHex);
   });
 
   ["fbKindIdeaBtn", "fbKindBugBtn"].forEach((id) => {
