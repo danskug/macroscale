@@ -40,6 +40,8 @@
             </button>
           </div>
 
+          <button type="button" class="back-today-btn hidden" id="backToTodayBtn" data-i18n="todayLabel">Idag</button>
+
           <div class="today-header-right">
             <button type="button" class="today-sync-btn hidden" id="todayQuickSyncBtn" title="Synka till Google Drive" aria-label="Synka till Google Drive">
               <svg class="svg-ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
@@ -50,10 +52,6 @@
             </div>
           </div>
         </header>
-
-        <div class="today-date-subbar hidden" id="todayDateSubbar">
-          <button type="button" class="back-today-btn hidden" id="backToTodayBtn" data-i18n="todayLabel">Idag</button>
-        </div>
 
         <!-- Hero Calorie & Macro Card (Collapsible while keeping Colored Macro Rings + Icons) -->
         <div class="card hero-card" id="todayHeroCard">
@@ -133,10 +131,10 @@
             <div class="ring-wrap">
               <svg viewBox="0 0 120 120" class="kcal-ring">
                 <circle cx="60" cy="60" r="52" class="ring-track"></circle>
-                <circle cx="60" cy="60" r="52" class="ring-train-zone hidden" id="kcalRingTrainZone"></circle>
+                <circle cx="60" cy="60" r="52" class="ring-train-zone" id="kcalRingTrainZone" style="opacity:0;stroke-dasharray:0 326.73;stroke-dashoffset:-326.73"></circle>
                 <circle cx="60" cy="60" r="52" class="ring-fill" id="kcalRingFill"></circle>
-                <circle cx="60" cy="60" r="52" class="ring-train-fill hidden" id="kcalRingTrainFill"></circle>
-                <circle cx="60" cy="60" r="52" class="ring-train-tick hidden" id="kcalRingTrainTick"></circle>
+                <circle cx="60" cy="60" r="52" class="ring-train-fill" id="kcalRingTrainFill" style="opacity:0;stroke-dasharray:0 326.73;stroke-dashoffset:-326.73"></circle>
+                <circle cx="60" cy="60" r="52" class="ring-train-tick" id="kcalRingTrainTick"></circle>
               </svg>
               <div class="ring-center">
                 <span class="ring-value" id="kcalConsumed">0</span>
@@ -158,28 +156,28 @@
             </div>
             <svg viewBox="0 0 360 76" class="timeline-svg" id="energyTimelineSvg" role="img" aria-label="Energiläge"></svg>
           </div>
-        </div>
 
-        <!-- 1-Line Collapsible Smart AI Coach Card (when day has logged meals) -->
-        <div class="card coach-card is-collapsed hidden" id="coachCard">
-          <div class="coach-toggle-row" id="coachToggleRow" role="button" tabindex="0" aria-expanded="false">
-            <div class="coach-bar-left">
-              <svg class="svg-ico-xs coach-spark-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.8L19.5 10l-5.6 1.2L12 17l-1.9-5.8L4.5 10l5.6-1.2L12 3z"/></svg>
-              <span class="coach-badge" id="coachModeBadge">AI-coach</span>
-              <span class="coach-collapsed-summary" id="coachCollapsedSummary"></span>
+          <!-- Integrated 1-Line Collapsible Smart AI Coach Footer (when day has logged meals) -->
+          <div class="coach-card is-collapsed hidden" id="coachCard">
+            <div class="coach-toggle-row" id="coachToggleRow" role="button" tabindex="0" aria-expanded="false">
+              <div class="coach-bar-left">
+                <svg class="svg-ico-xs coach-spark-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.8L19.5 10l-5.6 1.2L12 17l-1.9-5.8L4.5 10l5.6-1.2L12 3z"/></svg>
+                <span class="coach-badge" id="coachModeBadge">AI-coach</span>
+                <span class="coach-collapsed-summary" id="coachCollapsedSummary"></span>
+              </div>
+              <div class="coach-bar-right">
+                <button type="button" class="coach-refresh-icon-btn" id="coachRefreshBtn" aria-label="Uppdatera" title="Uppdatera">
+                  <svg class="svg-ico-xs" id="coachBtnIco" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+                  <span class="ms-spinner hidden" id="coachSpinner" aria-hidden="true"></span>
+                </button>
+                <svg class="svg-ico-xs coach-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+              </div>
             </div>
-            <div class="coach-bar-right">
-              <button type="button" class="coach-refresh-icon-btn" id="coachRefreshBtn" aria-label="Uppdatera" title="Uppdatera">
-                <svg class="svg-ico-xs" id="coachBtnIco" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
-                <span class="ms-spinner hidden" id="coachSpinner" aria-hidden="true"></span>
-              </button>
-              <svg class="svg-ico-xs coach-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+            <div class="coach-body" id="coachBody">
+              <strong class="coach-title" id="coachTitle"></strong>
+              <p class="coach-summary" id="coachSummary"></p>
+              <div class="coach-tips hidden" id="coachTipsList"></div>
             </div>
-          </div>
-          <div class="coach-body" id="coachBody">
-            <strong class="coach-title" id="coachTitle"></strong>
-            <p class="coach-summary" id="coachSummary"></p>
-            <div class="coach-tips hidden" id="coachTipsList"></div>
           </div>
         </div>
 
@@ -607,14 +605,14 @@
               <span class="acc-title" data-i18n="accentLightLabel">Accentfärg (ljust)</span>
               <div class="accent-picker-wrap">
                 <div class="accent-swatches" id="accentLightSwatches"></div>
-                <input type="color" id="accentLightCustom" class="accent-color-custom" value="#1f8f3d" aria-label="Accentfärg ljust">
+                <input type="color" id="accentLightCustom" class="accent-color-custom" value="#111111" aria-label="Accentfärg ljust">
               </div>
             </div>
             <div class="lang-row accent-row">
               <span class="acc-title" data-i18n="accentDarkLabel">Accentfärg (mörkt)</span>
               <div class="accent-picker-wrap">
                 <div class="accent-swatches" id="accentDarkSwatches"></div>
-                <input type="color" id="accentDarkCustom" class="accent-color-custom" value="#30d158" aria-label="Accentfärg mörkt">
+                <input type="color" id="accentDarkCustom" class="accent-color-custom" value="#f8fafc" aria-label="Accentfärg mörkt">
               </div>
             </div>
           </div>

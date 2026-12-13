@@ -396,6 +396,105 @@ function hexToRgb(hex) {
   };
 }
 
+function rgbToHex(r, g, b) {
+  const toHex = (n) => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, "0");
+  return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+}
+
+function rgbToHsl(r, g, b) {
+  const rn = r / 255;
+  const gn = g / 255;
+  const bn = b / 255;
+  const max = Math.max(rn, gn, bn);
+  const min = Math.min(rn, gn, bn);
+  const l = (max + min) / 2;
+  if (max === min) return { h: 0, s: 0, l };
+  const d = max - min;
+  const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+  let h = 0;
+  if (max === rn) h = (gn - bn) / d + (gn < bn ? 6 : 0);
+  else if (max === gn) h = (bn - rn) / d + 2;
+  else h = (rn - gn) / d + 4;
+  return { h: (h * 60) % 360, s, l };
+}
+
+function hslToRgb(h, s, l) {
+  const hn = ((h % 360) + 360) % 360 / 360;
+  if (s === 0) {
+    const v = Math.round(l * 255);
+    return { r: v, g: v, b: v };
+  }
+  const hue2rgb = (p, q, t) => {
+    let tt = t;
+    if (tt < 0) tt += 1;
+    if (tt > 1) tt -= 1;
+    if (tt < 1 / 6) return p + (q - p) * 6 * tt;
+    if (tt < 1 / 2) return q;
+    if (tt < 2 / 3) return p + (q - p) * (2 / 3 - tt) * 6;
+    return p;
+  };
+  const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+  const p = 2 * l - q;
+  return {
+    r: Math.round(hue2rgb(p, q, hn + 1 / 3) * 255),
+    g: Math.round(hue2rgb(p, q, hn) * 255),
+    b: Math.round(hue2rgb(p, q, hn - 1 / 3) * 255),
+  };
+}
+
+function relativeLuminance(hex) {
+  const { r, g, b } = hexToRgb(hex);
+  const f = (c) => {
+    const s = c / 255;
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  };
+  return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+}
+
+function contrastRatio(hexA, hexB) {
+  const la = relativeLuminance(hexA);
+  const lb = relativeLuminance(hexB);
+  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+}
+
+function computeSecondaryAccent(accentHex, isDark) {
+  const { r, g, b } = hexToRgb(accentHex);
+  const chroma = (Math.max(r, g, b) - Math.min(r, g, b)) / 255;
+  const { h, s } = rgbToHsl(r, g, b);
+  if (chroma < 0.08 || s < 0.12) {
+    return isDark ? "#38bdf8" : "#0369a1";
+  }
+  let h2;
+  if (h >= 180 && h <= 240) h2 = (h + 62) % 360;
+  else if (h > 240 && h <= 325) h2 = (h - 72 + 360) % 360;
+  else if (h >= 90 && h < 180) h2 = (h + 52) % 360;
+  else if (h < 90) h2 = (h + 165) % 360;
+  else h2 = (h - 165 + 360) % 360;
+  const s2 = isDark ? Math.min(0.92, Math.max(0.68, s)) : Math.min(0.88, Math.max(0.65, s));
+  let l2 = isDark ? (h2 >= 225 && h2 <= 285 ? 0.70 : 0.62) : (h2 >= 220 && h2 <= 295 ? 0.44 : 0.32);
+  const surface = isDark ? "#1a1a1d" : "#ffffff";
+  let rgb2 = hslToRgb(h2, s2, l2);
+  let hex2 = rgbToHex(rgb2.r, rgb2.g, rgb2.b);
+  for (let i = 0; i < 10 && contrastRatio(hex2, surface) < 4.6; i++) {
+    l2 = isDark ? Math.min(0.86, l2 + 0.03) : Math.max(0.18, l2 - 0.025);
+    rgb2 = hslToRgb(h2, s2, l2);
+    hex2 = rgbToHex(rgb2.r, rgb2.g, rgb2.b);
+  }
+  return hex2;
+}
+
+function computeHudAccent(accentHex, isDark) {
+  const { r, g, b } = hexToRgb(accentHex);
+  const chroma = (Math.max(r, g, b) - Math.min(r, g, b)) / 255;
+  const { h, s, l } = rgbToHsl(r, g, b);
+  if (chroma < 0.08 || s < 0.12) {
+    return isDark && l >= 0.65 ? accentHex : "#f4f4f5";
+  }
+  if (isDark && l >= 0.56) return accentHex;
+  const rgbHud = hslToRgb(h, Math.min(0.92, Math.max(0.65, s)), 0.70);
+  return rgbToHex(rgbHud.r, rgbHud.g, rgbHud.b);
+}
+
 function contrastOnColor(hex) {
   const { r, g, b } = hexToRgb(hex);
   const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
@@ -420,11 +519,24 @@ function applyTheme(theme = getSettings().theme, settings = getSettings()) {
     ? (settings.accentDark || DEFAULT_SETTINGS.accentDark)
     : (settings.accentLight || DEFAULT_SETTINGS.accentLight);
   const { r, g, b } = hexToRgb(accent);
+  const accent2 = computeSecondaryAccent(accent, isDark);
+  const { r: r2, g: g2, b: b2 } = hexToRgb(accent2);
+  const hudAccent = computeHudAccent(accent, isDark);
+  const { r: hr, g: hg, b: hb } = hexToRgb(hudAccent);
   const rootStyle = document.documentElement.style;
   rootStyle.setProperty("--emerald", accent);
   rootStyle.setProperty("--emerald-dim", `rgba(${r}, ${g}, ${b}, ${isDark ? 0.14 : 0.12})`);
+  rootStyle.setProperty("--emerald-border", `rgba(${r}, ${g}, ${b}, ${isDark ? 0.36 : 0.26})`);
   rootStyle.setProperty("--emerald-glow", `rgba(${r}, ${g}, ${b}, ${isDark ? 0.14 : 0.16})`);
   rootStyle.setProperty("--on-emerald", contrastOnColor(accent));
+  rootStyle.setProperty("--accent-2", accent2);
+  rootStyle.setProperty("--accent-2-dim", `rgba(${r2}, ${g2}, ${b2}, ${isDark ? 0.15 : 0.12})`);
+  rootStyle.setProperty("--accent-2-border", `rgba(${r2}, ${g2}, ${b2}, ${isDark ? 0.36 : 0.28})`);
+  rootStyle.setProperty("--on-accent-2", contrastOnColor(accent2));
+  rootStyle.setProperty("--emerald-hud", hudAccent);
+  rootStyle.setProperty("--emerald-hud-dim", `rgba(${hr}, ${hg}, ${hb}, 0.22)`);
+  rootStyle.setProperty("--emerald-hud-border", `rgba(${hr}, ${hg}, ${hb}, 0.48)`);
+  rootStyle.setProperty("--emerald-hud-strong", `rgba(${hr}, ${hg}, ${hb}, 0.34)`);
 }
 
 let scanAudioCtx = null;
@@ -694,8 +806,8 @@ function renderEnergyTimeline(meals, dateKey) {
 
   let out = `<defs>
     <linearGradient id="tlFillGrad" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="var(--macro-protein)" stop-opacity="0.34"/>
-      <stop offset="100%" stop-color="var(--macro-protein)" stop-opacity="0.02"/>
+      <stop offset="0%" stop-color="var(--emerald)" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="var(--emerald)" stop-opacity="0.02"/>
     </linearGradient>
   </defs>`;
   out += `<line x1="${padL}" y1="${baseY}" x2="${w - padR}" y2="${baseY}" stroke="var(--border)" stroke-width="1"/>`;
@@ -705,13 +817,13 @@ function renderEnergyTimeline(meals, dateKey) {
     const lineD = pts.map((p, idx) => `${idx === 0 ? "M" : "L"}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
     const areaD = `${lineD} L${pts[pts.length - 1].x.toFixed(1)},${baseY} L${pts[0].x.toFixed(1)},${baseY} Z`;
     out += `<path d="${areaD}" fill="url(#tlFillGrad)"/>`;
-    out += `<path d="${lineD}" fill="none" stroke="var(--macro-protein)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`;
+    out += `<path d="${lineD}" fill="none" stroke="var(--emerald)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`;
 
     mealWaves.forEach((mw) => {
       const hClamped = Math.min(endH, Math.max(startH, mw.h));
       const cx = toX(hClamped);
       const cy = baseY - computeEnergyCurveAt(hClamped, mealWaves) * plotH;
-      out += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="3.4" fill="var(--surface)" stroke="var(--macro-protein)" stroke-width="2"><title>${escapeHtml(mw.timeStr)}</title></circle>`;
+      out += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="3.4" fill="var(--surface)" stroke="var(--emerald)" stroke-width="2"><title>${escapeHtml(mw.timeStr)}</title></circle>`;
     });
   }
 
@@ -1045,7 +1157,6 @@ async function renderToday() {
   updateTodaySyncButton(settings);
   applyHeroCollapsedState();
   const isNotToday = state.selectedDate !== todayKey;
-  document.getElementById("todayDateSubbar")?.classList.toggle("hidden", !isNotToday);
   document.getElementById("backToTodayBtn")?.classList.toggle("hidden", !isNotToday);
   const nextBtn = document.getElementById("nextDayBtn");
   if (nextBtn) nextBtn.disabled = state.selectedDate >= todayKey;
@@ -1116,31 +1227,37 @@ async function renderToday() {
   const trainTickEl = document.getElementById("kcalRingTrainTick");
   const trainBadgeEl = document.getElementById("kcalTrainBonusBadge");
 
-  if (extraTrainKcal > 0 && targets.kcal > 0 && trainZoneEl && trainFillEl && trainTickEl) {
-    const baseFrac = Math.min(0.95, Math.max(0.05, restKcal / targets.kcal));
+  if (extraTrainKcal > 0 && targets.kcal > 0 && trainZoneEl && trainFillEl) {
+    const baseFrac = Math.min(0.92, Math.max(0.08, restKcal / targets.kcal));
     const baseLen = circ * baseFrac;
     const bonusLen = Math.max(4, circ - baseLen);
+    const capInset = Math.min(11, bonusLen * 0.35);
+    const zoneOffset = -(baseLen + capInset);
+    const zoneLen = Math.max(1, bonusLen - capInset * 2);
 
     trainZoneEl.classList.remove("hidden");
-    trainZoneEl.style.strokeDasharray = `${bonusLen.toFixed(2)} ${circ}`;
-    trainZoneEl.style.strokeDashoffset = `${(-baseLen).toFixed(2)}`;
+    trainZoneEl.style.strokeDasharray = `${zoneLen.toFixed(2)} ${circ}`;
+    trainZoneEl.style.strokeDashoffset = `${zoneOffset.toFixed(2)}`;
+    trainZoneEl.style.opacity = "1";
 
-    trainTickEl.classList.remove("hidden");
-    trainTickEl.style.strokeDasharray = `2.5 ${circ}`;
-    trainTickEl.style.strokeDashoffset = `${(-(baseLen - 1.25)).toFixed(2)}`;
+    if (trainTickEl) trainTickEl.style.opacity = "0";
 
     const baseFillFrac = Math.min(baseFrac, ratio);
     ring.style.strokeDashoffset = String(circ * (1 - baseFillFrac));
     ring.style.stroke = isOver ? "var(--rose)" : "var(--emerald)";
 
+    trainFillEl.classList.remove("hidden");
     if (ratio > baseFrac) {
-      const consumedBonusLen = Math.max(2, circ * (ratio - baseFrac));
-      trainFillEl.classList.remove("hidden");
+      const fillFracInBonus = Math.min(1, (ratio - baseFrac) / Math.max(0.001, 1 - baseFrac));
+      const consumedBonusLen = Math.max(0.5, zoneLen * fillFracInBonus);
       trainFillEl.style.strokeDasharray = `${consumedBonusLen.toFixed(2)} ${circ}`;
-      trainFillEl.style.strokeDashoffset = `${(-baseLen).toFixed(2)}`;
-      trainFillEl.style.stroke = isOver ? "var(--rose)" : "#38bdf8";
+      trainFillEl.style.strokeDashoffset = `${zoneOffset.toFixed(2)}`;
+      trainFillEl.style.stroke = isOver ? "var(--rose)" : "var(--accent-2)";
+      trainFillEl.style.opacity = "1";
     } else {
-      trainFillEl.classList.add("hidden");
+      trainFillEl.style.strokeDasharray = `0 ${circ}`;
+      trainFillEl.style.strokeDashoffset = `${zoneOffset.toFixed(2)}`;
+      trainFillEl.style.opacity = "0";
     }
 
     if (trainBadgeEl) {
@@ -1148,9 +1265,19 @@ async function renderToday() {
       trainBadgeEl.classList.remove("hidden");
     }
   } else {
-    trainZoneEl?.classList.add("hidden");
-    trainFillEl?.classList.add("hidden");
-    trainTickEl?.classList.add("hidden");
+    if (trainZoneEl) {
+      trainZoneEl.classList.remove("hidden");
+      trainZoneEl.style.strokeDasharray = `0 ${circ}`;
+      trainZoneEl.style.strokeDashoffset = `${(-circ).toFixed(2)}`;
+      trainZoneEl.style.opacity = "0";
+    }
+    if (trainFillEl) {
+      trainFillEl.classList.remove("hidden");
+      trainFillEl.style.strokeDasharray = `0 ${circ}`;
+      trainFillEl.style.strokeDashoffset = `${(-circ).toFixed(2)}`;
+      trainFillEl.style.opacity = "0";
+    }
+    if (trainTickEl) trainTickEl.style.opacity = "0";
     trainBadgeEl?.classList.add("hidden");
     ring.style.strokeDashoffset = String(circ * (1 - ratio));
     ring.style.stroke = isOver ? "var(--rose)" : "var(--emerald)";
@@ -2141,13 +2268,13 @@ function buildMiniTimelineSvg(dayMeals) {
     const hClamped = Math.min(endH, Math.max(startH, mw.h));
     const cx = toX(hClamped);
     const cy = baseY - computeEnergyCurveAt(hClamped, waves) * plotH;
-    dots += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="2.2" fill="var(--surface-2)" stroke="var(--macro-protein)" stroke-width="1.5"/>`;
+    dots += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="2.2" fill="var(--surface-2)" stroke="var(--emerald)" stroke-width="1.5"/>`;
   });
 
   return `<svg viewBox="0 0 ${w} 30" class="wdc-mini-svg" aria-hidden="true">
     <line x1="${padL}" y1="${baseY}" x2="${w - padR}" y2="${baseY}" stroke="var(--border)" stroke-width="0.8"/>
-    <path d="${areaD}" fill="var(--macro-protein)" opacity="0.16"/>
-    <path d="${lineD}" fill="none" stroke="var(--macro-protein)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="${areaD}" fill="var(--emerald)" opacity="0.16"/>
+    <path d="${lineD}" fill="none" stroke="var(--emerald)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
     ${dots}
   </svg>`;
 }
@@ -2200,7 +2327,7 @@ async function renderWeekTab() {
   document.getElementById("weekAvgFiber").textContent = `${avgFib} g`;
   document.getElementById("weekLoggedDays").textContent = `${logged.length} / 7`;
 
-  drawWeekBarChart("weekKcalChart", daily, (d) => d.kcal, settings.restTargets.kcal, "var(--sky)", 142, "kcal");
+  drawWeekBarChart("weekKcalChart", daily, (d) => d.kcal, settings.restTargets.kcal, "var(--accent-2)", 142, "kcal");
   drawWeekBarChart("weekProteinChart", daily, (d) => d.protein, settings.restTargets.protein, "var(--emerald)", 124, "g");
 
   const weekCoachEl = document.getElementById("weekCoachCard");
