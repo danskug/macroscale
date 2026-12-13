@@ -501,6 +501,38 @@ function contrastOnColor(hex) {
   return lum > 0.58 ? "#111113" : "#ffffff";
 }
 
+function isDarkThemeMode(theme = getSettings().theme) {
+  const mode = ["auto", "light", "dark"].includes(theme) ? theme : "auto";
+  return (
+    mode === "dark" ||
+    (mode === "auto" && Boolean(window.matchMedia?.("(prefers-color-scheme: dark)")?.matches))
+  );
+}
+
+function adaptAccentForTheme(baseHex, targetDark) {
+  const { r, g, b } = hexToRgb(baseHex);
+  const chroma = (Math.max(r, g, b) - Math.min(r, g, b)) / 255;
+  const { h, s, l } = rgbToHsl(r, g, b);
+  if (chroma < 0.08 || s < 0.12) {
+    if (l <= 0.22 || l >= 0.85) return targetDark ? "#f4f4f5" : "#18181b";
+    return targetDark ? "#a1a1aa" : "#52525b";
+  }
+  const surface = targetDark ? "#1a1a1d" : "#ffffff";
+  const minContrast = targetDark ? 4.6 : 4.5;
+  if (contrastRatio(baseHex, surface) >= minContrast) {
+    return baseHex.toLowerCase();
+  }
+  let curL = l;
+  let hex = baseHex.toLowerCase();
+  for (let i = 0; i < 36; i++) {
+    curL = targetDark ? Math.min(0.88, curL + 0.025) : Math.max(0.16, curL - 0.025);
+    const rgb = hslToRgb(h, s, curL);
+    hex = rgbToHex(rgb.r, rgb.g, rgb.b);
+    if (contrastRatio(hex, surface) >= minContrast) break;
+  }
+  return hex;
+}
+
 function applyTheme(theme = getSettings().theme, settings = getSettings()) {
   const mode = ["auto", "light", "dark"].includes(theme) ? theme : "auto";
   if (mode === "auto") {
@@ -508,9 +540,7 @@ function applyTheme(theme = getSettings().theme, settings = getSettings()) {
   } else {
     document.documentElement.setAttribute("data-theme", mode);
   }
-  const isDark =
-    mode === "dark" ||
-    (mode === "auto" && window.matchMedia?.("(prefers-color-scheme: dark)").matches);
+  const isDark = isDarkThemeMode(mode);
   document.querySelectorAll('meta[name="theme-color"]').forEach((m) => {
     m.setAttribute("content", isDark ? "#111113" : "#F4F4F6");
   });
@@ -2531,18 +2561,29 @@ function buildCsv(meals, dayModes) {
   return "\uFEFF" + [header, ...rows].join("\n");
 }
 
-function renderAccentSwatches(containerId, presets, activeHex, customInputId, settingKey) {
-  const el = document.getElementById(containerId);
-  const custom = document.getElementById(customInputId);
-  if (custom) custom.value = activeHex;
-  if (!el) return;
-  const lower = String(activeHex || "").toLowerCase();
-  el.innerHTML = presets
-    .map(
-      (hex) =>
-        `<button type="button" class="accent-swatch${hex.toLowerCase() === lower ? " active" : ""}" data-accent-key="${settingKey}" data-accent-hex="${hex}" style="background:${hex}" aria-label="${hex}"></button>`
-    )
-    .join("");
+function renderAccentPicker(settings = getSettings()) {
+  const isDark = isDarkThemeMode(settings.theme);
+  const presets = isDark ? ACCENT_PRESETS_DARK : ACCENT_PRESETS_LIGHT;
+  const activeHex = String(
+    (isDark ? settings.accentDark : settings.accentLight) ||
+      (isDark ? DEFAULT_SETTINGS.accentDark : DEFAULT_SETTINGS.accentLight)
+  ).toLowerCase();
+  const el = document.getElementById("accentSwatches");
+  if (el) {
+    el.innerHTML = presets
+      .map(
+        (hex, idx) =>
+          `<button type="button" class="accent-swatch${hex.toLowerCase() === activeHex ? " active" : ""}" data-accent-index="${idx}" data-accent-hex="${hex}" style="background:${hex}" aria-label="${hex}"></button>`
+      )
+      .join("");
+  }
+  const customInput = document.getElementById("accentCustomInput");
+  if (customInput) customInput.value = activeHex;
+  const customBtn = document.getElementById("accentCustomBtn");
+  if (customBtn) {
+    const isPreset = presets.some((hex) => hex.toLowerCase() === activeHex);
+    customBtn.classList.toggle("active", !isPreset);
+  }
 }
 
 function syncTargetKcal(prefix) {
@@ -2571,8 +2612,7 @@ async function renderSettingsTab() {
   document.getElementById("themeLightBtn").classList.toggle("active", theme === "light");
   document.getElementById("themeDarkBtn").classList.toggle("active", theme === "dark");
 
-  renderAccentSwatches("accentLightSwatches", ACCENT_PRESETS_LIGHT, s.accentLight, "accentLightCustom", "accentLight");
-  renderAccentSwatches("accentDarkSwatches", ACCENT_PRESETS_DARK, s.accentDark, "accentDarkCustom", "accentDark");
+  renderAccentPicker(s);
 
   document.getElementById("apiKeyInput").value = s.apiKey || "";
   document.getElementById("userNameInput").value = s.userName || "";
@@ -6509,11 +6549,36 @@ function initEvents() {
     });
   });
 
+  const setAccentPickerOpen = (open) => {
+    const row = document.getElementById("themeRow");
+    const toggleBtn = document.getElementById("toggleAccentPickerBtn");
+    const tray = document.getElementById("accentPickerDrawer");
+    if (!row) return;
+    row.classList.toggle("is-accent-open", Boolean(open));
+    toggleBtn?.setAttribute("aria-expanded", open ? "true" : "false");
+    tray?.setAttribute("aria-hidden", open ? "false" : "true");
+  };
+
   document.getElementById("toggleAccentPickerBtn")?.addEventListener("click", (e) => {
-    const drawer = document.getElementById("accentPickerDrawer");
-    if (!drawer) return;
-    const isHidden = drawer.classList.toggle("hidden");
-    e.currentTarget.setAttribute("aria-expanded", isHidden ? "false" : "true");
+    e.stopPropagation();
+    const row = document.getElementById("themeRow");
+    const isOpen = Boolean(row?.classList.contains("is-accent-open"));
+    setAccentPickerOpen(!isOpen);
+  });
+
+  document.getElementById("closeAccentPickerBtn")?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    setAccentPickerOpen(false);
+  });
+
+  document.addEventListener("click", (e) => {
+    const row = document.getElementById("themeRow");
+    if (!row?.classList.contains("is-accent-open")) return;
+    const path = typeof e.composedPath === "function" ? e.composedPath() : [];
+    const inside = path.length > 0 ? path.includes(row) : (e.target.isConnected && row.contains(e.target));
+    if (!inside) {
+      setAccentPickerOpen(false);
+    }
   });
 
   document.getElementById("debugSyncPhotosCheck")?.addEventListener("change", (e) => {
@@ -6566,27 +6631,33 @@ function initEvents() {
     }
   });
 
-  const handleAccentChange = (settingKey, hex) => {
-    if (!/^#[0-9a-fA-F]{6}$/.test(hex)) return;
+  const applySyncedAccentPair = (accentLight, accentDark) => {
     const cur = getSettings();
-    const updated = saveSettings({ ...cur, [settingKey]: hex, accentUpdatedAt: Date.now() });
+    const updated = saveSettings({
+      ...cur,
+      accentLight,
+      accentDark,
+      accentUpdatedAt: Date.now(),
+    });
     applyTheme(updated.theme, updated);
     renderSettingsTab();
   };
 
-  ["accentLightSwatches", "accentDarkSwatches"].forEach((id) => {
-    document.getElementById(id)?.addEventListener("click", (e) => {
-      const btn = e.target.closest("[data-accent-hex]");
-      if (!btn) return;
-      handleAccentChange(btn.dataset.accentKey, btn.dataset.accentHex);
-    });
+  document.getElementById("accentSwatches")?.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-accent-index]");
+    if (!btn) return;
+    const idx = Number(btn.dataset.accentIndex);
+    if (!Number.isInteger(idx) || idx < 0 || idx >= ACCENT_PRESETS_LIGHT.length) return;
+    applySyncedAccentPair(ACCENT_PRESETS_LIGHT[idx], ACCENT_PRESETS_DARK[idx]);
   });
 
-  document.getElementById("accentLightCustom")?.addEventListener("input", (e) => {
-    handleAccentChange("accentLight", e.target.value);
-  });
-  document.getElementById("accentDarkCustom")?.addEventListener("input", (e) => {
-    handleAccentChange("accentDark", e.target.value);
+  document.getElementById("accentCustomInput")?.addEventListener("input", (e) => {
+    const hex = e.target.value;
+    if (!/^#[0-9a-fA-F]{6}$/.test(hex)) return;
+    applySyncedAccentPair(
+      adaptAccentForTheme(hex, false),
+      adaptAccentForTheme(hex, true)
+    );
   });
 
   ["fbKindIdeaBtn", "fbKindBugBtn"].forEach((id) => {

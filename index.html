@@ -590,32 +590,32 @@
               <button type="button" class="mode-btn" id="langFiBtn" data-lang="fi">Suomi</button>
             </div>
           </div>
-          <div class="lang-row theme-row">
-            <span class="acc-title" data-i18n="settingsTheme">Tema</span>
-            <div class="theme-controls-wrap">
-              <div class="mode-switch" role="group" aria-label="Tema">
-                <button type="button" class="mode-btn" id="themeAutoBtn" data-theme-choice="auto" data-i18n="themeAuto">Auto</button>
-                <button type="button" class="mode-btn" id="themeLightBtn" data-theme-choice="light" data-i18n="themeLight">Ljust</button>
-                <button type="button" class="mode-btn" id="themeDarkBtn" data-theme-choice="dark" data-i18n="themeDark">Mörkt</button>
-              </div>
-              <button type="button" class="accent-toggle-btn" id="toggleAccentPickerBtn" aria-expanded="false" title="Accentfärg" aria-label="Accentfärg">
-                <span class="accent-toggle-dot" id="accentToggleDot"></span>
-              </button>
-            </div>
-          </div>
-          <div class="accent-drawer hidden" id="accentPickerDrawer">
-            <div class="lang-row accent-row">
-              <span class="acc-title" data-i18n="accentLightLabel">Accentfärg (ljust)</span>
-              <div class="accent-picker-wrap">
-                <div class="accent-swatches" id="accentLightSwatches"></div>
-                <input type="color" id="accentLightCustom" class="accent-color-custom" value="#111111" aria-label="Accentfärg ljust">
+          <div class="lang-row theme-row" id="themeRow">
+            <div class="theme-row-main">
+              <span class="acc-title" data-i18n="settingsTheme">Tema</span>
+              <div class="theme-controls-wrap">
+                <div class="mode-switch" role="group" aria-label="Tema">
+                  <button type="button" class="mode-btn" id="themeAutoBtn" data-theme-choice="auto" data-i18n="themeAuto">Auto</button>
+                  <button type="button" class="mode-btn" id="themeLightBtn" data-theme-choice="light" data-i18n="themeLight">Ljust</button>
+                  <button type="button" class="mode-btn" id="themeDarkBtn" data-theme-choice="dark" data-i18n="themeDark">Mörkt</button>
+                </div>
+                <button type="button" class="accent-toggle-btn" id="toggleAccentPickerBtn" aria-expanded="false" title="Accentfärg" aria-label="Accentfärg">
+                  <span class="accent-toggle-dot" id="accentToggleDot"></span>
+                </button>
               </div>
             </div>
-            <div class="lang-row accent-row">
-              <span class="acc-title" data-i18n="accentDarkLabel">Accentfärg (mörkt)</span>
-              <div class="accent-picker-wrap">
-                <div class="accent-swatches" id="accentDarkSwatches"></div>
-                <input type="color" id="accentDarkCustom" class="accent-color-custom" value="#f8fafc" aria-label="Accentfärg mörkt">
+            <div class="accent-slide-tray" id="accentPickerDrawer" aria-hidden="true">
+              <div class="accent-swatches" id="accentSwatches"></div>
+              <div class="accent-slide-actions">
+                <label class="accent-custom-btn" id="accentCustomBtn" data-i18n-title="accentCustomTitle" title="Egen färg" aria-label="Egen färg">
+                  <span class="accent-custom-inner" aria-hidden="true">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m2 22 1-1h3l9-9"/><path d="M3 21v-3l9-9"/><path d="m15 6 3.4-3.4a2.1 2.1 0 1 1 3 3L18 9l.4.4a2.1 2.1 0 1 1-3 3l-3.8-3.8a2.1 2.1 0 1 1 3-3l.4.4Z"/></svg>
+                  </span>
+                  <input type="color" id="accentCustomInput" class="accent-color-native" value="#111111" aria-label="Egen färg">
+                </label>
+                <button type="button" class="accent-close-btn" id="closeAccentPickerBtn" aria-label="Stäng" title="Stäng">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
               </div>
             </div>
           </div>
