@@ -675,6 +675,10 @@ function updateTodayHeader(dateKey) {
 }
 
 // ---------- Navigation ----------
+function getAppScroller() {
+  return document.querySelector(".app-shell");
+}
+
 async function switchTab(tabName) {
   await flushPendingInlineDeletes();
   if (tabName === "log" && isFutureDateKey(state.selectedDate)) {
@@ -687,7 +691,7 @@ async function switchTab(tabName) {
   document.querySelectorAll(".nav-btn").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.nav === tabName);
   });
-  window.scrollTo({ top: 0, behavior: "instant" });
+  getAppScroller()?.scrollTo({ top: 0, behavior: "instant" });
 
   if (tabName === "today") renderToday();
   if (tabName === "log") renderLogTab();
@@ -5304,9 +5308,9 @@ function initEvents() {
           const maxBottom = window.innerHeight - navH - 14;
           if (rect.bottom > maxBottom) {
             const shift = Math.min(rect.bottom - maxBottom, Math.max(0, rect.top - 16));
-            if (shift > 0) window.scrollBy({ top: shift, behavior: "smooth" });
+            if (shift > 0) getAppScroller()?.scrollBy({ top: shift, behavior: "smooth" });
           } else if (rect.top < 14) {
-            window.scrollBy({ top: rect.top - 14, behavior: "smooth" });
+            getAppScroller()?.scrollBy({ top: rect.top - 14, behavior: "smooth" });
           }
         });
       }
@@ -6097,9 +6101,9 @@ function initEvents() {
           const maxBottom = window.innerHeight - navH - 14;
           if (rect.bottom > maxBottom) {
             const shift = Math.min(rect.bottom - maxBottom, Math.max(0, rect.top - 16));
-            if (shift > 0) window.scrollBy({ top: shift, behavior: "smooth" });
+            if (shift > 0) getAppScroller()?.scrollBy({ top: shift, behavior: "smooth" });
           } else if (rect.top < 14) {
-            window.scrollBy({ top: rect.top - 14, behavior: "smooth" });
+            getAppScroller()?.scrollBy({ top: rect.top - 14, behavior: "smooth" });
           }
         });
       }
@@ -6979,7 +6983,10 @@ window.addEventListener("unhandledrejection", (event) => {
 });
 
 window.addEventListener("pageshow", () => {
-  requestAnimationFrame(() => window.scrollTo(0, 0));
+  requestAnimationFrame(() => {
+    getAppScroller()?.scrollTo(0, 0);
+    window.scrollTo(0, 0);
+  });
 });
 
 window.matchMedia?.("(prefers-color-scheme: dark)")?.addEventListener?.("change", () => {
@@ -7008,6 +7015,7 @@ document.addEventListener("visibilitychange", () => {
 // ---------- Bootstrap ----------
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
+    getAppScroller()?.scrollTo(0, 0);
     window.scrollTo(0, 0);
     navigator.serviceWorker.register("./sw.js").catch(() => {});
   });
