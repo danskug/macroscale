@@ -99,6 +99,19 @@ function normalizeNutriscore(val) {
   return ["a", "b", "c", "d", "e"].includes(s) ? s : "";
 }
 
+export function isValidGtin(raw) {
+  const code = String(raw || "").replace(/\D/g, "");
+  if (![8, 12, 13, 14].includes(code.length)) return false;
+  if (/^(\d)\1+$/.test(code)) return false;
+  let sum = 0;
+  for (let i = code.length - 2, pos = 0; i >= 0; i--, pos++) {
+    const d = code.charCodeAt(i) - 48;
+    sum += pos % 2 === 0 ? d * 3 : d;
+  }
+  const expected = (10 - (sum % 10)) % 10;
+  return expected === code.charCodeAt(code.length - 1) - 48;
+}
+
 export function recordRecentBarcode(prod, opts = {}) {
   if (!prod?.ean) return;
   try {
@@ -121,6 +134,8 @@ export function recordRecentBarcode(prod, opts = {}) {
       packageGrams: prod.packageGrams ?? prev.packageGrams ?? null,
       packageCount: prod.packageCount ?? prev.packageCount ?? null,
       pieceGrams: prod.pieceGrams ?? prev.pieceGrams ?? null,
+      servingLabel: prod.servingLabel || prev.servingLabel || "",
+      servingGrams: prod.servingGrams ?? prev.servingGrams ?? null,
       quantityLabel: prod.quantityLabel || prev.quantityLabel || "",
       defaultGrams: prod.defaultGrams || prev.defaultGrams || 100,
       per100g: prod.per100g || prev.per100g || { kcal: 0, protein: 0, carbs: 0, fat: 0, fiber: 0 },
@@ -175,6 +190,18 @@ export async function lookupBarcode(rawCode, lang = "sv") {
         ? "Virheellinen viivakoodi. Kirjoita tai skannaa koko EAN-koodi."
         : "Ogiltig streckkod. Skriv eller skanna hela EAN-koden."
     );
+  }
+
+  // Nordic in-store variable weight / price barcodes (prefix 20, 23, 24, 25 in 13-digit EAN)
+  if (ean.length === 13 && /^(20|23|24|25)/.test(ean)) {
+    const err = new Error(
+      lang === "fi"
+        ? `Kaupan oma punnituskoodi (${ean}) – kuvaa etiketti tai tuote niin tekoäly lukee sen.`
+        : `Butikens egen viktkod (${ean}) – fota etiketten eller varan så läser AI av den.`
+    );
+    err.code = "NOT_FOUND";
+    err.isStoreWeightCode = true;
+    throw err;
   }
 
   const cache = readCache();
@@ -236,9 +263,12 @@ export async function lookupBarcode(rawCode, lang = "sv") {
     parseWeightGrams(p.quantity) ||
     (Number(p.product_quantity) > 0 ? Math.round(Number(p.product_quantity)) : null);
   const packageCount = parsePieceCount(p.quantity);
-  const pieceGrams =
+  const servingLabel = String(p.serving_size || "").trim();
+  const servingGrams =
     parseWeightGrams(p.serving_size) ||
-    (Number(p.serving_quantity) > 0 ? Math.round(Number(p.serving_quantity)) : null) ||
+    (Number(p.serving_quantity) > 0 ? Math.round(Number(p.serving_quantity)) : null);
+  const pieceGrams =
+    servingGrams ||
     (packageGrams && packageCount ? Math.round(packageGrams / packageCount) : null);
 
   const product = {
@@ -251,6 +281,8 @@ export async function lookupBarcode(rawCode, lang = "sv") {
     packageGrams,
     packageCount,
     pieceGrams,
+    servingLabel,
+    servingGrams,
     quantityLabel: String(p.quantity || "").trim(),
     defaultGrams: packageGrams || pieceGrams || 100,
     per100g: {
@@ -461,14 +493,15 @@ export async function startVideoBarcodeLoop(videoEl, onDetected, onStatus) {
   if (!videoLoopActive) return;
   onStatus?.("Håll streckkoden över den röda laserlinjen...");
 
-  const registerHit = (raw) => {
+  const registerHit = (raw, minConfirm = 2) => {
     const code = String(raw || "").replace(/\D/g, "");
-    if (code.length < 8 || code.length > 14) return false;
+    if (!isValidGtin(code)) return false;
+    const needed = code.length === 8 ? Math.max(3, minConfirm) : minConfirm;
     const now = Date.now();
     const prev = hits.get(code);
     const nextCount = prev && now - prev.lastAt <= 4000 ? prev.count + 1 : 1;
     hits.set(code, { count: nextCount, lastAt: now });
-    if (nextCount >= 2) {
+    if (nextCount >= needed) {
       stopVideoBarcodeLoop();
       Promise.resolve(onDetected?.(code)).catch(() => {});
       return true;
@@ -486,7 +519,7 @@ export async function startVideoBarcodeLoop(videoEl, onDetected, onStatus) {
           const found = await detector.detect(videoEl);
           if (!videoLoopActive) return;
           for (const item of found || []) {
-            if (registerHit(item?.rawValue)) return;
+            if (registerHit(item?.rawValue, 2)) return;
           }
         } else if (Quagga) {
           const cropY = Math.round(vh * 0.25);
@@ -514,7 +547,7 @@ export async function startVideoBarcodeLoop(videoEl, onDetected, onStatus) {
             );
           });
           if (!videoLoopActive) return;
-          if (res?.codeResult?.code && registerHit(res.codeResult.code)) return;
+          if (res?.codeResult?.code && registerHit(res.codeResult.code, 2)) return;
         }
       } catch {
         // ignore transient frame decode error

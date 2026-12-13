@@ -272,7 +272,7 @@ function formatAiProfileNote(aiProfile) {
   return `ANVÄNDARENS PERSONLIGA MATVANOR / AI-MINNE (prioritera dessa vid tvetydiga bilder, t.ex. sås/dressing, mejeri, kaffe):\n${clean}`;
 }
 
-function buildPrompt({ mealType, userNote, imageCount, previousItems, correctionNote, scannedProducts, buckets, stagedRecipeNames = [], picadeliCatalog = [], aiProfile = "", lang = "sv" }) {
+function buildPrompt({ mealType, userNote, imageCount, previousItems, correctionNote, scannedProducts, buckets, stagedRecipeNames = [], picadeliCatalog = [], tableware = [], aiProfile = "", lang = "sv" }) {
   const aiProfileNote = formatAiProfileNote(aiProfile);
   const outLangLine = lang === "fi"
     ? "- SVARSSPRÅK / VASTAUSKIELI: Skriv ALL text för användaren ('mealTitle', 'scaleSummary', och varje 'items[].name') på naturlig finska! Behåll dock exakt JSON-schemats enum-värden ('basis': 'våg'/'etikett'/'streckkod'/'uppskattning' och 'confidence': 'hög'/'medel'/'låg')."
@@ -335,17 +335,23 @@ function buildPrompt({ mealType, userNote, imageCount, previousItems, correction
       }
 
       if (b.scannedProducts && b.scannedProducts.length > 0) {
-        lines.push("Skannade streckkodsprodukter i denna omgång (basis = 'streckkod'):");
+        lines.push("Skannade streckkodsprodukter som ingår i måltiden (basis = 'streckkod'):");
         for (const sp of b.scannedProducts) {
-          const mode = sp.amountMode || (sp.userGrams ? "g" : "pkt");
+          const mode = sp.amountMode || (sp.userGrams ? "g" : "ai-context");
           const val = Number(sp.amountValue ?? sp.userGrams) || 0;
-          let gInfo = "Vikt: läs av från vågbilderna i denna omgång (eller uppskatta om ej tarad)";
+          let gInfo = "Mängd EJ angiven — dessa produkter INGÅR i måltiden, läs av vikt från vågen eller uppskatta mängden ur bilderna + identifiera även alla övriga råvaror/ingredienser som syns!";
           if (mode === "pkt") {
             const count = val > 0 ? val : 1;
             const pkgG = sp.packageGrams || (sp.defaultGrams && sp.defaultGrams !== 100 ? sp.defaultGrams : null);
             gInfo = pkgG
               ? `${count} helt paket (= ${Math.round(count * pkgG)} g exakt)`
               : `${count} helt paket (använd förpackningens vikt om den syns på bild eller rimlig svensk/finsk förpackningsvikt)`;
+          } else if (mode === "port") {
+            const count = val > 0 ? val : 1;
+            const portG = sp.servingGrams || sp.pieceGrams;
+            gInfo = portG
+              ? `${count} portion(er) (1 port = ${portG} g → ${Math.round(count * portG)} g)`
+              : `${count} portion(er)${sp.servingLabel ? ` (${sp.servingLabel})` : ""} — använd förpackningens portionsstorlek eller bedöm ur bilderna`;
           } else if (mode === "st") {
             const count = val > 0 ? val : 1;
             gInfo = sp.pieceGrams
@@ -392,6 +398,18 @@ function buildPrompt({ mealType, userNote, imageCount, previousItems, correction
         "ANVÄNDARENS INSTRUKTION / KONTEXT TILL ANALYSEN:",
         `"${correctionNote.trim()}"`
       );
+    }
+
+    if (Array.isArray(tableware) && tableware.length > 0) {
+      lines.push(
+        "",
+        "ANVÄNDARENS SPARADE TALLRIKAR, SKÅLAR & GLAS (EXAKTA TARAVIKTER):",
+        "Nedan (och i bifogade referensbilder före måltidsbilderna) finns användarens egna kärl med deras uppmätta tomma vikt (taravikt). Om vågen i en måltidsbild INTE är tarerad (plateTared = NEJ) och du känner igen något av dessa kärl: dra exakt bort kärlets taravikt från vågens bruttovikt för att få matens nettovikt (basis = 'våg'), och ange vilket kärl som kändes igen i 'scaleSummary'. Använd också kärlens storlek som visuell referens vid volymuppskattning."
+      );
+      tableware.slice(0, 8).forEach((tw, i) => {
+        const notePart = tw.note ? ` (${tw.note})` : "";
+        lines.push(`  * Kärl #${i + 1}: ${tw.name}${notePart} — tom taravikt exakt ${Math.round(tw.tareGrams || 0)} g`);
+      });
     }
 
     if (Array.isArray(picadeliCatalog) && picadeliCatalog.length > 0) {
@@ -543,6 +561,7 @@ export async function analyzeMealImages({
   buckets = null,
   stagedRecipeNames = [],
   picadeliCatalog = [],
+  tableware = [],
   aiProfile = "",
   lang = "sv",
   mealType = "Måltid",
@@ -587,11 +606,29 @@ export async function analyzeMealImages({
     buckets: activeBuckets && activeBuckets.length > 0 ? activeBuckets : null,
     stagedRecipeNames,
     picadeliCatalog,
+    tableware,
     aiProfile,
     lang,
   });
 
   const parts = [{ text: prompt }];
+  if (Array.isArray(tableware) && tableware.length > 0 && activeBuckets && activeBuckets.some((b) => !b.plateTared)) {
+    tableware.slice(0, 8).forEach((tw, i) => {
+      if (!tw?.imageDataUrl || !tw.imageDataUrl.includes(",")) return;
+      const [meta, b64] = tw.imageDataUrl.split(",");
+      if (!b64) return;
+      const mimeMatch = meta.match(/data:([^;]+);base64/);
+      parts.push({
+        text: `Referensbild kärl #${i + 1}: ${tw.name}${tw.note ? ` (${tw.note})` : ""} — tom taravikt exakt ${Math.round(tw.tareGrams || 0)} g.`,
+      });
+      parts.push({
+        inline_data: {
+          mime_type: mimeMatch?.[1] || "image/jpeg",
+          data: b64,
+        },
+      });
+    });
+  }
   if (activeBuckets && activeBuckets.length > 0) {
     activeBuckets.forEach((b, bIdx) => {
       const lbl = b.label || `Omgång ${bIdx + 1}`;
@@ -1255,5 +1292,67 @@ export async function generateDailyCoach({
           protein: Math.max(0, Math.round(Number(t.protein) || 0)),
         }))
       : [],
+  };
+}
+
+const TABLEWARE_SCHEMA = {
+  type: "OBJECT",
+  properties: {
+    name: { type: "STRING" },
+    tareGrams: { type: "INTEGER" },
+    note: { type: "STRING" },
+  },
+  required: ["name", "tareGrams"],
+};
+
+export async function analyzeTablewarePhoto({ apiKey, model = "gemini-3.5-flash-lite", image, lang = "sv" }) {
+  if (!apiKey || !apiKey.trim()) {
+    throw new Error("Ingen Gemini API-nyckel inlagd.");
+  }
+  if (!image?.base64) {
+    throw new Error("Saknar bild att analysera.");
+  }
+  const outLang = lang === "fi" ? "finska" : "svenska";
+  const prompt = [
+    `Analysera bilden av en tom tallrik, skål, bunke eller ett glas (oftast stående på en digital köksvåg). Svara på naturlig ${outLang}.`,
+    "- 'name': Kort tydligt namn (2–4 ord, t.ex. 'Vit middagstallrik', 'Djup porslinsskål', 'Högt vattenglas').",
+    "- 'tareGrams': Avläs exakt siffra i gram på köksvågens display (t.ex. 485). Om displayen visar kg (t.ex. 0,485 kg) konvertera till gram (485). Om ingen våg syns, uppskatta rimlig tomvikt i gram.",
+    "- 'note': Kort kännetecken (färg, material, ungefärlig storlek, t.ex. '26 cm vitt porslin').",
+  ].join("\n");
+
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey.trim())}`;
+  const res = await fetchGemini(endpoint, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      contents: [
+        {
+          role: "user",
+          parts: [
+            { text: prompt },
+            { inline_data: { mime_type: image.mimeType || "image/jpeg", data: image.base64 } },
+          ],
+        },
+      ],
+      generationConfig: {
+        temperature: 0.1,
+        responseMimeType: "application/json",
+        responseSchema: TABLEWARE_SCHEMA,
+      },
+    }),
+  });
+
+  const rawText = await res.text();
+  if (!res.ok) {
+    throw new Error(parseGeminiError(res.status, rawText));
+  }
+  const data = JSON.parse(rawText);
+  const partsOut = data?.candidates?.[0]?.content?.parts || [];
+  const answerPart = partsOut.find((p) => p?.text && !p.thought) || [...partsOut].reverse().find((p) => p?.text);
+  const parsed = JSON.parse(answerPart?.text || "{}");
+  return {
+    name: String(parsed.name || "").trim(),
+    tareGrams: Math.max(0, Math.round(Number(parsed.tareGrams) || 0)),
+    note: String(parsed.note || "").trim(),
   };
 }

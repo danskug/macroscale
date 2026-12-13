@@ -36,6 +36,9 @@ import {
   saveFeedbackItem,
   updateFeedbackItem,
   deleteFeedbackItem,
+  getTableware,
+  saveTablewareItem,
+  deleteTablewareItem,
 } from "./db.js";
 import {
   compressImage,
@@ -49,6 +52,7 @@ import {
   generateMealTitle,
   generateDailyCoach,
   readBarcodeDigitsFromImage,
+  analyzeTablewarePhoto,
   testApiKey,
 } from "./gemini.js";
 import { resolveGenericFoodVisual } from "./foodMedia.js";
@@ -100,6 +104,34 @@ function formatDateLabel(dateKey) {
   if (dateKey === todayKey) return `${t("todayLabel")}, ${short}`;
   if (dateKey === yestKey) return `${t("yesterdayLabel")}, ${short}`;
   return dt.toLocaleDateString(loc, { weekday: "short", day: "numeric", month: "short" });
+}
+
+function isFutureDateKey(dateKey) {
+  return Boolean(dateKey && String(dateKey) > toDateKey(new Date()));
+}
+
+function isPastDateKey(dateKey) {
+  return Boolean(dateKey && String(dateKey) < toDateKey(new Date()));
+}
+
+function guardLogDateAllowed(dateKey = state.selectedDate) {
+  if (isFutureDateKey(dateKey)) {
+    showToast(t("cannotLogFutureToast"));
+    state.selectedDate = toDateKey(new Date());
+    if (state.activeTab === "today") renderToday();
+    return false;
+  }
+  return true;
+}
+
+function confirmPastDayChange(dateKey, actionDesc) {
+  if (!isPastDateKey(dateKey)) return true;
+  return window.confirm(
+    t("confirmPastDayAction", {
+      date: formatDateLabel(dateKey),
+      action: actionDesc,
+    })
+  );
 }
 
 function guessMealTypeByHour() {
@@ -201,6 +233,18 @@ const state = {
   isAnalyzing: false,
   picadeliImageMap: new Map(),
   coachContext: null,
+  heroCollapsed: (() => {
+    try {
+      return localStorage.getItem("macroscale_hero_collapsed_v1") === "1";
+    } catch {
+      return false;
+    }
+  })(),
+  coachExpanded: false,
+  coachLoadedSig: null,
+  camBarcodeMode: "weight", // "weight" | "context"
+  editingTablewareId: null,
+  editingTablewarePhoto: "",
 };
 
 const ING_PLACEHOLDER_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/></svg>`;
@@ -469,36 +513,61 @@ function updatePortraitLock() {
   document.body.classList.toggle("is-landscape-locked", Boolean(isPhone && isLandscape));
 }
 
-function updateTodayHeader(dateKey) {
-  const todayKey = toDateKey(new Date());
-  const yestKey = addDays(todayKey, -1);
+function buildDateEyebrowText(dateKey) {
   const [y, m, d] = dateKey.split("-").map(Number);
   const dt = new Date(y, m - 1, d);
-  const loc = getLocale();
-  const eyebrow = dt
-    .toLocaleDateString(loc, { weekday: "long", day: "numeric", month: "short" })
+  return dt
+    .toLocaleDateString(getLocale(), { weekday: "long", day: "numeric", month: "short" })
     .replace(".", "")
     .toUpperCase();
-  document.getElementById("todayEyebrow").textContent = eyebrow;
+}
 
-  let heading = capitalizeWord(dt.toLocaleDateString(loc, { weekday: "long" }));
-  if (dateKey === todayKey) {
-    const h = new Date().getHours();
-    if (h >= 5 && h <= 9) heading = pickGreeting("greetingsMorning");
-    else if (h >= 10 && h <= 16) heading = pickGreeting("greetingsDay");
-    else if (h >= 17 && h <= 22) heading = pickGreeting("greetingsEvening");
-    else heading = pickGreeting("greetingsNight");
-    const name = (getSettings().userName || "").trim();
-    heading = name ? `${heading} ${name}!` : `${heading}!`;
-  } else if (dateKey === yestKey) {
-    heading = t("yesterdayLabel");
+function buildTodayGreetingText() {
+  const h = new Date().getHours();
+  let greeting = pickGreeting("greetingsNight");
+  if (h >= 5 && h <= 9) greeting = pickGreeting("greetingsMorning");
+  else if (h >= 10 && h <= 16) greeting = pickGreeting("greetingsDay");
+  else if (h >= 17 && h <= 22) greeting = pickGreeting("greetingsEvening");
+  const name = (getSettings().userName || "").trim();
+  return name ? `${greeting} ${name}!` : `${greeting}!`;
+}
+
+function applyHeroCollapsedState() {
+  const card = document.getElementById("todayHeroCard");
+  const btn = document.getElementById("heroCollapseBtn");
+  if (!card) return;
+  card.classList.toggle("is-collapsed", Boolean(state.heroCollapsed));
+  if (btn) btn.setAttribute("aria-expanded", String(!state.heroCollapsed));
+}
+
+function updateTodayHeader(dateKey) {
+  const dateTextEl = document.getElementById("todayDateText");
+  if (dateTextEl) {
+    dateTextEl.textContent = formatDateLabel(dateKey);
   }
-  document.getElementById("todayHeading").textContent = heading;
+  const eyebrowEl = document.getElementById("todayEyebrow");
+  const headingEl = document.getElementById("todayHeading");
+  if (eyebrowEl) eyebrowEl.textContent = buildDateEyebrowText(dateKey);
+  if (headingEl) {
+    const todayKey = toDateKey(new Date());
+    const yestKey = addDays(todayKey, -1);
+    const [y, m, d] = dateKey.split("-").map(Number);
+    const dt = new Date(y, m - 1, d);
+    headingEl.textContent =
+      dateKey === todayKey
+        ? buildTodayGreetingText()
+        : dateKey === yestKey
+          ? t("yesterdayLabel")
+          : capitalizeWord(dt.toLocaleDateString(getLocale(), { weekday: "long" }));
+  }
 }
 
 // ---------- Navigation ----------
 async function switchTab(tabName) {
   await flushPendingInlineDeletes();
+  if (tabName === "log" && isFutureDateKey(state.selectedDate)) {
+    state.selectedDate = toDateKey(new Date());
+  }
   state.activeTab = tabName;
   document.querySelectorAll(".tab-panel").forEach((el) => {
     el.classList.toggle("active", el.dataset.tab === tabName);
@@ -677,8 +746,11 @@ function formatCoachTextWithProteinBadge(text) {
 function renderCoachPayload(payload) {
   const titleEl = document.getElementById("coachTitle");
   const summaryEl = document.getElementById("coachSummary");
+  const collapsedEl = document.getElementById("coachCollapsedSummary");
   const tipsEl = document.getElementById("coachTipsList");
-  const btnLbl = document.getElementById("coachBtnLabel");
+  if (collapsedEl && payload.headline) {
+    collapsedEl.textContent = payload.headline;
+  }
   if (!titleEl || !summaryEl || !tipsEl) return;
 
   titleEl.innerHTML = formatCoachTextWithProteinBadge(payload.headline || "");
@@ -704,17 +776,27 @@ function renderCoachPayload(payload) {
       .join("");
     tipsEl.classList.remove("hidden");
   }
-  if (btnLbl) btnLbl.textContent = t("coachRefreshBtn");
+}
+
+function getCachedCoachEntry(dateKey, sig) {
+  try {
+    const cached = JSON.parse(localStorage.getItem(`macroscale_coach_v1_${dateKey}`) || "null");
+    if (cached && cached.sig === sig && cached.data) return cached.data;
+  } catch {
+    // ignore corrupt cache
+  }
+  return null;
 }
 
 async function renderCoachCard({ dateKey, meals, totals, targets, settings }) {
   const card = document.getElementById("coachCard");
-  if (!card) return;
+  if (!card) return null;
   const todayKey = toDateKey(new Date());
   if (!settings.apiKey || dateKey !== todayKey) {
     card.classList.add("hidden");
     state.coachContext = null;
-    return;
+    state.coachLoadedSig = null;
+    return null;
   }
 
   let yestMeals = [];
@@ -736,71 +818,83 @@ async function renderCoachCard({ dateKey, meals, totals, targets, settings }) {
         { kcal: 0, protein: 0, carbs: 0, fat: 0, fiber: 0 }
       );
       const yMode = await getDayMode(yestKey);
-      yestTargets = yMode === "training" ? settings.trainingTargets : settings.restTargets;
+      yestTargets = getEffectiveDayTargets(yestKey, yMode, settings);
     }
   }
 
   if (meals.length === 0 && yestMeals.length === 0) {
     card.classList.add("hidden");
     state.coachContext = null;
-    return;
+    state.coachLoadedSig = null;
+    return { yestMeals: [], yestTotals: null, yestTargets: null, cachedMorning: null };
   }
 
   const mode = meals.length === 0 ? "morning" : "today";
   const sig = `${mode}:${meals.length}:${Math.round(totals.kcal)}:${Math.round(totals.protein)}:${yestMeals.length}`;
   state.coachContext = { dateKey, mode, sig, totals, targets, meals, yestTotals, yestTargets, yestMeals };
 
+  const cachedData = getCachedCoachEntry(dateKey, sig);
+  state.coachLoadedSig = cachedData ? sig : null;
+
+  // On empty day, greeting + yesterday analysis lives inside the meals area (.today-welcome-card)
+  if (meals.length === 0) {
+    card.classList.add("hidden");
+    return { yestMeals, yestTotals, yestTargets, cachedMorning: cachedData };
+  }
+
   card.classList.remove("hidden");
+  card.classList.toggle("is-collapsed", !state.coachExpanded);
+  const toggleRow = document.getElementById("coachToggleRow");
+  if (toggleRow) toggleRow.setAttribute("aria-expanded", String(Boolean(state.coachExpanded)));
+
   const badgeEl = document.getElementById("coachModeBadge");
   const titleEl = document.getElementById("coachTitle");
   const summaryEl = document.getElementById("coachSummary");
+  const collapsedEl = document.getElementById("coachCollapsedSummary");
   const tipsEl = document.getElementById("coachTipsList");
-  const btnLbl = document.getElementById("coachBtnLabel");
-  if (badgeEl) badgeEl.textContent = mode === "morning" ? t("coachBadgeMorning") : t("coachBadgeToday");
+  if (badgeEl) badgeEl.textContent = t("coachBadgeToday");
 
-  try {
-    const cached = JSON.parse(localStorage.getItem(`macroscale_coach_v1_${dateKey}`) || "null");
-    if (cached && cached.sig === sig && cached.data) {
-      renderCoachPayload(cached.data);
-      return;
-    }
-  } catch {
-    // ignore corrupt cache
+  if (cachedData) {
+    renderCoachPayload(cachedData);
+    return { yestMeals, yestTotals, yestTargets, cachedMorning: cachedData };
   }
 
   tipsEl?.classList.add("hidden");
   if (tipsEl) tipsEl.innerHTML = "";
-  if (btnLbl) btnLbl.textContent = t("coachAskBtn");
-  if (mode === "morning") {
-    titleEl.innerHTML = formatCoachTextWithProteinBadge(t("coachMorningPrompt", {
-      kcal: Math.round(yestTotals.kcal),
-      prot: Math.round(yestTotals.protein),
-    }));
-    summaryEl.textContent = t("coachMorningHint");
-  } else {
-    const remKcal = Math.round(targets.kcal - totals.kcal);
-    const remProt = Math.max(0, Math.round(targets.protein - totals.protein));
-    titleEl.textContent = t("coachTodayPrompt");
-    summaryEl.innerHTML = remKcal >= 0
-      ? formatCoachTextWithProteinBadge(t("coachTodayHint", { kcal: remKcal, prot: remProt }))
-      : formatCoachTextWithProteinBadge(t("coachTodayOverHint", { over: Math.abs(remKcal) }));
+  const remKcal = Math.round(targets.kcal - totals.kcal);
+  const remProt = Math.max(0, Math.round(targets.protein - totals.protein));
+  const summaryHtml = remKcal >= 0
+    ? formatCoachTextWithProteinBadge(t("coachTodayHint", { kcal: remKcal, prot: remProt }))
+    : formatCoachTextWithProteinBadge(t("coachTodayOverHint", { over: Math.abs(remKcal) }));
+  if (titleEl) titleEl.textContent = t("coachTodayPrompt");
+  if (summaryEl) summaryEl.innerHTML = summaryHtml;
+  if (collapsedEl) {
+    collapsedEl.textContent = remKcal >= 0
+      ? `${remKcal} kcal · ${remProt} g ${t("protein").toLowerCase()}`
+      : `+${Math.abs(remKcal)} kcal`;
   }
+  return { yestMeals, yestTotals, yestTargets, cachedMorning: null };
 }
 
 async function runDailyCoach() {
   const ctx = state.coachContext;
+  if (!ctx) return;
   const btn = document.getElementById("coachRefreshBtn");
-  const btnLbl = document.getElementById("coachBtnLabel");
+  const morningBtn = document.querySelector("[data-run-morning-coach]");
   const btnIco = document.getElementById("coachBtnIco");
   const spinner = document.getElementById("coachSpinner");
-  if (!ctx || !btn || btn.disabled) return;
+  if (btn?.disabled || morningBtn?.disabled) return;
   const settings = getSettings();
   if (!settings.apiKey) return;
 
-  btn.disabled = true;
+  if (btn) btn.disabled = true;
+  if (morningBtn) {
+    morningBtn.disabled = true;
+    morningBtn.dataset.prevText = morningBtn.textContent;
+    morningBtn.textContent = t("coachLoadingBtn");
+  }
   btnIco?.classList.add("hidden");
   spinner?.classList.remove("hidden");
-  if (btnLbl) btnLbl.textContent = t("coachLoadingBtn");
   try {
     const [favorites, recipes] = await Promise.all([getFavorites(), getRecipes()]);
     const result = await generateDailyCoach({
@@ -823,16 +917,24 @@ async function runDailyCoach() {
         `macroscale_coach_v1_${ctx.dateKey}`,
         JSON.stringify({ sig: ctx.sig, data: result })
       );
+      state.coachLoadedSig = ctx.sig;
     } catch {
       // ignore quota error
     }
-    renderCoachPayload(result);
+    if (ctx.mode === "morning") {
+      await renderToday();
+    } else {
+      renderCoachPayload(result);
+    }
   } catch (err) {
     logAppError("ai-coach", err, { context: ctx.mode });
     showToast(err.message || t("aiFailed"));
-    if (btnLbl) btnLbl.textContent = t("coachAskBtn");
+    if (morningBtn && morningBtn.dataset.prevText) {
+      morningBtn.textContent = morningBtn.dataset.prevText;
+    }
   } finally {
-    btn.disabled = false;
+    if (btn) btn.disabled = false;
+    if (morningBtn) morningBtn.disabled = false;
     spinner?.classList.add("hidden");
     btnIco?.classList.remove("hidden");
   }
@@ -930,6 +1032,10 @@ function handleHealthUrlParams() {
 
 // ---------- Today View ----------
 async function renderToday() {
+  const todayKey = toDateKey(new Date());
+  if (isFutureDateKey(state.selectedDate)) {
+    state.selectedDate = todayKey;
+  }
   const settings = getSettings();
   state.dayMode = await getDayMode(state.selectedDate);
   const targets = getEffectiveDayTargets(state.selectedDate, state.dayMode, settings);
@@ -937,8 +1043,12 @@ async function renderToday() {
 
   updateTodayHeader(state.selectedDate);
   updateTodaySyncButton(settings);
-  document.getElementById("todayDateText").textContent = formatDateLabel(state.selectedDate);
-  document.getElementById("backToTodayBtn")?.classList.toggle("hidden", state.selectedDate === toDateKey(new Date()));
+  applyHeroCollapsedState();
+  const isNotToday = state.selectedDate !== todayKey;
+  document.getElementById("todayDateSubbar")?.classList.toggle("hidden", !isNotToday);
+  document.getElementById("backToTodayBtn")?.classList.toggle("hidden", !isNotToday);
+  const nextBtn = document.getElementById("nextDayBtn");
+  if (nextBtn) nextBtn.disabled = state.selectedDate >= todayKey;
   document.getElementById("modeRestBtn").classList.toggle("active", state.dayMode === "rest");
   document.getElementById("modeTrainBtn").classList.toggle("active", state.dayMode === "training");
 
@@ -972,6 +1082,23 @@ async function renderToday() {
   remEl.classList.toggle("is-over", isOver);
   document.querySelector(".ring-wrap")?.classList.toggle("is-over", isOver);
 
+  const restKcal = Math.round(settings.restTargets?.kcal || 0);
+  const isHealthOverride = Boolean(targets._health?.totalBurn > 0 && settings.useHealthTarget !== false);
+  const extraTrainKcal =
+    state.dayMode === "training" && !isHealthOverride
+      ? Math.max(0, Math.round(targets.kcal - restKcal))
+      : 0;
+
+  const collapsedMeta = document.getElementById("heroCollapsedMeta");
+  if (collapsedMeta) {
+    const trainTag =
+      extraTrainKcal > 0
+        ? ` <span class="hero-collapsed-train-tag">${escapeHtml(t("trainBonusShort", { kcal: extraTrainKcal }))}</span>`
+        : "";
+    collapsedMeta.innerHTML = `${kcalDone.toLocaleString(loc)} / ${Math.round(targets.kcal).toLocaleString(loc)} kcal${trainTag}`;
+    collapsedMeta.classList.remove("hidden");
+  }
+
   const burnPill = document.getElementById("healthBurnPill");
   const burnTxt = document.getElementById("healthBurnText");
   if (burnPill && burnTxt) {
@@ -980,12 +1107,54 @@ async function renderToday() {
     if (burnVal > 0) burnTxt.textContent = t("healthBurnBadge", { kcal: burnVal });
   }
 
-  // SVG circle r = 52 -> circumference = 326.73
+  // SVG circle r = 52 -> circumference = 326.73 (with optional Training Bonus Zone)
   const circ = 326.73;
   const ratio = Math.min(1, Math.max(0, kcalDone / Math.max(1, targets.kcal)));
   const ring = document.getElementById("kcalRingFill");
-  ring.style.strokeDashoffset = String(circ * (1 - ratio));
-  ring.style.stroke = isOver ? "var(--rose)" : "var(--emerald)";
+  const trainZoneEl = document.getElementById("kcalRingTrainZone");
+  const trainFillEl = document.getElementById("kcalRingTrainFill");
+  const trainTickEl = document.getElementById("kcalRingTrainTick");
+  const trainBadgeEl = document.getElementById("kcalTrainBonusBadge");
+
+  if (extraTrainKcal > 0 && targets.kcal > 0 && trainZoneEl && trainFillEl && trainTickEl) {
+    const baseFrac = Math.min(0.95, Math.max(0.05, restKcal / targets.kcal));
+    const baseLen = circ * baseFrac;
+    const bonusLen = Math.max(4, circ - baseLen);
+
+    trainZoneEl.classList.remove("hidden");
+    trainZoneEl.style.strokeDasharray = `${bonusLen.toFixed(2)} ${circ}`;
+    trainZoneEl.style.strokeDashoffset = `${(-baseLen).toFixed(2)}`;
+
+    trainTickEl.classList.remove("hidden");
+    trainTickEl.style.strokeDasharray = `2.5 ${circ}`;
+    trainTickEl.style.strokeDashoffset = `${(-(baseLen - 1.25)).toFixed(2)}`;
+
+    const baseFillFrac = Math.min(baseFrac, ratio);
+    ring.style.strokeDashoffset = String(circ * (1 - baseFillFrac));
+    ring.style.stroke = isOver ? "var(--rose)" : "var(--emerald)";
+
+    if (ratio > baseFrac) {
+      const consumedBonusLen = Math.max(2, circ * (ratio - baseFrac));
+      trainFillEl.classList.remove("hidden");
+      trainFillEl.style.strokeDasharray = `${consumedBonusLen.toFixed(2)} ${circ}`;
+      trainFillEl.style.strokeDashoffset = `${(-baseLen).toFixed(2)}`;
+      trainFillEl.style.stroke = isOver ? "var(--rose)" : "#38bdf8";
+    } else {
+      trainFillEl.classList.add("hidden");
+    }
+
+    if (trainBadgeEl) {
+      trainBadgeEl.textContent = t("trainBonusRingBadge", { kcal: extraTrainKcal });
+      trainBadgeEl.classList.remove("hidden");
+    }
+  } else {
+    trainZoneEl?.classList.add("hidden");
+    trainFillEl?.classList.add("hidden");
+    trainTickEl?.classList.add("hidden");
+    trainBadgeEl?.classList.add("hidden");
+    ring.style.strokeDashoffset = String(circ * (1 - ratio));
+    ring.style.stroke = isOver ? "var(--rose)" : "var(--emerald)";
+  }
 
   // Integrated 4 Colored Macro Rings (r = 22 -> circumference = 138.23)
   const setMacroRing = (ringId, _numId, valId, cur, tgt) => {
@@ -1005,11 +1174,83 @@ async function renderToday() {
   setMacroRing("macroRingFiber", "fiberNum", "fiberVal", totals.fiber, targets.fiber);
 
   renderEnergyTimeline(meals, state.selectedDate);
-  await renderCoachCard({ dateKey: state.selectedDate, meals, totals, targets, settings });
+  const coachInfo = await renderCoachCard({ dateKey: state.selectedDate, meals, totals, targets, settings });
 
-  // Quiet Expandable 1-Row Meal Cards
+  // Quiet Expandable 1-Row Meal Cards (or Morning Welcome + Yesterday Summary on empty Today)
   const listEl = document.getElementById("todayMealsList");
   if (meals.length === 0) {
+    if (state.selectedDate === todayKey) {
+      const eyebrow = buildDateEyebrowText(todayKey);
+      const greeting = buildTodayGreetingText();
+      const ym = coachInfo?.yestMeals || [];
+      const yt = coachInfo?.yestTotals;
+      const ytgt = coachInfo?.yestTargets;
+      const cachedMorning = coachInfo?.cachedMorning;
+      let yestBlockHtml = "";
+      if (ym.length > 0 && yt && ytgt) {
+        const yPct = Math.round((yt.kcal / Math.max(1, ytgt.kcal)) * 100);
+        const yKcalR = Math.round(yt.kcal);
+        const yProtR = Math.round(yt.protein);
+        yestBlockHtml = `
+          <div class="welcome-yest-stats">
+            <span class="welcome-stat-pill">${escapeHtml(t("yesterdayLabel"))}: ${yKcalR} kcal (${yPct}%)</span>
+            <span class="welcome-stat-pill">${macroBadge("protein", `${yProtR} g`)}</span>
+            <span class="welcome-stat-pill">${ym.length} ${escapeHtml(t("welcomeMealsLbl"))}</span>
+          </div>
+          <p class="welcome-yest-note">${escapeHtml(t("welcomeYesterdaySummary", { kcal: yKcalR, pct: yPct, prot: yProtR, meals: ym.length }))}</p>
+        `;
+      } else {
+        yestBlockHtml = `<p class="welcome-yest-note">${t("emptyMeals")}</p>`;
+      }
+
+      let morningAiHtml = "";
+      if (settings.apiKey && ym.length > 0) {
+        if (cachedMorning) {
+          const tipsHtml = (cachedMorning.tips || [])
+            .map(
+              (tip) => `
+              <div class="coach-tip-row">
+                <div class="coach-tip-copy">
+                  <strong>${formatCoachTextWithProteinBadge(tip.title)}</strong>
+                  <span>${formatCoachTextWithProteinBadge(tip.detail)}</span>
+                </div>
+                ${tip.kcal > 0 || tip.protein > 0
+                  ? `<div class="coach-tip-meta"><span>${tip.kcal > 0 ? `${tip.kcal} kcal` : ""}</span>${tip.protein > 0 ? macroBadge("protein", `+${tip.protein} g`) : ""}</div>`
+                  : ""}
+              </div>`
+            )
+            .join("");
+          morningAiHtml = `
+            <div class="welcome-ai-box">
+              <div class="welcome-ai-head">
+                <span class="coach-badge">${escapeHtml(t("coachBadgeMorning"))}</span>
+                <button type="button" class="coach-refresh-icon-btn" data-run-morning-coach title="${escapeHtml(t("coachRefreshBtn"))}" aria-label="${escapeHtml(t("coachRefreshBtn"))}">
+                  <svg class="svg-ico-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+                </button>
+              </div>
+              <strong class="coach-title">${formatCoachTextWithProteinBadge(cachedMorning.headline || "")}</strong>
+              <p class="coach-summary">${formatCoachTextWithProteinBadge(cachedMorning.summary || "")}</p>
+              ${tipsHtml ? `<div class="coach-tips">${tipsHtml}</div>` : ""}
+            </div>
+          `;
+        } else {
+          morningAiHtml = `
+            <div class="welcome-ai-box">
+              <button type="button" class="btn btn-secondary btn-sm" data-run-morning-coach>✦ ${escapeHtml(t("welcomeMorningAiBtn"))}</button>
+            </div>
+          `;
+        }
+      }
+
+      listEl.innerHTML = `
+        <div class="card today-welcome-card">
+          <span class="welcome-eyebrow">${escapeHtml(eyebrow)}</span>
+          <h3 class="welcome-greeting">${escapeHtml(greeting)}</h3>
+          ${yestBlockHtml}
+          ${morningAiHtml}
+        </div>`;
+      return;
+    }
     listEl.innerHTML = `<div class="empty-state">${t("emptyMeals")}</div>`;
     return;
   }
@@ -1457,8 +1698,12 @@ function renderNutriscoreBadge(grade, compact = false, opts = {}) {
 
 function formatAmountShort(mode, val) {
   const m = mode || "pkt";
+  if (m === "ai-context" || (m === "g" && (val === "" || val === undefined || val === null))) {
+    return "AI";
+  }
   const v = val !== undefined && val !== "" ? val : (m === "g" ? "100" : "1");
   if (m === "pkt") return `${v} ${t("unitPkgShort")}`;
+  if (m === "port") return `${v} ${t("unitPortShort")}`;
   if (m === "st") return `${v} ${t("unitPieceShort")}`;
   return `${v} ${t("unitGramShort")}`;
 }
@@ -1768,6 +2013,7 @@ async function runAiAnalysis(isRecalc = false) {
       buckets: scanBucket,
       stagedRecipeNames: (isRecalc || state.editingMealId) ? [] : (state.reviewItems || []).map((r) => r.name),
       picadeliCatalog,
+      tableware: getTableware(),
       aiProfile: settings.aiProfile || "",
       lang: getActiveLang(),
       mealType: state.mealType,
@@ -2238,7 +2484,67 @@ async function renderSettingsTab() {
   }
 
   renderFeedbackList();
+  renderTablewareSection();
   renderErrorLogList();
+}
+
+function openTablewareForm(item = null) {
+  const wrap = document.getElementById("tablewareFormWrap");
+  const prev = document.getElementById("twPhotoPreview");
+  const nameInp = document.getElementById("twNameInput");
+  const gramsInp = document.getElementById("twGramsInput");
+  const noteInp = document.getElementById("twNoteInput");
+  if (!wrap) return;
+  state.editingTablewareId = item?.id || null;
+  state.editingTablewarePhoto = item?.imageDataUrl || "";
+  if (prev) {
+    if (state.editingTablewarePhoto) {
+      prev.src = state.editingTablewarePhoto;
+      prev.classList.remove("hidden");
+    } else {
+      prev.src = "";
+      prev.classList.add("hidden");
+    }
+  }
+  if (nameInp) nameInp.value = item?.name || "";
+  if (gramsInp) gramsInp.value = item?.tareGrams ? String(item.tareGrams) : "";
+  if (noteInp) noteInp.value = item?.note || "";
+  wrap.classList.remove("hidden");
+  document.getElementById("accTableware")?.setAttribute("open", "");
+}
+
+function renderTablewareSection() {
+  const list = getTableware();
+  const statusEl = document.getElementById("accTablewareStatus");
+  const container = document.getElementById("tablewareList");
+  if (statusEl) statusEl.textContent = t("tablewareCount", { n: list.length });
+  if (!container) return;
+  if (list.length === 0) {
+    container.innerHTML = `<p class="helper-text" style="margin-top:8px">${escapeHtml(t("twEmpty"))}</p>`;
+    return;
+  }
+  const editSvg = `<svg class="svg-ico-sm" style="opacity:1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>`;
+  const trashSvg = `<svg class="svg-ico-sm" style="opacity:1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>`;
+  container.innerHTML = list
+    .map(
+      (tw) => `
+      <div class="tw-row">
+        <div class="tw-row-left">
+          ${tw.imageDataUrl
+            ? `<img class="tw-row-thumb" src="${escapeHtml(tw.imageDataUrl)}" alt="${escapeHtml(tw.name)}">`
+            : `<span class="tw-row-ph" aria-hidden="true">🍽️</span>`}
+          <div class="tw-row-info">
+            <strong>${escapeHtml(tw.name)}</strong>
+            <span>${Math.round(tw.tareGrams)} g${tw.note ? ` · ${escapeHtml(tw.note)}` : ""}</span>
+          </div>
+        </div>
+        <div class="tw-row-actions">
+          <button type="button" class="icon-action-btn" data-edit-tw="${escapeHtml(tw.id)}" aria-label="${escapeHtml(t("editBtn"))}">${editSvg}</button>
+          <button type="button" class="icon-action-btn" style="color:var(--rose)" data-del-tw="${escapeHtml(tw.id)}" aria-label="${escapeHtml(t("deleteBtn"))}">${trashSvg}</button>
+        </div>
+      </div>`
+    )
+    .join("");
 }
 
 function renderFeedbackRowHtml(item, archived = false) {
@@ -3192,6 +3498,10 @@ function computeBarcodeAmountGrams(ctx) {
     const pkgG = prod.packageGrams || prod.defaultGrams || 0;
     return pkgG > 0 ? Math.round(val * pkgG) : null;
   }
+  if (mode === "port") {
+    const portG = prod.servingGrams || prod.pieceGrams || 0;
+    return portG > 0 ? Math.round(val * portG) : null;
+  }
   if (mode === "st") {
     return prod.pieceGrams > 0 ? Math.round(val * prod.pieceGrams) : null;
   }
@@ -3216,6 +3526,10 @@ function updateBarcodeAmountPreview() {
     hintEl.textContent = t("computedGramsHint", { g: grams });
   } else if (mode === "pkt" && prod.packageGrams) {
     hintEl.textContent = t("pkgSizeHint", { g: prod.packageGrams });
+  } else if (mode === "port" && (prod.servingGrams || prod.servingLabel)) {
+    hintEl.textContent = prod.servingGrams
+      ? t("servingSizeHint", { g: prod.servingGrams })
+      : String(prod.servingLabel);
   } else if (mode === "st" && prod.pieceGrams) {
     hintEl.textContent = t("pieceSizeHint", { g: prod.pieceGrams });
   } else {
@@ -3230,7 +3544,8 @@ function updateBarcodeAmountPreview() {
 function renderBarcodeAmountModal() {
   const ctx = state.barcodeAmountContext;
   if (!ctx) return;
-  const { prod, mode, amount, target } = ctx;
+  const { prod, mode, amount, target, editContextIdx } = ctx;
+  const isEditingCtx = Number.isInteger(editContextIdx) && editContextIdx >= 0;
 
   const thumb = document.getElementById("baProductThumb");
   if (prod.imageUrl) {
@@ -3244,8 +3559,20 @@ function renderBarcodeAmountModal() {
   document.getElementById("baProductName").textContent = prod.name;
   document.getElementById("baNutriSlot").innerHTML = renderNutriscoreBadge(prod.nutriscore, false);
   const pkgInfo = prod.packageGrams ? ` · ${t("pkgSizeHint", { g: prod.packageGrams })}` : "";
+  const portInfo = prod.servingGrams
+    ? ` · ${t("servingSizeHint", { g: prod.servingGrams })}`
+    : prod.servingLabel
+      ? ` · ${prod.servingLabel}`
+      : "";
+  const pieceInfo =
+    prod.pieceGrams && prod.pieceGrams !== prod.servingGrams
+      ? ` · ${t("pieceSizeHint", { g: prod.pieceGrams })}`
+      : "";
   document.getElementById("baProductMeta").innerHTML =
-    `<span class="macro-inline-row"><span>${Math.round(prod.per100g.kcal)} kcal/100 g</span>${macroBadge("protein", `${round1(prod.per100g.protein)} g`)}${pkgInfo ? `<span>${escapeHtml(pkgInfo)}</span>` : ""}</span>`;
+    `<span class="macro-inline-row"><span>${Math.round(prod.per100g.kcal)} kcal/100 g</span>${macroBadge("protein", `${round1(prod.per100g.protein)} g`)}${pkgInfo ? `<span>${escapeHtml(pkgInfo)}</span>` : ""}${portInfo ? `<span>${escapeHtml(portInfo)}</span>` : ""}${pieceInfo ? `<span>${escapeHtml(pieceInfo)}</span>` : ""}</span>`;
+
+  const hasPort = Boolean(prod.servingGrams > 0 || prod.servingLabel);
+  document.getElementById("baModePortBtn")?.classList.toggle("hidden", !hasPort);
 
   document.querySelectorAll("#baModeSwitch [data-bamode]").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.bamode === mode);
@@ -3267,6 +3594,13 @@ function renderBarcodeAmountModal() {
     presetsEl.innerHTML = presets
       .map((v) => `<button type="button" class="preset-chip" data-bapreset="${v}">${v} ${unit}</button>`)
       .join("");
+  } else if (mode === "port") {
+    const unit = t("unitPortShort");
+    unitEl.textContent = unit;
+    presets = [0.5, 1, 1.5, 2];
+    presetsEl.innerHTML = presets
+      .map((v) => `<button type="button" class="preset-chip" data-bapreset="${v}">${v} ${unit}</button>`)
+      .join("");
   } else if (mode === "st") {
     const unit = t("unitPieceShort");
     unitEl.textContent = unit;
@@ -3279,6 +3613,7 @@ function renderBarcodeAmountModal() {
     const savedNum = Math.round(Number(ctx.savedGrams) || 0);
     const set = new Set([50, 100, 150, 200, 250]);
     if (prod.packageGrams >= 10 && prod.packageGrams <= 2000) set.add(prod.packageGrams);
+    if (prod.servingGrams >= 10 && prod.servingGrams <= 2000) set.add(prod.servingGrams);
     if (savedNum >= 5 && savedNum <= 2000) set.add(savedNum);
     presets = [...set].sort((a, b) => a - b).slice(0, 6);
     presetsEl.innerHTML = presets
@@ -3287,23 +3622,49 @@ function renderBarcodeAmountModal() {
   }
 
   const isScanTarget = target === "scan" || target === "bucket";
-  document.getElementById("confirmBarcodeAddLabel").textContent =
-    isScanTarget ? t("addToMealBtn") : t("addToListBtn");
-  document.getElementById("confirmBarcodeLogNowBtn").classList.toggle("hidden", !isScanTarget);
-  document.getElementById("confirmBarcodeWeighAiBtn").classList.toggle("hidden", !isScanTarget);
+  document.getElementById("confirmBarcodeAddLabel").textContent = isEditingCtx
+    ? t("updateContextItemBtn")
+    : isScanTarget
+      ? t("addToMealBtn")
+      : t("addToListBtn");
+  document.getElementById("confirmBarcodeScanMoreBtn")?.classList.toggle("hidden", isEditingCtx);
+  document.getElementById("confirmBarcodeLogNowBtn").classList.toggle("hidden", !isScanTarget || isEditingCtx);
+  const aiBtn = document.getElementById("confirmBarcodeWeighAiBtn");
+  if (aiBtn) {
+    aiBtn.classList.toggle("hidden", !isScanTarget);
+    aiBtn.textContent = isEditingCtx ? t("resetToAiContextBtn") : t("addAsAiContextBtn");
+  }
 
   updateBarcodeAmountPreview();
 }
 
-function openBarcodeAmountModal(prod) {
+function openBarcodeAmountModal(prod, { editContextIdx = null } = {}) {
   const saved = getRememberedProductMeta(prod.ean);
-  const mode = saved?.lastAmountMode || "g";
-  const suggestedAmount = saved?.lastAmountValue ?? (mode === "g" ? String(prod.defaultGrams || 100) : "1");
+  const hasPort = Boolean(prod.servingGrams > 0 || prod.servingLabel);
+  let mode = saved?.lastAmountMode || "g";
+  if (mode === "ai-context" || (mode === "port" && !hasPort)) mode = "g";
+  if (Number.isInteger(editContextIdx) && editContextIdx >= 0) {
+    if (prod.amountMode && prod.amountMode !== "ai-context") {
+      mode = prod.amountMode;
+    } else if (hasPort) {
+      mode = "port";
+    } else if (prod.pieceGrams > 0) {
+      mode = "st";
+    }
+  }
+  const initialAmount =
+    Number.isInteger(editContextIdx) && editContextIdx >= 0 && prod.amountMode !== "ai-context"
+      ? String(prod.amountValue || "")
+      : "";
+  const suggestedAmount = saved?.lastAmountValue && saved.lastAmountMode !== "ai-context"
+    ? saved.lastAmountValue
+    : (mode === "g" ? String(prod.defaultGrams || 100) : "1");
   state.barcodeAmountContext = {
     prod,
     target: state.barcodeTarget || "scan",
+    editContextIdx: Number.isInteger(editContextIdx) && editContextIdx >= 0 ? editContextIdx : null,
     mode,
-    amount: "",
+    amount: initialAmount,
     suggestedAmount,
     savedGrams: mode === "g" ? Number(suggestedAmount) || prod.defaultGrams : prod.defaultGrams,
   };
@@ -3334,22 +3695,16 @@ function closeBarcodeAmountModal({ resumeLoop = true } = {}) {
 async function commitBarcodeAmount(actionMode = "add") {
   const ctx = state.barcodeAmountContext;
   if (!ctx) return;
-  const { prod, target, mode } = ctx;
+  const { prod, target, mode, editContextIdx } = ctx;
   const isScanTarget = target === "scan" || target === "bucket";
+  const isEditingCtx = Number.isInteger(editContextIdx) && editContextIdx >= 0;
   const camOpen = isCameraModalOpen();
   if (actionMode === "weigh-ai") {
-    const sess = getScanSession();
-    recordRecentBarcode(prod, {
-      amountMode: "g",
-      amountValue: "",
-      mealType: isScanTarget ? state.mealType : undefined,
-    });
-    sess.scannedProducts = [{ ...prod, amountMode: "g", amountValue: "" }];
+    addProductToAiContext(prod, { amountMode: "ai-context", amountValue: "", editIndex: editContextIdx });
     closeBarcodeAmountModal({ resumeLoop: false });
-    showToast(t("addedToAiWeighToast", { name: prod.name }));
+    showToast(t("addedToAiContextToast", { name: prod.name }));
     if (camOpen) {
       state.cameraTarget = "scan";
-      state.camMode = "food";
       state.camOverlay = null;
       applyCameraModeUi();
     } else {
@@ -3364,6 +3719,13 @@ async function commitBarcodeAmount(actionMode = "add") {
   }
 
   const valStr = String(ctx.amount).trim() || "1";
+  if (isEditingCtx) {
+    addProductToAiContext(prod, { amountMode: mode, amountValue: valStr, editIndex: editContextIdx });
+    closeBarcodeAmountModal({ resumeLoop: true });
+    showToast(t("addedItemToast", { name: prod.name }));
+    return;
+  }
+
   const grams = computeBarcodeAmountGrams(ctx) || prod.defaultGrams;
   recordRecentBarcode(prod, {
     amountMode: mode,
@@ -3372,6 +3734,8 @@ async function commitBarcodeAmount(actionMode = "add") {
   });
 
   if (actionMode === "log-now" && isScanTarget) {
+    if (!guardLogDateAllowed(state.selectedDate)) return;
+    if (!confirmPastDayChange(state.selectedDate, t("pastActionLogMeal"))) return;
     const item = productToItem(prod, grams);
     const now = new Date();
     const title = `${prod.name} (${mode === "g" ? `${grams} g` : formatAmountShort(mode, valStr)})`;
@@ -3476,7 +3840,9 @@ async function handleEanDetected(rawCode) {
     await closeBarcodeModal();
     openBarcodeAmountModal(prod);
   } catch (err) {
-    logAppError("barcode", err, { context: rawCode });
+    if (err?.code !== "NOT_FOUND") {
+      logAppError("barcode", err, { context: rawCode });
+    }
     if (err?.code === "NOT_FOUND" && getSettings().apiKey) {
       showToast(t("barcodeNotFoundOpenCamToast"));
       await openProductAiCamera({
@@ -3651,6 +4017,63 @@ function syncBarcodeLoopForCamera() {
   }
 }
 
+function addProductToAiContext(prod, { amountMode = "ai-context", amountValue = "", editIndex = null } = {}) {
+  const sess = getScanSession();
+  if (!Array.isArray(sess.scannedProducts)) sess.scannedProducts = [];
+  const entry = {
+    ...prod,
+    amountMode: amountMode || "ai-context",
+    amountValue: amountValue !== undefined && amountValue !== null ? String(amountValue) : "",
+  };
+  if (Number.isInteger(editIndex) && editIndex >= 0 && editIndex < sess.scannedProducts.length) {
+    sess.scannedProducts[editIndex] = entry;
+  } else {
+    const existingIdx = prod?.ean ? sess.scannedProducts.findIndex((p) => p.ean === prod.ean) : -1;
+    if (existingIdx >= 0) {
+      sess.scannedProducts[existingIdx] = entry;
+    } else {
+      sess.scannedProducts.push(entry);
+    }
+  }
+  recordRecentBarcode(prod, {
+    amountMode: entry.amountMode,
+    amountValue: entry.amountValue,
+    mealType: state.mealType,
+  });
+  renderCamContextChips();
+  renderCamStrip();
+}
+
+function renderCamContextChips() {
+  const chipsEl = document.getElementById("camContextChips");
+  if (!chipsEl) return;
+  const isScan = state.cameraTarget === "scan" || state.cameraTarget === "bucket";
+  const hasOverlay = isScan && Boolean(state.camOverlay);
+  const prods = isScan && !hasOverlay ? (getScanSession().scannedProducts || []) : [];
+  if (prods.length === 0) {
+    chipsEl.innerHTML = "";
+    chipsEl.classList.add("hidden");
+    return;
+  }
+  chipsEl.classList.remove("hidden");
+  chipsEl.innerHTML = prods
+    .map((p, i) => {
+      const hasExplicitAmt =
+        p.amountMode &&
+        p.amountMode !== "ai-context" &&
+        Number(p.amountValue) > 0;
+      const amtSuffix = hasExplicitAmt
+        ? ` · ${formatAmountShort(p.amountMode, p.amountValue)}`
+        : "";
+      return `
+      <span class="cam-ctx-chip">
+        <button type="button" class="cam-ctx-edit-btn" data-edit-ctx-idx="${i}">✦ ${escapeHtml(p.name)}${escapeHtml(amtSuffix)} ▾</button>
+        <button type="button" class="cam-ctx-rm-btn" data-remove-ctx-idx="${i}" aria-label="×">×</button>
+      </span>`;
+    })
+    .join("");
+}
+
 async function handleCameraBarcodeDetected(rawCode) {
   camBarcodeLoopDesired = false;
   stopVideoBarcodeLoop();
@@ -3661,9 +4084,22 @@ async function handleCameraBarcodeDetected(rawCode) {
   try {
     const prod = await lookupBarcode(rawCode, getActiveLang());
     state.barcodeTarget = "scan";
+    if (state.camBarcodeMode === "context") {
+      addProductToAiContext(prod);
+      showToast(t("addedToAiContextToast", { name: prod.name }));
+      applyCameraModeUi();
+      setTimeout(() => {
+        if (isCameraModalOpen() && state.camMode === "barcode" && !state.barcodeAmountContext) {
+          syncBarcodeLoopForCamera();
+        }
+      }, 1200);
+      return;
+    }
     openBarcodeAmountModal(prod);
   } catch (err) {
-    logAppError("barcode", err, { context: rawCode });
+    if (err?.code !== "NOT_FOUND") {
+      logAppError("barcode", err, { context: rawCode });
+    }
     if (err?.code === "NOT_FOUND" && getSettings().apiKey) {
       showToast(t("barcodeNotFoundOpenCamToast"));
       state.cameraTarget = "product-ai";
@@ -3745,11 +4181,11 @@ function applyCameraModeUi() {
   const laserEl = document.getElementById("camLaserLine");
   const overlayEl = document.getElementById("camQuickOverlay");
   const recentEl = document.getElementById("camRecentBarcodesStrip");
+  const bmodeSwitch = document.getElementById("camBarcodeModeSwitch");
   const eanBar = document.getElementById("camManualEanBar");
   const tareBtn = document.getElementById("camTareToggleBtn");
   const tareLbl = document.getElementById("camTareToggleLabel");
-  const weighBadge = document.getElementById("camWeighBadge");
-  const weighTxt = document.getElementById("camWeighBadgeText");
+  const tablewarePill = document.getElementById("camTablewarePill");
   const nativeBtn = document.getElementById("camNativeFallbackBtn");
   const eanToggleBtn = document.getElementById("camManualEanToggleBtn");
   const shutterBtn = document.getElementById("camShutterBtn");
@@ -3769,6 +4205,15 @@ function applyCameraModeUi() {
   if (overlayEl) overlayEl.classList.toggle("hidden", !hasOverlay);
   if (eanBar && (!isBarcode || hasOverlay)) eanBar.classList.add("hidden");
 
+  if (bmodeSwitch) {
+    bmodeSwitch.classList.toggle("hidden", !(isBarcode && !hasOverlay));
+    bmodeSwitch.querySelectorAll("[data-cam-bmode]").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.camBmode === state.camBarcodeMode);
+    });
+  }
+
+  renderCamContextChips();
+
   if (recentEl) {
     const hasRecent = isBarcode && !hasOverlay ? renderCamRecentBarcodes() : false;
     recentEl.classList.toggle("hidden", !hasRecent);
@@ -3787,12 +4232,12 @@ function applyCameraModeUi() {
   if (tareLbl) {
     tareLbl.textContent = sess.plateTared ? t("camTareOn") : t("camTareOff");
   }
-  if (weighBadge && weighTxt) {
-    const prods = isScan && !isBarcode ? (sess.scannedProducts || []) : [];
-    const showWeigh = prods.length > 0;
-    weighBadge.classList.toggle("hidden", !showWeigh);
-    if (showWeigh) {
-      weighTxt.textContent = t("camWeighingBadge", { name: prods.map((p) => p.name).join(", ") });
+  if (tablewarePill) {
+    const twCount = getTableware().length;
+    const showTw = isScan && !isBarcode && !hasOverlay && !sess.plateTared && twCount > 0;
+    tablewarePill.classList.toggle("hidden", !showTw);
+    if (showTw) {
+      tablewarePill.textContent = t("camTablewarePill", { n: twCount });
     }
   }
 
@@ -3817,12 +4262,15 @@ function applyCameraModeUi() {
 
   const statusEl = document.getElementById("camStatusText");
   if (statusEl && camStream && !hasOverlay) {
+    const ctxCount = (sess.scannedProducts || []).length;
     statusEl.textContent =
       state.cameraTarget === "product-ai"
         ? t("camProductHint")
         : isBarcode
-          ? t("camBarcodeHint")
-          : t("camReady");
+          ? (state.camBarcodeMode === "context" ? t("camBarcodeContextHint") : t("camBarcodeHint"))
+          : ctxCount > 0
+            ? t("camContextChipsHint", { n: ctxCount })
+            : t("camReady");
   }
 
   syncBarcodeLoopForCamera();
@@ -3834,11 +4282,14 @@ function renderCamStrip() {
   const queue = getCameraQueue();
   const isScan = state.cameraTarget === "scan" || state.cameraTarget === "bucket";
   const isBarcode = isScan && state.camMode === "barcode";
+  const ctxCount = isScan ? (getScanSession().scannedProducts || []).length : 0;
   updateCameraTitleBadge();
   doneBtn.textContent =
-    state.cameraTarget === "product-ai" || (isScan && queue.length > 0)
-      ? t("camAnalyzeCountBtn", { n: queue.length })
-      : t("doneCountBtn", { n: queue.length });
+    isScan && queue.length > 0 && ctxCount > 0
+      ? t("camAnalyzeWithCtxBtn", { n: queue.length, m: ctxCount })
+      : state.cameraTarget === "product-ai" || (isScan && queue.length > 0)
+        ? t("camAnalyzeCountBtn", { n: queue.length })
+        : t("doneCountBtn", { n: queue.length });
   if (queue.length === 0 || isBarcode) {
     strip.classList.add("hidden");
     if (queue.length === 0) strip.innerHTML = "";
@@ -3946,6 +4397,7 @@ async function openCameraModal(target = "scan", { initialMode = "food" } = {}) {
     logAppError("camera", err, { context: "openCameraModal" });
     stage.classList.add("is-error");
     shutterBtn.classList.add("hidden");
+    fallbackBtn.classList.add("is-emphasized");
     const errName = err?.name || t("errorWord");
     statusEl.textContent = t("camBlocked", { err: errName });
   }
@@ -4117,17 +4569,26 @@ async function renderCalendar() {
   document.getElementById("calMonthLabel").textContent =
     firstOfMonth.toLocaleDateString(getLocale(), { month: "long", year: "numeric" });
 
+  const now = new Date();
+  const nextMonthBtn = document.getElementById("calNextMonthBtn");
+  if (nextMonthBtn) {
+    nextMonthBtn.disabled =
+      state.calYear > now.getFullYear() ||
+      (state.calYear === now.getFullYear() && state.calMonth >= now.getMonth());
+  }
+
   const startOffset = (firstOfMonth.getDay() + 6) % 7;
   const gridStart = new Date(state.calYear, state.calMonth, 1 - startOffset);
   const daysInMonth = new Date(state.calYear, state.calMonth + 1, 0).getDate();
   const totalCells = startOffset + daysInMonth > 35 ? 42 : 35;
 
-  const todayKey = toDateKey(new Date());
+  const todayKey = toDateKey(now);
   let html = "";
   for (let i = 0; i < totalCells; i++) {
     const dt = new Date(gridStart.getFullYear(), gridStart.getMonth(), gridStart.getDate() + i);
     const dk = toDateKey(dt);
     const isOther = dt.getMonth() !== state.calMonth;
+    const isFuture = dk > todayKey;
     const isToday = dk === todayKey;
     const isSelected = dk === state.selectedDate;
     const hasLog = loggedDays.has(dk);
@@ -4136,6 +4597,7 @@ async function renderCalendar() {
     const cls = [
       "cal-day",
       isOther ? "is-other-month" : "",
+      isFuture ? "is-future" : "",
       isToday ? "is-today" : "",
       isSelected ? "is-selected" : "",
     ]
@@ -4143,11 +4605,11 @@ async function renderCalendar() {
       .join(" ");
 
     const dots =
-      hasLog || isTrain
+      !isFuture && (hasLog || isTrain)
         ? `<span class="cal-day-dots">${hasLog ? '<i class="dot dot-logged"></i>' : ""}${isTrain ? '<i class="dot dot-train"></i>' : ""}</span>`
         : `<span class="cal-day-dots"></span>`;
 
-    html += `<button type="button" class="${cls}" data-cal-date="${dk}"><span>${dt.getDate()}</span>${dots}</button>`;
+    html += `<button type="button" class="${cls}" data-cal-date="${dk}"${isFuture ? " disabled" : ""}><span>${dt.getDate()}</span>${dots}</button>`;
   }
 
   document.getElementById("calGrid").innerHTML = html;
@@ -4172,6 +4634,9 @@ async function resolveSwipeTarget(wrapEl) {
     const meals = await getMealsByDate(state.selectedDate);
     const meal = meals.find((m) => m.id === wrapEl.dataset.swipeId);
     if (!meal) return null;
+    if (!confirmPastDayChange(meal.dateKey || state.selectedDate, t("pastActionDeleteMeal"))) {
+      return null;
+    }
     return {
       label: meal.title,
       commitData: async () => {
@@ -4458,11 +4923,65 @@ function initEvents() {
   });
 
   document.getElementById("todayQuickSyncBtn")?.addEventListener("click", runDriveSync);
-  document.getElementById("coachRefreshBtn")?.addEventListener("click", runDailyCoach);
+
+  const toggleHeroCollapsed = () => {
+    state.heroCollapsed = !state.heroCollapsed;
+    try {
+      localStorage.setItem("macroscale_hero_collapsed_v1", state.heroCollapsed ? "1" : "0");
+    } catch {
+      // ignore storage error
+    }
+    applyHeroCollapsedState();
+  };
+  document.getElementById("heroCollapseBtn")?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    toggleHeroCollapsed();
+  });
+  document.querySelector("#todayHeroCard .hero-kcal-main")?.addEventListener("click", (e) => {
+    if (e.target.closest("#healthBurnPill")) return;
+    if (state.heroCollapsed) toggleHeroCollapsed();
+  });
+
+  const handleCoachToggle = () => {
+    const card = document.getElementById("coachCard");
+    if (!card) return;
+    state.coachExpanded = !state.coachExpanded;
+    card.classList.toggle("is-collapsed", !state.coachExpanded);
+    document.getElementById("coachToggleRow")?.setAttribute("aria-expanded", String(state.coachExpanded));
+    if (state.coachExpanded && state.coachContext && state.coachLoadedSig !== state.coachContext.sig) {
+      runDailyCoach();
+    }
+  };
+  document.getElementById("coachToggleRow")?.addEventListener("click", (e) => {
+    if (e.target.closest("#coachRefreshBtn")) return;
+    handleCoachToggle();
+  });
+  document.getElementById("coachToggleRow")?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      handleCoachToggle();
+    }
+  });
+  document.getElementById("coachRefreshBtn")?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    state.coachExpanded = true;
+    document.getElementById("coachCard")?.classList.remove("is-collapsed");
+    document.getElementById("coachToggleRow")?.setAttribute("aria-expanded", "true");
+    runDailyCoach();
+  });
 
   ["modeRestBtn", "modeTrainBtn"].forEach((id) => {
     document.getElementById(id).addEventListener("click", async (e) => {
       const mode = e.currentTarget.dataset.mode;
+      if (mode === state.dayMode) return;
+      if (
+        !confirmPastDayChange(
+          state.selectedDate,
+          t("pastActionDayMode", { mode: mode === "training" ? t("modeTraining") : t("modeRest") })
+        )
+      ) {
+        return;
+      }
       await setDayMode(state.selectedDate, mode);
       state.dayMode = mode;
       renderToday();
@@ -4483,7 +5002,9 @@ function initEvents() {
     renderToday();
   });
   document.getElementById("nextDayBtn").addEventListener("click", () => {
-    state.selectedDate = addDays(state.selectedDate, 1);
+    const next = addDays(state.selectedDate, 1);
+    if (isFutureDateKey(next)) return;
+    state.selectedDate = next;
     renderToday();
   });
   document.getElementById("todayDateLabel").addEventListener("click", openCalendar);
@@ -4512,11 +5033,14 @@ function initEvents() {
     renderCalendar();
   });
   document.getElementById("calNextMonthBtn").addEventListener("click", () => {
-    state.calMonth += 1;
-    if (state.calMonth > 11) {
-      state.calMonth = 0;
-      state.calYear += 1;
+    const now = new Date();
+    const nextY = state.calMonth === 11 ? state.calYear + 1 : state.calYear;
+    const nextM = state.calMonth === 11 ? 0 : state.calMonth + 1;
+    if (nextY > now.getFullYear() || (nextY === now.getFullYear() && nextM > now.getMonth())) {
+      return;
     }
+    state.calYear = nextY;
+    state.calMonth = nextM;
     renderCalendar();
   });
   document.getElementById("calJumpTodayBtn").addEventListener("click", () => {
@@ -4526,7 +5050,8 @@ function initEvents() {
   });
   document.getElementById("calGrid").addEventListener("click", (e) => {
     const cell = e.target.closest("[data-cal-date]");
-    if (!cell) return;
+    if (!cell || cell.disabled) return;
+    if (isFutureDateKey(cell.dataset.calDate)) return;
     state.selectedDate = cell.dataset.calDate;
     closeCalendar();
     renderToday();
@@ -4543,6 +5068,11 @@ function initEvents() {
 
   // Expandable quiet meal cards & actions
   document.getElementById("todayMealsList").addEventListener("click", async (e) => {
+    const morningBtn = e.target.closest("[data-run-morning-coach]");
+    if (morningBtn) {
+      runDailyCoach();
+      return;
+    }
     const actionBtn = e.target.closest("[data-action]");
     if (actionBtn) {
       const action = actionBtn.dataset.action;
@@ -4782,9 +5312,34 @@ function initEvents() {
     sess.plateTared = !sess.plateTared;
     applyCameraModeUi();
   });
-  document.getElementById("camWeighBadgeClearBtn")?.addEventListener("click", () => {
-    getScanSession().scannedProducts = [];
+  document.getElementById("camBarcodeModeSwitch")?.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-cam-bmode]");
+    if (!btn) return;
+    state.camBarcodeMode = btn.dataset.camBmode === "context" ? "context" : "weight";
     applyCameraModeUi();
+  });
+  document.getElementById("camContextChips")?.addEventListener("click", (e) => {
+    const rmBtn = e.target.closest("[data-remove-ctx-idx]");
+    if (rmBtn) {
+      const idx = Number(rmBtn.dataset.removeCtxIdx);
+      const sess = getScanSession();
+      if (!Number.isNaN(idx) && idx >= 0 && idx < (sess.scannedProducts || []).length) {
+        sess.scannedProducts.splice(idx, 1);
+        applyCameraModeUi();
+        renderCamStrip();
+      }
+      return;
+    }
+    const editBtn = e.target.closest("[data-edit-ctx-idx]");
+    if (editBtn) {
+      const idx = Number(editBtn.dataset.editCtxIdx);
+      const prod = getScanSession().scannedProducts?.[idx];
+      if (!prod) return;
+      camBarcodeLoopDesired = false;
+      stopVideoBarcodeLoop();
+      state.barcodeTarget = "scan";
+      openBarcodeAmountModal(prod, { editContextIdx: idx });
+    }
   });
   document.getElementById("camGalleryBtn")?.addEventListener("click", async () => {
     const keepWeigh = [...(getScanSession().scannedProducts || [])];
@@ -4839,6 +5394,12 @@ function initEvents() {
     if (!chip) return;
     const prod = getRecentBarcodes(getActiveLang()).find((p) => p.ean === chip.dataset.camRecentEan);
     if (!prod) return;
+    if (state.camBarcodeMode === "context") {
+      addProductToAiContext(prod);
+      showToast(t("addedToAiContextToast", { name: prod.name }));
+      applyCameraModeUi();
+      return;
+    }
     camBarcodeLoopDesired = false;
     stopVideoBarcodeLoop();
     state.barcodeTarget = "scan";
@@ -4901,6 +5462,8 @@ function initEvents() {
     }
     const logBtn = e.target.closest("[data-cam-fav-log]");
     if (logBtn) {
+      if (!guardLogDateAllowed(state.selectedDate)) return;
+      if (!confirmPastDayChange(state.selectedDate, t("pastActionLogMeal"))) return;
       const favs = await getFavorites();
       const fav = favs.find((f) => f.id === logBtn.dataset.camFavLog);
       if (!fav) return;
@@ -5041,6 +5604,9 @@ function initEvents() {
     } else if (newMode === "pkt") {
       const pkg = ctx.prod.packageGrams || ctx.prod.defaultGrams;
       ctx.amount = pkg > 0 ? String(Math.max(0.25, Math.round((prevGrams / pkg) * 4) / 4)) : "1";
+    } else if (newMode === "port") {
+      const pg = ctx.prod.servingGrams || ctx.prod.pieceGrams;
+      ctx.amount = pg > 0 ? String(Math.max(0.5, Math.round((prevGrams / pg) * 2) / 2)) : "1";
     } else {
       const pc = ctx.prod.pieceGrams;
       ctx.amount = pc > 0 ? String(Math.max(1, Math.round(prevGrams / pc))) : "1";
@@ -5496,6 +6062,8 @@ function initEvents() {
     }
 
     const now = new Date();
+    if (!guardLogDateAllowed(state.selectedDate)) return;
+    if (!confirmPastDayChange(state.selectedDate, t("pastActionLogMeal"))) return;
     const meal = {
       id: uid(),
       dateKey: state.selectedDate,
@@ -5586,6 +6154,8 @@ function initEvents() {
   // Save meal
   document.getElementById("saveMealBtn").addEventListener("click", async () => {
     await flushPendingInlineDeletes();
+    if (!guardLogDateAllowed(state.selectedDate)) return;
+    if (!confirmPastDayChange(state.selectedDate, t("pastActionSaveMeal"))) return;
     if (!state.reviewItems || state.reviewItems.length === 0) {
       showToast(t("needIngredientToast"));
       return;
@@ -5930,6 +6500,118 @@ function initEvents() {
     if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
       e.preventDefault();
       saveAiProfileFromInput();
+    }
+  });
+
+  // Saved Tableware (Plates, Bowls & Glasses)
+  document.getElementById("scanTablewareBtn")?.addEventListener("click", () => {
+    if (!state.editingTablewareId && getTableware().length >= 12) {
+      showToast(t("twLimitToast"));
+      return;
+    }
+    document.getElementById("tablewarePhotoInput")?.click();
+  });
+  document.getElementById("twChangePhotoBtn")?.addEventListener("click", () => {
+    document.getElementById("tablewarePhotoInput")?.click();
+  });
+  document.getElementById("addTablewareManualBtn")?.addEventListener("click", () => {
+    if (getTableware().length >= 12) {
+      showToast(t("twLimitToast"));
+      return;
+    }
+    openTablewareForm(null);
+    document.getElementById("twNameInput")?.focus();
+  });
+  document.getElementById("twCancelBtn")?.addEventListener("click", () => {
+    document.getElementById("tablewareFormWrap")?.classList.add("hidden");
+    state.editingTablewareId = null;
+    state.editingTablewarePhoto = "";
+  });
+  document.getElementById("tablewarePhotoInput")?.addEventListener("change", async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    try {
+      const [thumbDataUrl, compressed] = await Promise.all([
+        createThumbnail(file, 260, 0.68),
+        compressImage(file, 1024, 0.8),
+      ]);
+      if (document.getElementById("tablewareFormWrap")?.classList.contains("hidden")) {
+        openTablewareForm(null);
+      }
+      state.editingTablewarePhoto = thumbDataUrl;
+      const prev = document.getElementById("twPhotoPreview");
+      if (prev) {
+        prev.src = thumbDataUrl;
+        prev.classList.remove("hidden");
+      }
+      const s = getSettings();
+      if (s.apiKey) {
+        showToast(t("twReadingScaleToast"), { duration: 4000 });
+        try {
+          const res = await analyzeTablewarePhoto({
+            apiKey: s.apiKey,
+            model: s.model,
+            image: compressed,
+            lang: getActiveLang(),
+          });
+          const nameInp = document.getElementById("twNameInput");
+          const gramsInp = document.getElementById("twGramsInput");
+          const noteInp = document.getElementById("twNoteInput");
+          if (nameInp && !nameInp.value.trim() && res.name) nameInp.value = res.name;
+          if (gramsInp && res.tareGrams > 0) gramsInp.value = String(res.tareGrams);
+          if (noteInp && !noteInp.value.trim() && res.note) noteInp.value = res.note;
+          showToast(t("twReadOkToast", { name: res.name || t("twNameLabel"), g: res.tareGrams || 0 }));
+        } catch (aiErr) {
+          logAppError("tableware-ai", aiErr, { context: "scanTableware" });
+          showToast(aiErr.message || t("aiFailed"));
+        }
+      }
+    } catch {
+      showToast(t("errorWord"));
+    }
+  });
+  document.getElementById("twSaveBtn")?.addEventListener("click", () => {
+    const name = document.getElementById("twNameInput")?.value.trim() || "";
+    const tareGrams = Math.round(Number(document.getElementById("twGramsInput")?.value) || 0);
+    const note = document.getElementById("twNoteInput")?.value.trim() || "";
+    if (!name || tareGrams <= 0) {
+      showToast(t("twValidationToast"));
+      return;
+    }
+    const existing = state.editingTablewareId
+      ? getTableware().find((x) => x.id === state.editingTablewareId)
+      : null;
+    if (!existing && getTableware().length >= 12) {
+      showToast(t("twLimitToast"));
+      return;
+    }
+    saveTablewareItem({
+      id: existing?.id,
+      createdAt: existing?.createdAt,
+      name,
+      tareGrams,
+      note,
+      imageDataUrl: state.editingTablewarePhoto || existing?.imageDataUrl || "",
+    });
+    document.getElementById("tablewareFormWrap")?.classList.add("hidden");
+    state.editingTablewareId = null;
+    state.editingTablewarePhoto = "";
+    renderTablewareSection();
+    showToast(t("twSavedToast", { name }));
+  });
+  document.getElementById("tablewareList")?.addEventListener("click", (e) => {
+    const editBtn = e.target.closest("[data-edit-tw]");
+    if (editBtn) {
+      const item = getTableware().find((x) => x.id === editBtn.dataset.editTw);
+      if (item) openTablewareForm(item);
+      return;
+    }
+    const delBtn = e.target.closest("[data-del-tw]");
+    if (delBtn) {
+      deleteTablewareItem(delBtn.dataset.delTw);
+      renderTablewareSection();
+      showToast(t("twDeletedToast"));
     }
   });
 
