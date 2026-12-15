@@ -245,6 +245,8 @@ const state = {
   camBarcodeMode: "weight", // "weight" | "context"
   editingTablewareId: null,
   editingTablewarePhoto: "",
+  activeSuggestions: [],
+  suggHistoryCache: null,
 };
 
 const ING_PLACEHOLDER_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/></svg>`;
@@ -1203,6 +1205,221 @@ function handleHealthUrlParams() {
   }
 }
 
+const SUGG_TOKEN_SYNONYMS = {
+  kahvi: "kaffe",
+  coffee: "kaffe",
+  maito: "mjölk",
+  kevytmaito: "mjölk",
+  lättmjölk: "mjölk",
+  cafemjölk: "mjölk",
+  cafémaito: "mjölk",
+  kauramaito: "mjölk",
+  rahka: "kvarg",
+  kesella: "kvarg",
+  mansikkarahka: "kvarg",
+  marjakeitto: "bärsoppa",
+  boysenmarjakeitto: "bärsoppa",
+  mustikkakeitto: "bärsoppa",
+  mysli: "mysli",
+  tee: "te",
+  tea: "te",
+  banaani: "banan",
+  mandariini: "mandarin",
+  kanakeitto: "kycklingsoppa",
+  salaatti: "sallad",
+  makaronilaatikko: "makaronilåda",
+  voileipä: "smörgås",
+  smörgås: "smörgås",
+};
+
+const SUGG_STOP_WORDS = new Set([
+  "med", "ja", "och", "utan", "sekä", "tai", "av", "i", "på",
+  "sokeroimaton", "osötad", "rasvaton", "fettfri", "kevyt", "lätt",
+  "laktosfri", "laktoositon", "kotimaista", "valio", "arla", "fazer",
+  "keiju", "pirkka", "rainbow", "elovena", "meira", "kuitu", "port",
+  "annos", "high", "protein", "café", "cafe", "hedelmä", "karviais",
+  "boysen", "kaura", "g", "kg", "ml", "dl",
+]);
+
+function getDismissedSuggestionIds(dateKey) {
+  try {
+    const raw = localStorage.getItem(`macroscale_dismissed_sugg_v1_${dateKey}`);
+    const arr = raw ? JSON.parse(raw) : [];
+    return new Set(Array.isArray(arr) ? arr : []);
+  } catch {
+    return new Set();
+  }
+}
+
+function dismissSuggestionForDate(dateKey, slotKey) {
+  const set = getDismissedSuggestionIds(dateKey);
+  set.add(slotKey);
+  try {
+    localStorage.setItem(`macroscale_dismissed_sugg_v1_${dateKey}`, JSON.stringify([...set]));
+  } catch {
+    // ignore storage quota error
+  }
+}
+
+function normalizeFoodToken(tok) {
+  const clean = String(tok || "").toLowerCase().trim();
+  if (!clean || clean.length < 2 || /^\d+$/.test(clean) || SUGG_STOP_WORDS.has(clean)) return "";
+  if (SUGG_TOKEN_SYNONYMS[clean]) return SUGG_TOKEN_SYNONYMS[clean];
+  for (const [k, v] of Object.entries(SUGG_TOKEN_SYNONYMS)) {
+    if (clean.includes(k)) return v;
+  }
+  return clean;
+}
+
+function buildMealTokenSet(meal) {
+  const tokens = new Set();
+  const sources = (meal?.items || []).length > 0
+    ? meal.items.map((it) => it.name)
+    : [meal?.title || ""];
+  for (const raw of sources) {
+    const words = String(raw || "")
+      .toLowerCase()
+      .replace(/caf[eé][-\s]*(mjölk|maito)/g, "mjölk")
+      .split(/[^a-zåäö0-9]+/);
+    for (const w of words) {
+      const norm = normalizeFoodToken(w);
+      if (norm) tokens.add(norm);
+    }
+  }
+  if (tokens.size === 0 && meal?.title) {
+    const fallback = String(meal.title).toLowerCase().trim();
+    if (fallback) tokens.add(fallback);
+  }
+  return tokens;
+}
+
+function buildMealPatternSignature(meal) {
+  return [...buildMealTokenSet(meal)].sort().join("+");
+}
+
+function formatAvgHourStr(avgHour) {
+  const clamped = Math.max(0, Math.min(23.98, Number(avgHour) || 12));
+  const h = Math.floor(clamped);
+  const m = Math.round((clamped - h) * 60);
+  const hh = m >= 60 ? (h + 1) % 24 : h;
+  const mm = m >= 60 ? 0 : m;
+  return `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`;
+}
+
+function computeTimeAwareMealSuggestions(todayMeals, historyMeals, dateKey, now = new Date()) {
+  if (!Array.isArray(historyMeals) || historyMeals.length === 0) return [];
+  const nowHour = now.getHours() + now.getMinutes() / 60;
+  const activeLang = getActiveLang();
+  const dismissed = getDismissedSuggestionIds(dateKey);
+  const clusters = new Map();
+
+  for (const m of historyMeals) {
+    if (!m || !m.dateKey || m.dateKey >= dateKey) continue;
+    if (!(Number(m.totals?.kcal) > 0) || !Array.isArray(m.items) || m.items.length === 0) continue;
+    const mHour = parseMealHourFloat(m);
+    if (Math.abs(mHour - nowHour) > 2.0) continue;
+    const sig = buildMealPatternSignature(m);
+    if (!sig) continue;
+    if (!clusters.has(sig)) clusters.set(sig, []);
+    clusters.get(sig).push({ meal: m, hour: mHour });
+  }
+
+  const todayAnalyzed = (todayMeals || []).map((tm) => ({
+    meal: tm,
+    hour: parseMealHourFloat(tm),
+    tokens: buildMealTokenSet(tm),
+  }));
+
+  const candidates = [];
+  for (const [sig, occ] of clusters.entries()) {
+    if (occ.length < 2) continue;
+    const avgHour = occ.reduce((s, o) => s + o.hour, 0) / occ.length;
+    const slotBucket = Math.floor(avgHour / 3);
+    const slotKey = `${sig}@${slotBucket}`;
+    if (dismissed.has(slotKey)) continue;
+
+    // Pick best representative: most recent occurrence matching active language if possible
+    const sorted = [...occ].sort((a, b) => (b.meal.createdAt || 0) - (a.meal.createdAt || 0));
+    const langPick = sorted.find((o) => {
+      const ttl = String(o.meal.title || "").toLowerCase();
+      if (activeLang === "sv") return !/(kahvi|maito|rahka|keitt|myslillä)/.test(ttl);
+      return !/(kaffe|mjölk|med |bärsoppa)/.test(ttl);
+    });
+    const rep = (langPick || sorted[0]).meal;
+    const suggTokens = buildMealTokenSet(rep);
+
+    const alreadyLoggedToday = todayAnalyzed.some((tm) => {
+      const timeClose = Math.abs(tm.hour - avgHour) <= 2.5 || tm.meal.mealType === rep.mealType;
+      if (!timeClose) return false;
+      let shared = 0;
+      for (const tok of suggTokens) {
+        if (tm.tokens.has(tok)) shared += 1;
+      }
+      const denom = Math.max(1, Math.min(suggTokens.size, tm.tokens.size));
+      return shared / denom >= 0.5;
+    });
+    if (alreadyLoggedToday) continue;
+
+    const latestTs = sorted[0].meal.createdAt || 0;
+    const daysAgo = Math.max(0, (Date.now() - latestTs) / 86400000);
+    const score = occ.length * 2 - Math.abs(avgHour - nowHour) * 0.8 + Math.max(0, 1 - daysAgo / 14);
+    candidates.push({
+      id: `sugg_${slotKey}`,
+      sig,
+      slotKey,
+      count: occ.length,
+      avgTimeStr: formatAvgHourStr(avgHour),
+      mealType: rep.mealType || guessMealTypeByHour(),
+      title: rep.title,
+      items: structuredClone(rep.items || []),
+      totals: structuredClone(rep.totals || computeTotalsFromItems(rep.items || [])),
+      thumbnails: structuredClone(rep.thumbnails || []),
+      score,
+    });
+  }
+
+  candidates.sort((a, b) => b.score - a.score);
+  return candidates.slice(0, 2);
+}
+
+function renderMealSuggestionsHtml(suggestions, standalone = false) {
+  if (!Array.isArray(suggestions) || suggestions.length === 0) return "";
+  const plateIconSvg = `<svg class="svg-ico" style="width:18px;height:18px;color:var(--muted)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5"/></svg>`;
+  const checkSvg = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>`;
+  const closeSvg = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`;
+
+  const cardsHtml = suggestions
+    .map((s) => {
+      const thumbSrc = s.thumbnails?.[0] || "";
+      const thumbEl = thumbSrc
+        ? `<img src="${escapeHtml(thumbSrc)}" alt="" class="meal-sugg-thumb" onerror="this.style.display='none'">`
+        : `<div class="meal-sugg-thumb meal-sugg-thumb-ph">${plateIconSvg}</div>`;
+      return `
+      <div class="meal-sugg-card" data-sugg-id="${escapeHtml(s.id)}">
+        <button type="button" class="meal-sugg-main" data-sugg-edit="${escapeHtml(s.id)}" title="${escapeHtml(t("suggTapToEditHint"))}">
+          ${thumbEl}
+          <div class="meal-sugg-info">
+            <div class="meal-sugg-title">${escapeHtml(s.title)}</div>
+            <div class="meal-sugg-sub">
+              <span>${escapeHtml(t("suggUsuallyAt", { time: s.avgTimeStr }))}</span>
+              <span>·</span>
+              <span>${Math.round(s.totals?.kcal || 0)} kcal</span>
+              <span>·</span>
+              <span>${round1(s.totals?.protein || 0)} g P</span>
+            </div>
+          </div>
+        </button>
+        <div class="meal-sugg-actions">
+          <button type="button" class="meal-sugg-confirm-btn" data-sugg-confirm="${escapeHtml(s.id)}" aria-label="${escapeHtml(t("suggQuickAddAria"))}" title="${escapeHtml(t("suggQuickAddAria"))}">${checkSvg}</button>
+          <button type="button" class="meal-sugg-dismiss-btn" data-sugg-dismiss="${escapeHtml(s.id)}" aria-label="${escapeHtml(t("suggDismissAria"))}" title="${escapeHtml(t("suggDismissAria"))}">${closeSvg}</button>
+        </div>
+      </div>`;
+    })
+    .join("");
+
+  return `<div class="meal-sugg-list${standalone ? " is-standalone" : ""}">${cardsHtml}</div>`;
+}
+
 // ---------- Today View ----------
 async function renderToday() {
   const todayKey = toDateKey(new Date());
@@ -1364,6 +1581,18 @@ async function renderToday() {
   renderEnergyTimeline(meals, state.selectedDate);
   const coachInfo = await renderCoachCard({ dateKey: state.selectedDate, meals, totals, targets, settings });
 
+  let suggestions = [];
+  if (state.selectedDate === todayKey) {
+    if (!state.suggHistoryCache || state.suggHistoryCache.todayKey !== todayKey) {
+      const histStart = addDays(todayKey, -21);
+      const histEnd = addDays(todayKey, -1);
+      const histMeals = await getMealsInRange(histStart, histEnd);
+      state.suggHistoryCache = { todayKey, meals: histMeals };
+    }
+    suggestions = computeTimeAwareMealSuggestions(meals, state.suggHistoryCache.meals, todayKey, new Date());
+  }
+  state.activeSuggestions = suggestions;
+
   // Quiet Expandable 1-Row Meal Cards (or Morning Welcome + Yesterday Summary on empty Today)
   const listEl = document.getElementById("todayMealsList");
   if (meals.length === 0) {
@@ -1436,7 +1665,8 @@ async function renderToday() {
           <h3 class="welcome-greeting">${escapeHtml(greeting)}</h3>
           ${yestBlockHtml}
           ${morningAiHtml}
-        </div>`;
+        </div>
+        ${renderMealSuggestionsHtml(suggestions, false)}`;
       return;
     }
     listEl.innerHTML = `<div class="empty-state">${t("emptyMeals")}</div>`;
@@ -1546,24 +1776,36 @@ async function renderToday() {
               .join(" · ")
           : "";
 
+      const chevSvg = `<svg class="svg-ico-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>`;
       const subEntriesHtml = grp.meals
         .map((m) => {
           const mItemsHtml = renderMealIngListHtml(m.items);
           const mTime = m.timeStr || formatHHMM(m.createdAt);
+          const subThumb = m.thumbnails?.[0] || "";
+          const subThumbEl = subThumb
+            ? `<img src="${escapeHtml(subThumb)}" alt="" class="meal-sub-thumb" onerror="this.style.display='none'">`
+            : `<div class="meal-sub-thumb meal-sub-thumb-ph">${plateIconSvg}</div>`;
           const subHtml = `
-          <div class="meal-subentry" data-meal-id="${escapeHtml(m.id)}">
-            <div class="meal-subentry-head">
-              <div class="meal-subentry-title-row">
-                ${mTime ? `<span class="meal-subentry-time">${escapeHtml(mTime)}</span>` : ""}
-                <strong class="meal-subentry-title">${escapeHtml(m.title)}</strong>
+          <div class="meal-subitem" data-meal-id="${escapeHtml(m.id)}">
+            <div class="meal-subitem-row" data-toggle-submeal="${escapeHtml(m.id)}">
+              ${subThumbEl}
+              <div class="meal-subitem-info">
+                <span class="meal-subitem-title">${escapeHtml(m.title)}</span>
+                ${mTime ? `<span class="meal-subitem-time">${escapeHtml(mTime)}</span>` : ""}
               </div>
-              <div class="meal-subentry-nums">
-                <span class="meal-subentry-kcal">${Math.round(m.totals?.kcal || 0)} kcal</span>
-                ${macroBadge("protein", `${round1(m.totals?.protein || 0)} g`)}
+              <div class="meal-subitem-right">
+                <div class="meal-subitem-nums">
+                  <span class="meal-subentry-kcal">${Math.round(m.totals?.kcal || 0)} kcal</span>
+                  ${macroBadge("protein", `${round1(m.totals?.protein || 0)} g`)}
+                </div>
+                <span class="meal-sub-chev" aria-hidden="true">${chevSvg}</span>
               </div>
             </div>
-            ${mItemsHtml ? `<div class="meal-ing-list">${mItemsHtml}</div>` : ""}
-            <div class="meal-subentry-actions">${renderMealActionBtns(m.id)}</div>
+            <div class="meal-subitem-drawer">
+              ${mItemsHtml ? `<div class="meal-ing-list">${mItemsHtml}</div>` : ""}
+              <div class="meal-items-preview macro-inline-row">${macroBadge("carbs", `${round1(m.totals?.carbs || 0)} g`)}${macroBadge("fat", `${round1(m.totals?.fat || 0)} g`)}${macroBadge("fiber", `${round1(m.totals?.fiber || 0)} g`)}</div>
+              <div class="meal-subentry-actions">${renderMealActionBtns(m.id)}</div>
+            </div>
           </div>`;
           return wrapSwipe(subHtml, `data-swipe-type="meal" data-swipe-id="${escapeHtml(m.id)}"`, true);
         })
@@ -1571,35 +1813,30 @@ async function renderToday() {
 
       return `
       <article class="meal-card meal-group-card" data-group-id="${escapeHtml(grp.id)}">
-        <div class="meal-summary-row" data-toggle-meal="${escapeHtml(grp.id)}">
-          <div class="meal-thumb-stack">
-            ${thumbInner}
-            <span class="meal-group-count-badge">${grp.meals.length}</span>
+        <div class="meal-group-header" data-toggle-group-meta="${escapeHtml(grp.id)}">
+          <div class="meal-group-header-left">
+            <span class="meal-type-badge" data-meal-type="${escapeHtml(primaryType)}">${typeIcon}<span>${escapeHtml(displayMealType(primaryType))}</span></span>
+            ${timeRange ? `<span class="meal-time-str">· ${escapeHtml(timeRange)}</span>` : ""}
+            <span class="meal-group-pill">${escapeHtml(t("mealGroupLogsCount", { n: grp.meals.length }))}</span>
           </div>
-          <div class="meal-info">
-            <h3 class="meal-title">${escapeHtml(grp.title)}</h3>
-            <div class="meal-meta">
-              <span class="meal-type-badge" data-meal-type="${escapeHtml(primaryType)}">${typeIcon}<span>${escapeHtml(displayMealType(primaryType))}</span></span>
-              ${timeRange ? `<span class="meal-time-str">· ${escapeHtml(timeRange)}</span>` : ""}
-              <span class="meal-group-pill">${escapeHtml(t("mealGroupLogsCount", { n: grp.meals.length }))}</span>
+          <div class="meal-subitem-right">
+            <div class="meal-right-nums">
+              <span class="meal-kcal-num">${Math.round(grp.totals.kcal)} kcal</span>
+              ${macroBadge("protein", `${round1(grp.totals.protein)} g`)}
             </div>
-            ${topGroupIngs ? `<div class="meal-top-ings">${escapeHtml(topGroupIngs)}</div>` : ""}
-          </div>
-          <div class="meal-right-nums">
-            <span class="meal-kcal-num">${Math.round(grp.totals.kcal)} kcal</span>
-            ${macroBadge("protein", `${round1(grp.totals.protein)} g`)}
+            <span class="meal-group-chev" aria-hidden="true">${chevSvg}</span>
           </div>
         </div>
-        <div class="meal-drawer">
-          <div class="meal-items-preview macro-inline-row">${macroBadge("carbs", `${round1(grp.totals.carbs)} g`)}${macroBadge("fat", `${round1(grp.totals.fat)} g`)}${macroBadge("fiber", `${round1(grp.totals.fiber)} g`)}</div>
-          <div class="meal-subentries">${subEntriesHtml}</div>
-          <div class="meal-group-footer">
+        <div class="meal-group-meta-drawer">
+          <div class="meal-group-meta-bar">
+            <div class="meal-items-preview macro-inline-row">${macroBadge("carbs", `${round1(grp.totals.carbs)} g`)}${macroBadge("fat", `${round1(grp.totals.fat)} g`)}${macroBadge("fiber", `${round1(grp.totals.fiber)} g`)}</div>
             <button type="button" class="icon-action-btn" data-action="fav-group" data-group-ids="${escapeHtml(groupIds)}">${favSvg}<span>${escapeHtml(t("saveGroupFavBtn"))}</span></button>
           </div>
         </div>
+        <div class="meal-sublist">${subEntriesHtml}</div>
       </article>`;
     })
-    .join("");
+    .join("") + renderMealSuggestionsHtml(suggestions, false);
 }
 
 function groupMealsByProximity(meals, maxGapMinutes = 45) {
@@ -2476,12 +2713,20 @@ function drawWeekBarChart(svgId, daily, valueFn, targetVal, color, height, unit 
   const padT = 18;
   const padB = 24;
   const plotH = height - padT - padB;
-  const maxVal = Math.max(targetVal * 1.18, ...daily.map(valueFn), 10);
+  const bandHi = targetVal > 0 ? targetVal * 1.05 : 0;
+  const bandLo = targetVal > 0 ? targetVal * 0.95 : 0;
+  const maxVal = Math.max(bandHi * 1.12, ...daily.map(valueFn), 10);
   const slotW = (w - padL - padR) / 7;
   const barW = Math.min(26, slotW * 0.54);
 
-  const tgtY = padT + plotH * (1 - targetVal / maxVal);
-  let out = `<line class="chart-target-line" x1="${padL}" y1="${tgtY.toFixed(1)}" x2="${w - padR}" y2="${tgtY.toFixed(1)}"/>`;
+  let out = "";
+  let bandTopY = padT;
+  if (targetVal > 0) {
+    bandTopY = padT + plotH * (1 - bandHi / maxVal);
+    const bandBotY = padT + plotH * (1 - bandLo / maxVal);
+    const bandH = Math.max(4, bandBotY - bandTopY);
+    out += `<rect class="chart-target-band" x="${padL}" y="${bandTopY.toFixed(1)}" width="${w - padL - padR}" height="${bandH.toFixed(1)}" rx="4" fill="${color}" stroke="${color}"/>`;
+  }
 
   daily.forEach((d, i) => {
     const v = valueFn(d);
@@ -2497,12 +2742,9 @@ function drawWeekBarChart(svgId, daily, valueFn, targetVal, color, height, unit 
   });
 
   if (targetVal > 0) {
-    const tgtText = t("chartTargetLbl", { v: `${Math.round(targetVal)}${unit ? ` ${unit}` : ""}` });
-    const lblW = Math.max(48, tgtText.length * 6.1 + 10);
-    const lblX = w - padR - lblW;
-    const lblY = Math.max(11, tgtY - 4);
-    out += `<rect class="chart-target-bg" x="${lblX.toFixed(1)}" y="${(lblY - 9.5).toFixed(1)}" width="${lblW.toFixed(1)}" height="12" rx="4"/>`;
-    out += `<text class="chart-target-lbl" x="${(w - padR - 4).toFixed(1)}" y="${lblY.toFixed(1)}" text-anchor="end">${escapeHtml(tgtText)}</text>`;
+    const bandText = t("chartBandLbl", { v: `${Math.round(targetVal)}${unit ? ` ${unit}` : ""}` });
+    const lblY = Math.max(10, bandTopY - 3);
+    out += `<text class="chart-target-band-lbl" x="${(w - padR - 2).toFixed(1)}" y="${lblY.toFixed(1)}" text-anchor="end">${escapeHtml(bandText)}</text>`;
   }
 
   svg.innerHTML = out;
@@ -5327,11 +5569,73 @@ function initEvents() {
     }
   });
 
-  // Expandable quiet meal cards & actions
+  // Expandable quiet meal cards, grouped hierarchy, suggestions & actions
   document.getElementById("todayMealsList").addEventListener("click", async (e) => {
     const morningBtn = e.target.closest("[data-run-morning-coach]");
     if (morningBtn) {
       runDailyCoach();
+      return;
+    }
+
+    const confirmSuggBtn = e.target.closest("[data-sugg-confirm]");
+    if (confirmSuggBtn) {
+      const suggId = confirmSuggBtn.dataset.suggConfirm;
+      const sugg = (state.activeSuggestions || []).find((s) => s.id === suggId);
+      if (!sugg) return;
+      const now = new Date();
+      const todayKey = toDateKey(now);
+      const newMeal = {
+        id: uid(),
+        dateKey: todayKey,
+        createdAt: now.getTime(),
+        timeStr: now.toLocaleTimeString(getLocale(), { hour: "2-digit", minute: "2-digit" }),
+        mealType: sugg.mealType || guessMealTypeByHour(),
+        title: sugg.title,
+        items: structuredClone(sugg.items || []),
+        totals: structuredClone(sugg.totals || computeTotalsFromItems(sugg.items || [])),
+        thumbnails: structuredClone(sugg.thumbnails || []),
+      };
+      await saveMeal(newMeal);
+      state.selectedDate = todayKey;
+      await renderToday();
+      showToast(t("suggLoggedToast", { title: sugg.title }), {
+        duration: 5000,
+        onUndo: async () => {
+          await deleteMeal(newMeal.id);
+          await renderToday();
+        },
+      });
+      return;
+    }
+
+    const dismissSuggBtn = e.target.closest("[data-sugg-dismiss]");
+    if (dismissSuggBtn) {
+      const suggId = dismissSuggBtn.dataset.suggDismiss;
+      const sugg = (state.activeSuggestions || []).find((s) => s.id === suggId);
+      if (sugg) {
+        dismissSuggestionForDate(toDateKey(new Date()), sugg.slotKey);
+        await renderToday();
+      }
+      return;
+    }
+
+    const editSuggBtn = e.target.closest("[data-sugg-edit]");
+    if (editSuggBtn) {
+      const suggId = editSuggBtn.dataset.suggEdit;
+      const sugg = (state.activeSuggestions || []).find((s) => s.id === suggId);
+      if (!sugg) return;
+      state.editingMealId = null;
+      state.editingMealCreatedAt = null;
+      state.mealTimeOverride = null;
+      state.mealType = sugg.mealType || guessMealTypeByHour();
+      state.mealThumbnails = structuredClone(sugg.thumbnails || []);
+      state.scanSession = createScanSession();
+      state.reviewItems = attachBase(structuredClone(sugg.items || []));
+      state.reviewScaleSummary = sugg.avgTimeStr ? t("suggUsuallyAt", { time: sugg.avgTimeStr }) : "";
+      state.reviewConfidence = "sparad";
+      state.mealTitleManuallyEdited = true;
+      document.getElementById("reviewMealTitle").value = sugg.title || "";
+      switchTab("log");
       return;
     }
     const actionBtn = e.target.closest("[data-action]");
@@ -5422,28 +5726,51 @@ function initEvents() {
       return;
     }
 
+    const scrollItemIntoView = (el) => {
+      requestAnimationFrame(() => {
+        const rect = el.getBoundingClientRect();
+        const navH = document.querySelector(".bottom-nav")?.offsetHeight || 64;
+        const maxBottom = window.innerHeight - navH - 14;
+        if (rect.bottom > maxBottom) {
+          const shift = Math.min(rect.bottom - maxBottom, Math.max(0, rect.top - 16));
+          if (shift > 0) getAppScroller()?.scrollBy({ top: shift, behavior: "smooth" });
+        } else if (rect.top < 14) {
+          getAppScroller()?.scrollBy({ top: rect.top - 14, behavior: "smooth" });
+        }
+      });
+    };
+
+    const groupHead = e.target.closest("[data-toggle-group-meta]");
+    if (groupHead) {
+      const grpCard = groupHead.closest(".meal-group-card");
+      if (!grpCard) return;
+      grpCard.classList.toggle("is-group-open");
+      return;
+    }
+
+    const subRow = e.target.closest("[data-toggle-submeal]");
+    if (subRow) {
+      const subItem = subRow.closest(".meal-subitem");
+      if (!subItem) return;
+      const willOpen = !subItem.classList.contains("is-expanded");
+      document.querySelectorAll("#todayMealsList .meal-card.is-expanded, #todayMealsList .meal-subitem.is-expanded").forEach((el) => {
+        if (el !== subItem) el.classList.remove("is-expanded");
+      });
+      subItem.classList.toggle("is-expanded", willOpen);
+      if (willOpen) scrollItemIntoView(subItem);
+      return;
+    }
+
     const summaryRow = e.target.closest("[data-toggle-meal]");
     if (summaryRow) {
       const clickedCard = summaryRow.closest(".meal-card");
       if (!clickedCard) return;
       const willOpen = !clickedCard.classList.contains("is-expanded");
-      document.querySelectorAll("#todayMealsList .meal-card.is-expanded").forEach((el) => {
+      document.querySelectorAll("#todayMealsList .meal-card.is-expanded, #todayMealsList .meal-subitem.is-expanded").forEach((el) => {
         if (el !== clickedCard) el.classList.remove("is-expanded");
       });
       clickedCard.classList.toggle("is-expanded", willOpen);
-      if (willOpen) {
-        requestAnimationFrame(() => {
-          const rect = clickedCard.getBoundingClientRect();
-          const navH = document.querySelector(".bottom-nav")?.offsetHeight || 64;
-          const maxBottom = window.innerHeight - navH - 14;
-          if (rect.bottom > maxBottom) {
-            const shift = Math.min(rect.bottom - maxBottom, Math.max(0, rect.top - 16));
-            if (shift > 0) getAppScroller()?.scrollBy({ top: shift, behavior: "smooth" });
-          } else if (rect.top < 14) {
-            getAppScroller()?.scrollBy({ top: rect.top - 14, behavior: "smooth" });
-          }
-        });
-      }
+      if (willOpen) scrollItemIntoView(clickedCard);
     }
   });
 
@@ -7238,7 +7565,7 @@ if ("serviceWorker" in navigator) {
   } catch {
     // ignore unsupported orientation lock
   }
-  await ensureExampleRecipe();
+  ensureExampleRecipe().catch(() => {});
   handleHealthUrlParams();
   initEvents();
   renderToday();

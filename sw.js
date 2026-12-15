@@ -1,5 +1,5 @@
 // Copyright (c) 2026 Daniel Granström. All rights reserved.
-const CACHE_NAME = "macroscale-v48";
+const CACHE_NAME = "macroscale-v49";
 const IMG_CACHE_NAME = "macroscale-img-cache-v1";
 const FONT_CACHE_NAME = "macroscale-font-cache-v1";
 const APP_SHELL = [
@@ -30,7 +30,9 @@ const APP_SHELL = [
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL))
+    caches.open(CACHE_NAME).then((cache) =>
+      cache.addAll(APP_SHELL.map((u) => new Request(u, { cache: "reload" })))
+    )
   );
   self.skipWaiting();
 });
@@ -92,14 +94,21 @@ self.addEventListener("fetch", (event) => {
   }
 
   event.respondWith(
-    fetch(event.request)
-      .then((response) => {
-        if (response && response.status === 200 && url.origin === self.location.origin) {
-          const copy = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
-        }
-        return response;
-      })
-      .catch(() => caches.match(event.request).then((cached) => cached || caches.match("./index.html")))
+    caches.match(event.request).then((cached) => {
+      const networkFetch = fetch(event.request)
+        .then((response) => {
+          if (response && response.status === 200 && url.origin === self.location.origin) {
+            const copy = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+          }
+          return response;
+        })
+        .catch(() => null);
+      if (cached) {
+        event.waitUntil(networkFetch);
+        return cached;
+      }
+      return networkFetch.then((res) => res || caches.match("./index.html"));
+    })
   );
 });

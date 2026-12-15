@@ -563,6 +563,12 @@ export const STRINGS = {
     pastActionLogMeal: "logga måltiden på denna dag",
     pastActionDeleteMeal: "ta bort måltiden",
     pastActionDayMode: "byta dagsläge till {mode}",
+    suggUsuallyAt: "Brukar loggas ~{time}",
+    suggQuickAddAria: "Logga direkt",
+    suggDismissAria: "Dölj för idag",
+    suggLoggedToast: "Loggade {title}",
+    suggTapToEditHint: "Tryck för att justera",
+    chartBandLbl: "Mål ~{v}",
   },
 
   fi: {
@@ -1126,6 +1132,12 @@ export const STRINGS = {
     pastActionLogMeal: "kirjaa aterian tälle päivälle",
     pastActionDeleteMeal: "poistaa aterian",
     pastActionDayMode: "vaihda päivän tilaksi {mode}",
+    suggUsuallyAt: "Yleensä ~{time}",
+    suggQuickAddAria: "Kirjaa heti",
+    suggDismissAria: "Piilota tältä päivältä",
+    suggLoggedToast: "Kirjattiin {title}",
+    suggTapToEditHint: "Napauta muokataksesi",
+    chartBandLbl: "Tavoite ~{v}",
   },
 };
 

@@ -296,7 +296,8 @@ function buildPrompt({ mealType, userNote, imageCount, previousItems, correction
       "  * Läs kilogram med decimal som gram (t.ex. '0,032 kg' = 32 g, '0,300 kg' = 300 g, '0,576 kg' = 576 g, '0,594 kg' = 594 g).",
       "  * Läs tryckt/visad 'PT Taara' (t.ex. '0,036 kg' = 36 g) och 'NET' / 'Nettopaino' (t.ex. '0,594 kg' = 594 g). Om tom skål vägts separat i bild 1 (t.ex. 32 g) eller PT Taara visas, dra av skålens vikt EN gång så summan av 'items[].grams' exakt motsvarar slutlig Nettopaino.",
       "  * När flera vågbilder visar stigande totalvikt (Steg 1 grönsaksbas -> Steg 2 protein/ost -> Steg 3 dressing), räkna viktökningen mellan stegen (Steg N minus Steg N-1) och sätt basis = 'våg' på de vägda lagren!",
-      "  * När närbilder utan vågdisplay förekommer (ofta sekunder före/efter en vågbild), använd dem enbart för att identifiera ingredienser som sedan täcks av senare lager (t.ex. blomkål, broccoli, morot, edamamebönor, vindruvor) — DUBBELRÄKNA ALDRIG dem.",
+      "  * När närbilder utan vågdisplay förekommer (ofta sekunder före/efter en vågbild), använd dem enbart för att identifiera ingredienser som sedan täcks av senare lager — DUBBELRÄKNA ALDRIG dem.",
+      "  * KRITISKT OM PICADELI VS VANLIG TALLRIK: Tolka ALDRIG en vanlig lunchbuffé eller porslinstallrik som Picadeli bara för att det finns isbergssallad, riven morot, grynost, tomat eller gurka! Tolka som Picadeli ENDAST om det finns med en bild som visar streckkodsetiketten från själva salladsvägningen (eller om en skannad butiksvågsstreckkod/Picadeli-anteckning finns med). Saknas streckkodsbild från salladsvägningen ska ALLA rätter identifieras utifrån vad som faktiskt ligger på tallriken.",
       "  * Skilj noga på grynost/keso/raejuusto (små mjuka vita gryn) och fetaost (fyrkantiga kuber).",
       "- Om en bild visar näringsdeklaration/förpackning: använd exakt värdena per 100 g och sätt basis = 'etikett'.",
       "- Dela alltid upp sammansatta drycker/rätter i separata rader i 'items' (t.ex. 'Kaffe' och 'Mjölk' var för sig, aldrig sammanslaget som 'Kaffe med mjölk').",
@@ -416,8 +417,8 @@ function buildPrompt({ mealType, userNote, imageCount, previousItems, correction
       lines.push(
         "",
         "VALFRI PICADELI-KATALOG (Finland, värden per 100 g — id|namn|kcal|P|K|F|NS):",
-        "VIKTIG KONTEXTREGEL: Använd denna katalog ENBART om bilderna eller användarens anteckning tydligt visar en Picadeli-salladsskål, Picadeli-prislapp/våglapp från salladsbaren eller uttryckligen nämner Picadeli. För alla andra måltider (hemlagat, förpackade varor, restaurangmat, frukost/kaffe): ignorera katalogen helt och lämna 'picadeliId' tomt.",
-        "När det ÄR en Picadeli-sallad: matcha varje salladsbaringrediens mot exakt rätt id från listan nedan, sätt 'picadeliId' till id:t, sätt 'nutriscore' till katalogens NS, och räkna makron exakt från katalogens värden per 100 g:"
+        "STRIKT REGEL — KRÄVER STRECKKODSBILD FRÅN SALLADSVÄGNINGEN: Använd denna katalog ENDAST om det finns med en bild som tydligt visar den tryckta streckkods-/prisetiketten från själva salladsvägningen (eller om användarens kommentar/skannade vara uttryckligen anger Picadeli). För vanliga tallrikar, lunchrestauranger, bufféer på porslinstallrik, hemlagat eller måltider UTAN bild på streckkod från salladsvägningen: IGNORERA katalogen helt, lämna 'picadeliId' tomt och gissa ALDRIG rätter från katalogen!",
+        "När det VERKLIGEN finns en bild med streckkod från salladsvägningen (Picadeli): matcha varje salladsbaringrediens mot exakt rätt id från listan nedan, sätt 'picadeliId' till id:t, sätt 'nutriscore' till katalogens NS, och räkna makron exakt från katalogens värden per 100 g:"
       );
       for (const p of picadeliCatalog) {
         const aliasPart = p.alias ? ` (${p.alias})` : "";
