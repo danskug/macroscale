@@ -1368,6 +1368,7 @@ function computeTimeAwareMealSuggestions(todayMeals, historyMeals, dateKey, now 
       sig,
       slotKey,
       count: occ.length,
+      avgHour,
       avgTimeStr: formatAvgHourStr(avgHour),
       mealType: rep.mealType || guessMealTypeByHour(),
       title: rep.title,
@@ -1382,26 +1383,30 @@ function computeTimeAwareMealSuggestions(todayMeals, historyMeals, dateKey, now 
   return candidates.slice(0, 2);
 }
 
-function renderMealSuggestionsHtml(suggestions, standalone = false) {
-  if (!Array.isArray(suggestions) || suggestions.length === 0) return "";
-  const plateIconSvg = `<svg class="svg-ico" style="width:18px;height:18px;color:var(--muted)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5"/></svg>`;
+function renderTimelineGhostEntryHtml(s) {
+  if (!s) return "";
+  const plateIconSvg = `<svg class="svg-ico" style="width:17px;height:17px;color:var(--muted)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5"/></svg>`;
   const checkSvg = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>`;
   const closeSvg = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`;
-
-  const cardsHtml = suggestions
-    .map((s) => {
-      const thumbSrc = s.thumbnails?.[0] || "";
-      const thumbEl = thumbSrc
-        ? `<img src="${escapeHtml(thumbSrc)}" alt="" class="meal-sugg-thumb" onerror="this.style.display='none'">`
-        : `<div class="meal-sugg-thumb meal-sugg-thumb-ph">${plateIconSvg}</div>`;
-      return `
-      <div class="meal-sugg-card" data-sugg-id="${escapeHtml(s.id)}">
+  const thumbSrc = s.thumbnails?.[0] || "";
+  const thumbEl = thumbSrc
+    ? `<img src="${escapeHtml(thumbSrc)}" alt="" class="tl-scan-thumb" onerror="this.style.display='none'">`
+    : `<div class="tl-scan-thumb tl-scan-thumb-ph">${plateIconSvg}</div>`;
+  return `
+  <div class="tl-entry is-ghost" data-sugg-id="${escapeHtml(s.id)}">
+    <div class="tl-rail">
+      <span class="tl-dot is-ghost"></span>
+      <span class="tl-time">~${escapeHtml(s.avgTimeStr)}</span>
+      <span class="tl-line"></span>
+    </div>
+    <article class="tl-card is-ghost">
+      <div class="tl-ghost-row">
         <button type="button" class="meal-sugg-main" data-sugg-edit="${escapeHtml(s.id)}" title="${escapeHtml(t("suggTapToEditHint"))}">
           ${thumbEl}
           <div class="meal-sugg-info">
             <div class="meal-sugg-title">${escapeHtml(s.title)}</div>
             <div class="meal-sugg-sub">
-              <span>${escapeHtml(t("suggUsuallyAt", { time: s.avgTimeStr }))}</span>
+              <span>${escapeHtml(displayMealType(s.mealType))}</span>
               <span>·</span>
               <span>${Math.round(s.totals?.kcal || 0)} kcal</span>
               <span>·</span>
@@ -1413,11 +1418,9 @@ function renderMealSuggestionsHtml(suggestions, standalone = false) {
           <button type="button" class="meal-sugg-confirm-btn" data-sugg-confirm="${escapeHtml(s.id)}" aria-label="${escapeHtml(t("suggQuickAddAria"))}" title="${escapeHtml(t("suggQuickAddAria"))}">${checkSvg}</button>
           <button type="button" class="meal-sugg-dismiss-btn" data-sugg-dismiss="${escapeHtml(s.id)}" aria-label="${escapeHtml(t("suggDismissAria"))}" title="${escapeHtml(t("suggDismissAria"))}">${closeSvg}</button>
         </div>
-      </div>`;
-    })
-    .join("");
-
-  return `<div class="meal-sugg-list${standalone ? " is-standalone" : ""}">${cardsHtml}</div>`;
+      </div>
+    </article>
+  </div>`;
 }
 
 // ---------- Today View ----------
@@ -1666,7 +1669,7 @@ async function renderToday() {
           ${yestBlockHtml}
           ${morningAiHtml}
         </div>
-        ${renderMealSuggestionsHtml(suggestions, false)}`;
+        ${(suggestions || []).map(renderTimelineGhostEntryHtml).join("")}`;
       return;
     }
     listEl.innerHTML = `<div class="empty-state">${t("emptyMeals")}</div>`;
@@ -1714,129 +1717,99 @@ async function renderToday() {
     <button type="button" class="icon-action-btn" style="color:var(--rose)" data-action="del" data-id="${escapeHtml(mealId)}">${trashSvg}<span>${escapeHtml(t("deleteBtn"))}</span></button>`;
 
   const mealGroups = groupMealsByProximity(meals, 45);
-  listEl.innerHTML = mealGroups
-    .map((grp) => {
-      const thumbSrc = grp.thumbnails?.[0] || "";
-      const thumbInner = thumbSrc
-        ? `<img src="${thumbSrc}" alt="${escapeHtml(grp.title)}" class="meal-thumb" onerror="this.style.display='none'">`
-        : `<div class="meal-thumb-placeholder">${plateIconSvg}</div>`;
+  const chevSvg = `<svg class="svg-ico-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>`;
+  const timelineEntries = [
+    ...mealGroups.map((grp) => ({ kind: "group", sortHour: parseMealHourFloat(grp.meals[0]), grp })),
+    ...(suggestions || []).map((s) => ({ kind: "ghost", sortHour: Number.isFinite(s.avgHour) ? s.avgHour : 12, s })),
+  ].sort((a, b) => a.sortHour - b.sortHour);
+
+  listEl.innerHTML = timelineEntries
+    .map((entry) => {
+      if (entry.kind === "ghost") {
+        return renderTimelineGhostEntryHtml(entry.s);
+      }
+      const grp = entry.grp;
       const primaryType = grp.primaryMeal.mealType || "";
       const typeIcon = mealTypeIcons[primaryType] || mealTypeIcons.Middag;
-
-      if (grp.meals.length === 1) {
-        const m = grp.meals[0];
-        const timeStr = m.timeStr || "";
-        const topIngs =
-          (m.items || []).length > 1
-            ? [...m.items]
-                .sort((a, b) => (Number(b.grams) || 0) - (Number(a.grams) || 0))
-                .slice(0, 3)
-                .map((it) => it.name)
-                .join(" · ")
-            : "";
-        const itemsHtml = renderMealIngListHtml(m.items);
-        const cardHtml = `
-        <article class="meal-card" data-meal-id="${escapeHtml(m.id)}">
-          <div class="meal-summary-row" data-toggle-meal="${escapeHtml(m.id)}">
-            ${thumbInner}
-            <div class="meal-info">
-              <h3 class="meal-title">${escapeHtml(m.title)}</h3>
-              <div class="meal-meta">
-                <span class="meal-type-badge" data-meal-type="${escapeHtml(primaryType)}">${typeIcon}<span>${escapeHtml(displayMealType(primaryType))}</span></span>
-                ${timeStr ? `<span class="meal-time-str">· ${escapeHtml(timeStr)}</span>` : ""}
-              </div>
-              ${topIngs ? `<div class="meal-top-ings">${escapeHtml(topIngs)}</div>` : ""}
-            </div>
-            <div class="meal-right-nums">
-              <span class="meal-kcal-num">${Math.round(m.totals.kcal)} kcal</span>
-              ${macroBadge("protein", `${round1(m.totals.protein)} g`)}
-            </div>
-          </div>
-          <div class="meal-drawer">
-            ${itemsHtml ? `<div class="meal-ing-list">${itemsHtml}</div>` : ""}
-            <div class="meal-items-preview macro-inline-row">${macroBadge("carbs", `${round1(m.totals.carbs)} g`)}${macroBadge("fat", `${round1(m.totals.fat)} g`)}${macroBadge("fiber", `${round1(m.totals.fiber)} g`)}</div>
-            <div class="meal-actions-row">${renderMealActionBtns(m.id)}</div>
-          </div>
-        </article>`;
-        return wrapSwipe(cardHtml, `data-swipe-type="meal" data-swipe-id="${escapeHtml(m.id)}"`);
-      }
-
-      const timeRange =
-        grp.startTimeStr && grp.endTimeStr && grp.startTimeStr !== grp.endTimeStr
-          ? `${grp.startTimeStr}–${grp.endTimeStr}`
-          : grp.startTimeStr || grp.endTimeStr || "";
+      const startTime = grp.startTimeStr || formatHHMM(grp.meals[0].createdAt);
+      const firstHour = parseMealHourFloat(grp.meals[0]);
       const groupIds = grp.meals.map((m) => m.id).join(",");
-      const allGroupItems = grp.meals.flatMap((m) => m.items || []);
-      const topGroupIngs =
-        allGroupItems.length > 1
-          ? [...allGroupItems]
-              .sort((a, b) => (Number(b.grams) || 0) - (Number(a.grams) || 0))
-              .slice(0, 3)
-              .map((it) => it.name)
-              .join(" · ")
-          : "";
 
-      const chevSvg = `<svg class="svg-ico-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>`;
-      const subEntriesHtml = grp.meals
+      const scansHtml = grp.meals
         .map((m) => {
           const mItemsHtml = renderMealIngListHtml(m.items);
           const mTime = m.timeStr || formatHHMM(m.createdAt);
+          const showSubTime = grp.meals.length > 1 && Math.abs(parseMealHourFloat(m) - firstHour) >= 1 / 60;
           const subThumb = m.thumbnails?.[0] || "";
           const subThumbEl = subThumb
-            ? `<img src="${escapeHtml(subThumb)}" alt="" class="meal-sub-thumb" onerror="this.style.display='none'">`
-            : `<div class="meal-sub-thumb meal-sub-thumb-ph">${plateIconSvg}</div>`;
-          const subHtml = `
-          <div class="meal-subitem" data-meal-id="${escapeHtml(m.id)}">
-            <div class="meal-subitem-row" data-toggle-submeal="${escapeHtml(m.id)}">
+            ? `<img src="${escapeHtml(subThumb)}" alt="" class="tl-scan-thumb" onerror="this.style.display='none'">`
+            : `<div class="tl-scan-thumb tl-scan-thumb-ph">${plateIconSvg}</div>`;
+          const scanInnerHtml = `
+          <div class="tl-scan" data-meal-id="${escapeHtml(m.id)}">
+            <div class="tl-scan-row" data-toggle-submeal="${escapeHtml(m.id)}">
               ${subThumbEl}
-              <div class="meal-subitem-info">
-                <span class="meal-subitem-title">${escapeHtml(m.title)}</span>
-                ${mTime ? `<span class="meal-subitem-time">${escapeHtml(mTime)}</span>` : ""}
+              <div class="tl-scan-info">
+                <span class="tl-scan-title">${escapeHtml(m.title)}</span>
+                ${showSubTime && mTime ? `<span class="tl-scan-time">${escapeHtml(mTime)}</span>` : ""}
               </div>
-              <div class="meal-subitem-right">
-                <div class="meal-subitem-nums">
-                  <span class="meal-subentry-kcal">${Math.round(m.totals?.kcal || 0)} kcal</span>
-                  ${macroBadge("protein", `${round1(m.totals?.protein || 0)} g`)}
-                </div>
-                <span class="meal-sub-chev" aria-hidden="true">${chevSvg}</span>
+              <div class="tl-scan-nums">
+                <span class="tl-scan-kcal">${Math.round(m.totals?.kcal || 0)} kcal</span>
+                <span class="tl-scan-prot">${round1(m.totals?.protein || 0)} g</span>
               </div>
             </div>
-            <div class="meal-subitem-drawer">
+            <div class="tl-scan-drawer">
               ${mItemsHtml ? `<div class="meal-ing-list">${mItemsHtml}</div>` : ""}
               <div class="meal-items-preview macro-inline-row">${macroBadge("carbs", `${round1(m.totals?.carbs || 0)} g`)}${macroBadge("fat", `${round1(m.totals?.fat || 0)} g`)}${macroBadge("fiber", `${round1(m.totals?.fiber || 0)} g`)}</div>
               <div class="meal-subentry-actions">${renderMealActionBtns(m.id)}</div>
             </div>
           </div>`;
-          return wrapSwipe(subHtml, `data-swipe-type="meal" data-swipe-id="${escapeHtml(m.id)}"`, true);
+          return wrapSwipe(scanInnerHtml, `data-swipe-type="meal" data-swipe-id="${escapeHtml(m.id)}"`, true);
         })
         .join("");
 
+      const pVal = Math.max(0, Number(grp.totals.protein) || 0);
+      const kVal = Math.max(0, Number(grp.totals.carbs) || 0);
+      const fVal = Math.max(0, Number(grp.totals.fat) || 0);
+      const macroSum = Math.max(0.1, pVal + kVal + fVal);
+      const pPct = ((pVal / macroSum) * 100).toFixed(1);
+      const kPct = ((kVal / macroSum) * 100).toFixed(1);
+      const fPct = ((fVal / macroSum) * 100).toFixed(1);
+      const favBtnHtml = grp.meals.length > 1
+        ? `<button type="button" class="icon-action-btn" data-action="fav-group" data-group-ids="${escapeHtml(groupIds)}">${favSvg}<span>${escapeHtml(t("saveGroupFavBtn"))}</span></button>`
+        : `<button type="button" class="icon-action-btn" data-action="fav" data-id="${escapeHtml(grp.meals[0].id)}">${favSvg}<span>${escapeHtml(t("favBtn"))}</span></button>`;
+
       return `
-      <article class="meal-card meal-group-card" data-group-id="${escapeHtml(grp.id)}">
-        <div class="meal-group-header" data-toggle-group-meta="${escapeHtml(grp.id)}">
-          <div class="meal-group-header-left">
-            <span class="meal-type-badge" data-meal-type="${escapeHtml(primaryType)}">${typeIcon}<span>${escapeHtml(displayMealType(primaryType))}</span></span>
-            ${timeRange ? `<span class="meal-time-str">· ${escapeHtml(timeRange)}</span>` : ""}
-            <span class="meal-group-pill">${escapeHtml(t("mealGroupLogsCount", { n: grp.meals.length }))}</span>
+      <div class="tl-entry" data-group-id="${escapeHtml(grp.id)}">
+        <div class="tl-rail">
+          <span class="tl-dot" data-meal-type="${escapeHtml(primaryType)}"></span>
+          <span class="tl-time">${escapeHtml(startTime)}</span>
+          <span class="tl-line"></span>
+        </div>
+        <article class="tl-card">
+          <div class="tl-card-head" data-toggle-group-meta="${escapeHtml(grp.id)}">
+            <span class="tl-type-lbl" data-meal-type="${escapeHtml(primaryType)}">${typeIcon}<span>${escapeHtml(displayMealType(primaryType))}</span></span>
+            <span class="tl-head-nums">
+              <span>${Math.round(grp.totals.kcal)} kcal</span>
+              <span class="tl-head-prot">${round1(grp.totals.protein)} g</span>
+              <span class="tl-head-chev" aria-hidden="true">${chevSvg}</span>
+            </span>
           </div>
-          <div class="meal-subitem-right">
-            <div class="meal-right-nums">
-              <span class="meal-kcal-num">${Math.round(grp.totals.kcal)} kcal</span>
-              ${macroBadge("protein", `${round1(grp.totals.protein)} g`)}
+          <div class="tl-meta-drawer">
+            <div class="meal-group-meta-bar">
+              <div class="meal-items-preview macro-inline-row">${macroBadge("carbs", `${round1(grp.totals.carbs)} g`)}${macroBadge("fat", `${round1(grp.totals.fat)} g`)}${macroBadge("fiber", `${round1(grp.totals.fiber)} g`)}</div>
+              ${favBtnHtml}
             </div>
-            <span class="meal-group-chev" aria-hidden="true">${chevSvg}</span>
           </div>
-        </div>
-        <div class="meal-group-meta-drawer">
-          <div class="meal-group-meta-bar">
-            <div class="meal-items-preview macro-inline-row">${macroBadge("carbs", `${round1(grp.totals.carbs)} g`)}${macroBadge("fat", `${round1(grp.totals.fat)} g`)}${macroBadge("fiber", `${round1(grp.totals.fiber)} g`)}</div>
-            <button type="button" class="icon-action-btn" data-action="fav-group" data-group-ids="${escapeHtml(groupIds)}">${favSvg}<span>${escapeHtml(t("saveGroupFavBtn"))}</span></button>
+          <div class="tl-scans">${scansHtml}</div>
+          <div class="tl-macro-bar" aria-hidden="true">
+            <span class="tl-mb-p" style="width:${pPct}%"></span>
+            <span class="tl-mb-k" style="width:${kPct}%"></span>
+            <span class="tl-mb-f" style="width:${fPct}%"></span>
           </div>
-        </div>
-        <div class="meal-sublist">${subEntriesHtml}</div>
-      </article>`;
+        </article>
+      </div>`;
     })
-    .join("") + renderMealSuggestionsHtml(suggestions, false);
+    .join("");
 }
 
 function groupMealsByProximity(meals, maxGapMinutes = 45) {
@@ -5742,7 +5715,7 @@ function initEvents() {
 
     const groupHead = e.target.closest("[data-toggle-group-meta]");
     if (groupHead) {
-      const grpCard = groupHead.closest(".meal-group-card");
+      const grpCard = groupHead.closest(".tl-card, .meal-group-card");
       if (!grpCard) return;
       grpCard.classList.toggle("is-group-open");
       return;
@@ -5750,10 +5723,10 @@ function initEvents() {
 
     const subRow = e.target.closest("[data-toggle-submeal]");
     if (subRow) {
-      const subItem = subRow.closest(".meal-subitem");
+      const subItem = subRow.closest(".tl-scan, .meal-subitem");
       if (!subItem) return;
       const willOpen = !subItem.classList.contains("is-expanded");
-      document.querySelectorAll("#todayMealsList .meal-card.is-expanded, #todayMealsList .meal-subitem.is-expanded").forEach((el) => {
+      document.querySelectorAll("#todayMealsList .meal-card.is-expanded, #todayMealsList .tl-scan.is-expanded, #todayMealsList .meal-subitem.is-expanded").forEach((el) => {
         if (el !== subItem) el.classList.remove("is-expanded");
       });
       subItem.classList.toggle("is-expanded", willOpen);
@@ -5766,7 +5739,7 @@ function initEvents() {
       const clickedCard = summaryRow.closest(".meal-card");
       if (!clickedCard) return;
       const willOpen = !clickedCard.classList.contains("is-expanded");
-      document.querySelectorAll("#todayMealsList .meal-card.is-expanded, #todayMealsList .meal-subitem.is-expanded").forEach((el) => {
+      document.querySelectorAll("#todayMealsList .meal-card.is-expanded, #todayMealsList .tl-scan.is-expanded, #todayMealsList .meal-subitem.is-expanded").forEach((el) => {
         if (el !== clickedCard) el.classList.remove("is-expanded");
       });
       clickedCard.classList.toggle("is-expanded", willOpen);

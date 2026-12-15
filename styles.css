@@ -1045,38 +1045,27 @@ code {
   font-weight: 600;
 }
 
-/* Unified Elevated Meal List Card with Hairline Separators */
+/* Unified Timeline Meal List */
 .meals-list {
   display: flex;
   flex-direction: column;
-  gap: 0;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  box-shadow: var(--card-shadow);
-  overflow: hidden;
-}
-
-.meals-list .swipe-wrap {
-  border-radius: 0;
-}
-
-.meals-list .swipe-wrap + .swipe-wrap,
-.meals-list .swipe-wrap + .meal-group-card,
-.meals-list .meal-group-card + .swipe-wrap,
-.meals-list .meal-group-card + .meal-group-card {
-  border-top: 1px solid var(--border);
-}
-
-.empty-state {
+  gap: 10px;
   background: transparent;
   border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  overflow: visible;
+}
+
+.meals-list .empty-state {
+  background: var(--surface);
+  border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: 28px 18px;
   text-align: center;
   color: var(--muted);
   font-size: 14px;
-  box-shadow: none;
+  box-shadow: var(--card-shadow);
 }
 
 .meal-card {
@@ -5785,181 +5774,16 @@ body.is-landscape-locked .portrait-lock-overlay {
   justify-content: center;
 }
 
-.meal-group-card {
-  padding: 0;
-}
-
-.meal-group-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 13px 16px 10px;
-  cursor: pointer;
-}
-
-.meal-group-header-left {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  flex: 1;
-  flex-wrap: wrap;
-}
-
-.meal-group-meta-drawer {
-  display: none;
-  padding: 0 16px 10px;
-}
-
-.meal-group-card.is-group-open .meal-group-meta-drawer {
-  display: block;
-}
-
 .meal-group-meta-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
   flex-wrap: wrap;
-  padding: 8px 10px;
-  border-radius: 11px;
-  background: var(--surface-2);
-  border: 0.5px solid var(--border);
 }
 
 .meal-group-meta-bar .meal-items-preview {
   margin-bottom: 0;
-}
-
-.meal-group-chev {
-  color: var(--muted);
-  transition: transform 0.2s ease;
-  flex-shrink: 0;
-}
-
-.meal-group-card.is-group-open .meal-group-chev {
-  transform: rotate(180deg);
-}
-
-.meal-group-pill {
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--muted);
-  background: var(--surface-2);
-  padding: 1px 7px;
-  border-radius: 999px;
-}
-
-.meal-sublist {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin: 0 14px 13px 18px;
-  padding-left: 10px;
-  border-left: 2px solid var(--border);
-}
-
-.meal-sublist .swipe-wrap {
-  border-radius: 12px;
-  border-top: 0 !important;
-}
-
-.meal-subitem {
-  background: var(--surface-2);
-  border: 0.5px solid var(--border);
-  border-radius: 12px;
-  overflow: hidden;
-}
-
-.meal-subitem-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 10px;
-  cursor: pointer;
-}
-
-.meal-sub-thumb {
-  width: 34px;
-  height: 34px;
-  border-radius: 9px;
-  object-fit: cover;
-  background: var(--surface);
-  flex-shrink: 0;
-}
-
-.meal-sub-thumb-ph {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.meal-sub-thumb-ph svg {
-  width: 16px;
-  height: 16px;
-}
-
-.meal-subitem-info {
-  flex: 1;
-  min-width: 0;
-}
-
-.meal-subitem-title {
-  display: block;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.meal-subitem-time {
-  display: block;
-  font-size: 11px;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-  margin-top: 1px;
-}
-
-.meal-subitem-right {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  flex-shrink: 0;
-}
-
-.meal-subitem-nums {
-  text-align: right;
-  line-height: 1.25;
-}
-
-.meal-subentry-kcal {
-  display: block;
-  font-size: 12.5px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-
-.meal-sub-chev {
-  color: var(--muted);
-  transition: transform 0.2s ease;
-  flex-shrink: 0;
-}
-
-.meal-subitem.is-expanded .meal-sub-chev {
-  transform: rotate(180deg);
-}
-
-.meal-subitem-drawer {
-  display: none;
-  padding: 8px 10px 10px;
-  border-top: 0.5px solid var(--border);
-}
-
-.meal-subitem.is-expanded .meal-subitem-drawer {
-  display: block;
 }
 
 .meal-subentry-actions {
@@ -5967,8 +5791,8 @@ body.is-landscape-locked .portrait-lock-overlay {
   justify-content: flex-end;
   flex-wrap: nowrap;
   gap: 8px;
-  margin-top: 6px;
-  padding-top: 6px;
+  margin-top: 8px;
+  padding-top: 8px;
   border-top: 0.5px solid var(--border);
 }
 
@@ -5978,34 +5802,268 @@ body.is-landscape-locked .portrait-lock-overlay {
   white-space: nowrap;
 }
 
-/* Dimmed Time-Aware Meal Suggestions (Ghost Entries) */
-.meal-sugg-list {
+/* Timeline Cards + Macro Strip (Unified 1-scan, Grouped & Ghost Suggestions) */
+.tl-entry {
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+}
+
+.tl-rail {
+  width: 42px;
+  flex-shrink: 0;
   display: flex;
   flex-direction: column;
+  align-items: center;
+  padding-top: 12px;
+}
+
+.tl-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  background: var(--emerald);
+  box-shadow: 0 0 0 3px var(--bg);
+}
+
+.tl-dot[data-meal-type="Frukost"] { background: var(--mt-frukost); }
+.tl-dot[data-meal-type="Lunch"] { background: var(--mt-lunch); }
+.tl-dot[data-meal-type="Mellanmål"] { background: var(--mt-mellanmal); }
+.tl-dot[data-meal-type="Middag"] { background: var(--mt-middag); }
+.tl-dot[data-meal-type="Kvällsmål"] { background: var(--mt-kvallsmal); }
+
+.tl-dot.is-ghost {
+  background: transparent;
+  border: 1.5px dashed var(--muted);
+  opacity: 0.72;
+}
+
+.tl-time {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  margin-top: 5px;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+.tl-line {
+  width: 2px;
+  flex: 1;
+  min-height: 12px;
+  margin-top: 6px;
+  border-radius: 999px;
+  background: var(--border);
+}
+
+.tl-entry:last-child .tl-line {
+  display: none;
+}
+
+.tl-card {
+  flex: 1;
+  min-width: 0;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  box-shadow: var(--card-shadow);
+  overflow: hidden;
+}
+
+.tl-card.is-ghost {
+  border-style: dashed;
+  box-shadow: none;
+  opacity: 0.76;
+  transition: opacity 0.16s ease;
+}
+
+.tl-card.is-ghost:active {
+  opacity: 0.96;
+}
+
+.tl-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 12px;
+  border-bottom: 0.5px solid var(--border);
+  cursor: pointer;
+}
+
+.tl-type-lbl {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text);
+  min-width: 0;
+}
+
+.tl-type-lbl svg {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+}
+
+.tl-type-lbl[data-meal-type="Frukost"] { color: var(--mt-frukost); }
+.tl-type-lbl[data-meal-type="Lunch"] { color: var(--mt-lunch); }
+.tl-type-lbl[data-meal-type="Mellanmål"] { color: var(--mt-mellanmal); }
+.tl-type-lbl[data-meal-type="Middag"] { color: var(--mt-middag); }
+.tl-type-lbl[data-meal-type="Kvällsmål"] { color: var(--mt-kvallsmal); }
+
+.tl-head-nums {
+  display: inline-flex;
+  align-items: center;
   gap: 6px;
-  padding: 10px 12px;
-  border-top: 1px dashed var(--border);
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
 }
 
-.meal-sugg-list.is-standalone {
-  border-top: 0;
-  padding: 10px 0 0;
+.tl-head-prot {
+  color: var(--macro-protein);
+  font-weight: 600;
 }
 
-.meal-sugg-card {
+.tl-head-chev {
+  color: var(--muted);
+  transition: transform 0.2s ease;
+  display: inline-flex;
+}
+
+.tl-card.is-group-open .tl-head-chev {
+  transform: rotate(180deg);
+}
+
+.tl-meta-drawer {
+  display: none;
+  padding: 8px 12px;
+  border-bottom: 0.5px solid var(--border);
+  background: var(--surface-2);
+}
+
+.tl-card.is-group-open .tl-meta-drawer {
+  display: block;
+}
+
+.tl-scans .swipe-wrap {
+  border-radius: 0;
+}
+
+.tl-scans .swipe-wrap + .swipe-wrap {
+  border-top: 0.5px solid var(--border);
+}
+
+.tl-scan {
+  background: var(--surface);
+}
+
+.tl-scan-row {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 9px 11px;
-  border-radius: 14px;
-  background: var(--surface-2);
-  border: 1px dashed var(--border);
-  opacity: 0.72;
-  transition: opacity 0.16s ease, border-color 0.16s ease;
+  padding: 9px 12px;
+  cursor: pointer;
 }
 
-.meal-sugg-card:active {
-  opacity: 0.94;
+.tl-scan-thumb {
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  object-fit: cover;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.tl-scan-thumb-ph {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.tl-scan-thumb-ph svg {
+  width: 17px;
+  height: 17px;
+}
+
+.tl-scan-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.tl-scan-title {
+  display: block;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tl-scan-time {
+  display: block;
+  font-size: 11px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  margin-top: 1px;
+}
+
+.tl-scan-nums {
+  text-align: right;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25;
+}
+
+.tl-scan-kcal {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.tl-scan-prot {
+  display: block;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--macro-protein);
+}
+
+.tl-scan-drawer {
+  display: none;
+  padding: 8px 12px 10px;
+  background: var(--surface-2);
+  border-top: 0.5px solid var(--border);
+}
+
+.tl-scan.is-expanded .tl-scan-drawer {
+  display: block;
+}
+
+.tl-macro-bar {
+  display: flex;
+  height: 3px;
+  width: 100%;
+  opacity: 0.85;
+  background: var(--surface-2);
+}
+
+.tl-mb-p { background: var(--macro-protein); }
+.tl-mb-k { background: var(--macro-carbs); }
+.tl-mb-f { background: var(--macro-fat); }
+
+.tl-ghost-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 11px;
 }
 
 .meal-sugg-main {
@@ -6023,20 +6081,8 @@ body.is-landscape-locked .portrait-lock-overlay {
   font-family: inherit;
 }
 
-.meal-sugg-thumb {
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
-  object-fit: cover;
-  background: var(--surface);
-  flex-shrink: 0;
-  filter: saturate(0.7);
-}
-
-.meal-sugg-thumb-ph {
-  display: flex;
-  align-items: center;
-  justify-content: center;
+.tl-card.is-ghost .tl-scan-thumb {
+  filter: saturate(0.72);
 }
 
 .meal-sugg-info {
