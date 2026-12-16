@@ -203,6 +203,11 @@ export async function syncWithGoogleDrive({ clientId, getLocalState, applyMerged
     }
   }
   const mergedUseHealthTarget = local.useHealthTarget !== undefined ? Boolean(local.useHealthTarget) : (remote?.useHealthTarget !== false);
+  const mergedHealthActiveBaselineKcal = Number.isFinite(Number(local.healthActiveBaselineKcal))
+    ? Math.max(0, Math.round(Number(local.healthActiveBaselineKcal)))
+    : (Number.isFinite(Number(remote?.healthActiveBaselineKcal))
+        ? Math.max(0, Math.round(Number(remote.healthActiveBaselineKcal)))
+        : 250);
   const mergedHealthDeltaKcal = Number.isFinite(Number(local.healthDeltaKcal))
     ? Math.round(Number(local.healthDeltaKcal))
     : (Number.isFinite(Number(remote?.healthDeltaKcal)) ? Math.round(Number(remote.healthDeltaKcal)) : -300);
@@ -274,6 +279,7 @@ export async function syncWithGoogleDrive({ clientId, getLocalState, applyMerged
     dayModes: mergedDayModes,
     dayHealth: mergedDayHealth,
     useHealthTarget: mergedUseHealthTarget,
+    healthActiveBaselineKcal: mergedHealthActiveBaselineKcal,
     healthDeltaKcal: mergedHealthDeltaKcal,
     healthWebhookUrl: mergedHealthWebhookUrl,
     deletedMealIds: Array.from(deletedMealIds),
@@ -322,6 +328,7 @@ export async function syncWithGoogleDrive({ clientId, getLocalState, applyMerged
     dayModes: mergedDayModes,
     dayHealth: mergedDayHealth,
     useHealthTarget: mergedUseHealthTarget,
+    healthActiveBaselineKcal: mergedHealthActiveBaselineKcal,
     healthDeltaKcal: mergedHealthDeltaKcal,
     healthWebhookUrl: mergedHealthWebhookUrl,
     deletedMealIds: Array.from(deletedMealIds),

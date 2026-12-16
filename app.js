@@ -1115,18 +1115,32 @@ async function runDailyCoach() {
   }
 }
 
-function getEffectiveDayTargets(dateKey, dayMode, settings = getSettings()) {
-  const base = dayMode === "training" ? settings.trainingTargets : settings.restTargets;
+function getEffectiveDayTargets(dateKey, _dayMode, settings = getSettings()) {
+  const base = settings.restTargets || DEFAULT_SETTINGS.restTargets;
+  const baseKcal = Math.round(Number(base.kcal) || 0);
+  const baseCarbs = Math.round(Number(base.carbs) || 0);
   const health = getDayHealth(dateKey);
-  if (health && health.totalBurn >= 1200 && settings.useHealthTarget !== false) {
-    const delta = Number.isFinite(Number(settings.healthDeltaKcal)) ? Number(settings.healthDeltaKcal) : -300;
-    return {
-      ...base,
-      kcal: Math.max(1200, Math.round(health.totalBurn + delta)),
-      _health: health,
-    };
-  }
-  return { ...base, _health: health };
+  const baseline = Math.max(
+    0,
+    Number.isFinite(Number(settings.healthActiveBaselineKcal))
+      ? Math.round(Number(settings.healthActiveBaselineKcal))
+      : 250
+  );
+  const activeKcal = Math.max(0, Math.round(Number(health?.activeKcal) || 0));
+  const activeBonusKcal =
+    settings.useHealthTarget !== false && activeKcal > baseline
+      ? Math.round(activeKcal - baseline)
+      : 0;
+  const bonusCarbs = activeBonusKcal > 0 ? Math.round(activeBonusKcal / 4) : 0;
+  return {
+    ...base,
+    kcal: Math.round(baseKcal + activeBonusKcal),
+    carbs: Math.round(baseCarbs + bonusCarbs),
+    _baseKcal: baseKcal,
+    _activeBonusKcal: activeBonusKcal,
+    _activeBaselineKcal: baseline,
+    _health: health,
+  };
 }
 
 let lastHealthFetchAt = 0;
@@ -1148,15 +1162,21 @@ async function fetchHealthFromWebhook({ silent = true } = {}) {
     }
     let changed = false;
     let latestBurn = 0;
+    let latestActive = 0;
     const todayKey = toDateKey(new Date());
     for (const [dk, entry] of Object.entries(data.days || {})) {
-      if (!entry || !(Number(entry.totalBurn) > 0)) continue;
+      const act = Number(entry?.activeKcal) || 0;
+      const tot = Number(entry?.totalBurn) || 0;
+      if (!entry || (act <= 0 && tot <= 0)) continue;
       const existing = getDayHealth(dk);
       if (!existing || (Number(entry.updatedAt) || 0) > (Number(existing.updatedAt) || 0)) {
         saveDayHealth(dk, entry);
         changed = true;
       }
-      if (dk === todayKey) latestBurn = Math.round(Number(entry.totalBurn));
+      if (dk === todayKey) {
+        latestActive = Math.round(act);
+        latestBurn = Math.round(tot);
+      }
     }
     if (changed) {
       if (state.activeTab === "today") renderToday();
@@ -1164,7 +1184,8 @@ async function fetchHealthFromWebhook({ silent = true } = {}) {
       if (state.activeTab === "settings") renderSettingsTab();
     }
     if (!silent) {
-      if (latestBurn > 0) showToast(t("healthUpdatedToast", { kcal: latestBurn }));
+      const displayVal = latestActive > 0 ? latestActive : latestBurn;
+      if (displayVal > 0) showToast(t("healthUpdatedToast", { kcal: displayVal }));
       else showToast(t("healthNoDataToast"));
     }
     return changed;
@@ -1438,8 +1459,6 @@ async function renderToday() {
   document.getElementById("backToTodayBtn")?.classList.toggle("hidden", !isNotToday);
   const nextBtn = document.getElementById("nextDayBtn");
   if (nextBtn) nextBtn.disabled = state.selectedDate >= todayKey;
-  document.getElementById("modeRestBtn").classList.toggle("active", state.dayMode === "rest");
-  document.getElementById("modeTrainBtn").classList.toggle("active", state.dayMode === "training");
 
   const totals = meals.reduce(
     (acc, m) => {
@@ -1471,32 +1490,36 @@ async function renderToday() {
   remEl.classList.toggle("is-over", isOver);
   document.querySelector(".ring-wrap")?.classList.toggle("is-over", isOver);
 
-  const restKcal = Math.round(settings.restTargets?.kcal || 0);
-  const isHealthOverride = Boolean(targets._health?.totalBurn > 0 && settings.useHealthTarget !== false);
-  const extraTrainKcal =
-    state.dayMode === "training" && !isHealthOverride
-      ? Math.max(0, Math.round(targets.kcal - restKcal))
-      : 0;
+  const restKcal = Math.round(targets._baseKcal || settings.restTargets?.kcal || 0);
+  const extraActiveKcal = Math.max(0, Math.round(targets._activeBonusKcal || 0));
 
   const collapsedMeta = document.getElementById("heroCollapsedMeta");
   if (collapsedMeta) {
-    const trainTag =
-      extraTrainKcal > 0
-        ? ` <span class="hero-collapsed-train-tag">${escapeHtml(t("trainBonusShort", { kcal: extraTrainKcal }))}</span>`
+    const activeTag =
+      extraActiveKcal > 0
+        ? ` <span class="hero-collapsed-train-tag">${escapeHtml(t("activeBonusShort", { kcal: extraActiveKcal }))}</span>`
         : "";
-    collapsedMeta.innerHTML = `${kcalDone.toLocaleString(loc)} / ${Math.round(targets.kcal).toLocaleString(loc)} kcal${trainTag}`;
+    collapsedMeta.innerHTML = `${kcalDone.toLocaleString(loc)} / ${Math.round(targets.kcal).toLocaleString(loc)} kcal${activeTag}`;
     collapsedMeta.classList.remove("hidden");
   }
 
   const burnPill = document.getElementById("healthBurnPill");
   const burnTxt = document.getElementById("healthBurnText");
   if (burnPill && burnTxt) {
-    const burnVal = Math.round(targets._health?.totalBurn || 0);
-    burnPill.classList.toggle("hidden", !(burnVal > 0));
-    if (burnVal > 0) burnTxt.textContent = t("healthBurnBadge", { kcal: burnVal });
+    const activeVal = Math.round(Number(targets._health?.activeKcal) || 0);
+    const burnVal = Math.round(Number(targets._health?.totalBurn) || 0);
+    if (activeVal > 0) {
+      burnPill.classList.remove("hidden");
+      burnTxt.textContent = t("healthActiveBadge", { kcal: activeVal });
+    } else if (burnVal > 0) {
+      burnPill.classList.remove("hidden");
+      burnTxt.textContent = t("healthBurnBadge", { kcal: burnVal });
+    } else {
+      burnPill.classList.add("hidden");
+    }
   }
 
-  // SVG circle r = 52 -> circumference = 326.73 (with optional Training Bonus Zone)
+  // SVG circle r = 52 -> circumference = 326.73 (with automatic Active Energy Bonus Zone)
   const circ = 326.73;
   const ratio = Math.min(1, Math.max(0, kcalDone / Math.max(1, targets.kcal)));
   const ring = document.getElementById("kcalRingFill");
@@ -1505,7 +1528,7 @@ async function renderToday() {
   const trainTickEl = document.getElementById("kcalRingTrainTick");
   const trainBadgeEl = document.getElementById("kcalTrainBonusBadge");
 
-  if (extraTrainKcal > 0 && targets.kcal > 0 && trainZoneEl && trainFillEl) {
+  if (extraActiveKcal > 0 && targets.kcal > 0 && trainZoneEl && trainFillEl) {
     const baseFrac = Math.min(0.92, Math.max(0.08, restKcal / targets.kcal));
     const baseLen = circ * baseFrac;
     const bonusLen = Math.max(4, circ - baseLen);
@@ -1539,7 +1562,7 @@ async function renderToday() {
     }
 
     if (trainBadgeEl) {
-      trainBadgeEl.textContent = t("trainBonusRingBadge", { kcal: extraTrainKcal });
+      trainBadgeEl.textContent = t("activeBonusRingBadge", { kcal: extraActiveKcal });
       trainBadgeEl.classList.remove("hidden");
     }
   } else {
@@ -2638,13 +2661,16 @@ async function renderWeekTab() {
       const dt = new Date(y, mo - 1, da);
       const weekday = dt.toLocaleDateString(loc, { weekday: "short" });
       const dateStr = `${weekday} ${formatDDMM(d.dk)}`;
-      const modeLbl = d.mode === "training" ? t("modeTraining") : t("modeRest");
+      const bonusK = Math.max(0, Math.round(d.tgt?._activeBonusKcal || 0));
+      const bonusHtml = bonusK > 0
+        ? `<span class="wdr-mode is-train">+${bonusK} ${escapeHtml(t("activeShortWord"))}</span>`
+        : "";
       return `
       <div class="week-day-card${d.count === 0 ? " is-empty" : ""}">
         <div class="wdc-top">
           <div class="wdc-left">
             <span class="wdr-date">${escapeHtml(dateStr)}</span>
-            <span class="wdr-mode${d.mode === "training" ? " is-train" : ""}">${escapeHtml(modeLbl)}</span>
+            ${bonusHtml}
           </div>
           <div class="wdc-right">
             <span class="wdr-kcal">${Math.round(d.kcal)} <small>kcal</small></span>
@@ -2895,14 +2921,20 @@ async function renderSettingsTab() {
   const todayHealth = getDayHealth(toDateKey(new Date()));
   const healthStatusEl = document.getElementById("accHealthStatus");
   if (healthStatusEl) {
-    healthStatusEl.textContent = todayHealth?.totalBurn > 0
-      ? `${Math.round(todayHealth.totalBurn)} kcal`
-      : t("healthAccNotSet");
+    const actV = Math.round(Number(todayHealth?.activeKcal) || 0);
+    const totV = Math.round(Number(todayHealth?.totalBurn) || 0);
+    healthStatusEl.textContent = actV > 0
+      ? `${actV} kcal`
+      : (totV > 0 ? `${totV} kcal` : t("healthAccNotSet"));
   }
   const useHealthEl = document.getElementById("useHealthTargetCheck");
   if (useHealthEl) useHealthEl.checked = s.useHealthTarget !== false;
-  const deltaHealthEl = document.getElementById("healthDeltaInput");
-  if (deltaHealthEl) deltaHealthEl.value = Number.isFinite(Number(s.healthDeltaKcal)) ? s.healthDeltaKcal : -300;
+  const baseHealthEl = document.getElementById("healthActiveBaselineInput");
+  if (baseHealthEl) {
+    baseHealthEl.value = Number.isFinite(Number(s.healthActiveBaselineKcal))
+      ? Math.max(0, Math.round(Number(s.healthActiveBaselineKcal)))
+      : 250;
+  }
   const webhookEl = document.getElementById("healthWebhookUrlInput");
   if (webhookEl) webhookEl.value = s.healthWebhookUrl || "";
 
@@ -2914,13 +2946,7 @@ async function renderSettingsTab() {
   document.getElementById("restFiber").value = s.restTargets.fiber;
   const restAutoKcal = syncTargetKcal("rest");
 
-  document.getElementById("trainProtein").value = s.trainingTargets.protein;
-  document.getElementById("trainCarbs").value = s.trainingTargets.carbs;
-  document.getElementById("trainFat").value = s.trainingTargets.fat;
-  document.getElementById("trainFiber").value = s.trainingTargets.fiber;
-  const trainAutoKcal = syncTargetKcal("train");
-
-  document.getElementById("accTargetsStatus").textContent = `${restAutoKcal} / ${trainAutoKcal} kcal`;
+  document.getElementById("accTargetsStatus").textContent = `${restAutoKcal} kcal`;
 
   const favs = await getFavorites();
   document.getElementById("accFavsStatus").textContent = `${favs.length}`;
@@ -5051,7 +5077,7 @@ async function renderCalendar() {
     const isToday = dk === todayKey;
     const isSelected = dk === state.selectedDate;
     const hasLog = loggedDays.has(dk);
-    const isTrain = dayModes[dk] === "training";
+    const hasActiveBonus = getEffectiveDayTargets(dk, "rest", getSettings())._activeBonusKcal > 0;
 
     const cls = [
       "cal-day",
@@ -5064,8 +5090,8 @@ async function renderCalendar() {
       .join(" ");
 
     const dots =
-      !isFuture && (hasLog || isTrain)
-        ? `<span class="cal-day-dots">${hasLog ? '<i class="dot dot-logged"></i>' : ""}${isTrain ? '<i class="dot dot-train"></i>' : ""}</span>`
+      !isFuture && (hasLog || hasActiveBonus)
+        ? `<span class="cal-day-dots">${hasLog ? '<i class="dot dot-logged"></i>' : ""}${hasActiveBonus ? '<i class="dot dot-train"></i>' : ""}</span>`
         : `<span class="cal-day-dots"></span>`;
 
     html += `<button type="button" class="${cls}" data-cal-date="${dk}"${isFuture ? " disabled" : ""}><span>${dt.getDate()}</span>${dots}</button>`;
@@ -5429,22 +5455,15 @@ function initEvents() {
     runDailyCoach();
   });
 
-  ["modeRestBtn", "modeTrainBtn"].forEach((id) => {
-    document.getElementById(id).addEventListener("click", async (e) => {
-      const mode = e.currentTarget.dataset.mode;
-      if (mode === state.dayMode) return;
-      if (
-        !confirmPastDayChange(
-          state.selectedDate,
-          t("pastActionDayMode", { mode: mode === "training" ? t("modeTraining") : t("modeRest") })
-        )
-      ) {
-        return;
-      }
-      await setDayMode(state.selectedDate, mode);
-      state.dayMode = mode;
-      renderToday();
-    });
+  const dismissPrivateNotice = () => {
+    try {
+      localStorage.setItem("macroscale_notice_ack_v1", "1");
+    } catch {}
+    document.getElementById("privateUseNoticeModal")?.classList.add("hidden");
+  };
+  document.getElementById("ackPrivateNoticeBtn")?.addEventListener("click", dismissPrivateNotice);
+  document.getElementById("privateUseNoticeModal")?.addEventListener("click", (e) => {
+    if (e.target.id === "privateUseNoticeModal") dismissPrivateNotice();
   });
 
   document.getElementById("prevDayBtn").addEventListener("click", () => {
@@ -6942,10 +6961,10 @@ function initEvents() {
     saveSettings({ ...cur, useHealthTarget: Boolean(e.target.checked) });
     renderToday();
   });
-  document.getElementById("healthDeltaInput")?.addEventListener("change", (e) => {
+  document.getElementById("healthActiveBaselineInput")?.addEventListener("change", (e) => {
     const cur = getSettings();
-    const val = Math.round(Number(e.target.value));
-    saveSettings({ ...cur, healthDeltaKcal: Number.isFinite(val) ? val : -300 });
+    const val = Math.max(0, Math.round(Number(e.target.value)));
+    saveSettings({ ...cur, healthActiveBaselineKcal: Number.isFinite(val) ? val : 250 });
     renderToday();
   });
   document.getElementById("saveHealthWebhookBtn")?.addEventListener("click", async () => {
@@ -7336,13 +7355,10 @@ function initEvents() {
     }
   });
 
-  ["rest", "train"].forEach((prefix) => {
-    ["Protein", "Carbs", "Fat", "Fiber"].forEach((macro) => {
-      document.getElementById(`${prefix}${macro}`)?.addEventListener("input", () => {
-        const restK = syncTargetKcal("rest");
-        const trainK = syncTargetKcal("train");
-        document.getElementById("accTargetsStatus").textContent = `${restK} / ${trainK} kcal`;
-      });
+  ["Protein", "Carbs", "Fat", "Fiber"].forEach((macro) => {
+    document.getElementById(`rest${macro}`)?.addEventListener("input", () => {
+      const restK = syncTargetKcal("rest");
+      document.getElementById("accTargetsStatus").textContent = `${restK} kcal`;
     });
   });
 
@@ -7361,10 +7377,11 @@ function initEvents() {
         fiber,
       };
     };
+    const nextTargets = readGroup("rest");
     saveSettings({
       ...cur,
-      restTargets: readGroup("rest"),
-      trainingTargets: readGroup("train"),
+      restTargets: nextTargets,
+      trainingTargets: nextTargets,
     });
     showToast(t("targetsSavedToast"));
     renderToday();
@@ -7376,9 +7393,10 @@ function initEvents() {
     saveSettings({
       ...cur,
       restTargets: DEFAULT_SETTINGS.restTargets,
-      trainingTargets: DEFAULT_SETTINGS.trainingTargets,
+      trainingTargets: DEFAULT_SETTINGS.restTargets,
     });
     renderSettingsTab();
+    renderToday();
     showToast(t("puhtiResetToast"));
   });
 
@@ -7501,6 +7519,11 @@ if ("serviceWorker" in navigator) {
   syncStandaloneViewportHeight();
   setActiveLang(settings.language);
   applyStaticTranslations();
+  try {
+    if (!localStorage.getItem("macroscale_notice_ack_v1")) {
+      document.getElementById("privateUseNoticeModal")?.classList.remove("hidden");
+    }
+  } catch {}
   document.querySelectorAll(".version-pill").forEach((el) => {
     el.textContent = `v${APP_VERSION}`;
   });

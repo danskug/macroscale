@@ -12,7 +12,7 @@ const TABLEWARE_KEY = "macroscale_tableware_v1";
 const HEALTH_KEY = "macroscale_day_health_v1";
 const RETIRED_MODELS = new Set(["gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.0-flash"]);
 
-export const APP_VERSION = "4.11.2";
+export const APP_VERSION = "4.12.0";
 
 function sanitizeHexColor(val, fallback) {
   const s = String(val || "").trim();
@@ -44,6 +44,7 @@ export const DEFAULT_SETTINGS = {
   lastDriveSync: "",
   debugSyncPhotos: false,
   useHealthTarget: true,
+  healthActiveBaselineKcal: 250,
   healthDeltaKcal: -300,
   healthShortcutName: "MacroScale-Health",
   healthWebhookUrl: "",
@@ -104,6 +105,9 @@ export function getSettings() {
       lastDriveSync: typeof parsed.lastDriveSync === "string" ? parsed.lastDriveSync : "",
       debugSyncPhotos: Boolean(parsed.debugSyncPhotos),
       useHealthTarget: parsed.useHealthTarget !== undefined ? Boolean(parsed.useHealthTarget) : true,
+      healthActiveBaselineKcal: Number.isFinite(Number(parsed.healthActiveBaselineKcal))
+        ? Math.max(0, Math.round(Number(parsed.healthActiveBaselineKcal)))
+        : 250,
       healthDeltaKcal: Number.isFinite(Number(parsed.healthDeltaKcal)) ? Math.round(Number(parsed.healthDeltaKcal)) : -300,
       healthShortcutName: typeof parsed.healthShortcutName === "string" && parsed.healthShortcutName.trim()
         ? parsed.healthShortcutName.trim()
@@ -135,6 +139,9 @@ export function saveSettings(next) {
     lastDriveSync: typeof next.lastDriveSync === "string" ? next.lastDriveSync : "",
     debugSyncPhotos: Boolean(next.debugSyncPhotos),
     useHealthTarget: next.useHealthTarget !== undefined ? Boolean(next.useHealthTarget) : true,
+    healthActiveBaselineKcal: Number.isFinite(Number(next.healthActiveBaselineKcal))
+      ? Math.max(0, Math.round(Number(next.healthActiveBaselineKcal)))
+      : 250,
     healthDeltaKcal: Number.isFinite(Number(next.healthDeltaKcal)) ? Math.round(Number(next.healthDeltaKcal)) : -300,
     healthShortcutName: typeof next.healthShortcutName === "string" && next.healthShortcutName.trim()
       ? next.healthShortcutName.trim()
@@ -704,6 +711,9 @@ export async function getSyncSnapshot() {
     accentUpdatedAt: settings.accentUpdatedAt || 0,
     debugSyncPhotos: Boolean(settings.debugSyncPhotos),
     useHealthTarget: settings.useHealthTarget !== false,
+    healthActiveBaselineKcal: Number.isFinite(Number(settings.healthActiveBaselineKcal))
+      ? Math.max(0, Math.round(Number(settings.healthActiveBaselineKcal)))
+      : 250,
     healthDeltaKcal: Number.isFinite(Number(settings.healthDeltaKcal)) ? settings.healthDeltaKcal : -300,
     healthWebhookUrl: settings.healthWebhookUrl || "",
     targets: {
@@ -724,6 +734,7 @@ export async function applySyncedState({
   dayModes,
   dayHealth,
   useHealthTarget,
+  healthActiveBaselineKcal,
   healthDeltaKcal,
   healthWebhookUrl,
   deletedMealIds,
@@ -818,6 +829,9 @@ export async function applySyncedState({
     accentLight: shouldTakeIncomingAccent ? sanitizeHexColor(accentLight, cur.accentLight) : cur.accentLight,
     accentUpdatedAt: shouldTakeIncomingAccent ? incomingAccentTs : localAccentTs,
     useHealthTarget: typeof useHealthTarget === "boolean" ? useHealthTarget : cur.useHealthTarget,
+    healthActiveBaselineKcal: Number.isFinite(Number(healthActiveBaselineKcal))
+      ? Math.max(0, Math.round(Number(healthActiveBaselineKcal)))
+      : cur.healthActiveBaselineKcal,
     healthDeltaKcal: Number.isFinite(Number(healthDeltaKcal)) ? Math.round(Number(healthDeltaKcal)) : cur.healthDeltaKcal,
     healthWebhookUrl: typeof healthWebhookUrl === "string" && healthWebhookUrl.trim() ? healthWebhookUrl.trim() : cur.healthWebhookUrl,
     lastDriveSync: syncedAt || new Date().toISOString(),

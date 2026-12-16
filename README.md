@@ -1,7 +1,9 @@
 # MacroScale
 
-> **Copyright © 2026 Daniel Granström. All rights reserved.**  
-> Det här repot är publikt enbart för hosting via GitHub Pages. Fullständig upphovsrätt till all kod, design och dokumentation tillhör uteslutande **Daniel Granström** (se [`LICENSE`](./LICENSE)).
+> **Copyright © 2026 Daniel Granström. All rights reserved (100 % upphovsrätt).**  
+> MacroScale utvecklas i första hand för **Daniel Granströms eget privata bruk**, men du får gärna kika på den och använda den i **testsyfte på egen risk**, utan garantier. Repot är publikt enbart för hosting via GitHub Pages; 100 % av upphovsrätten till all kod, design och dokumentation tillhör uteslutande **Daniel Granström** (se [`LICENSE`](./LICENSE)).
+>
+> *English: This app is developed primarily for Daniel Granström's personal private use. Anyone may preview or use it for testing purposes strictly at their own risk without warranty of any kind. 100% copyright belongs exclusively to Daniel Granström (All rights reserved).*
 
 Privat mobilapp (PWA utan byggsteg) för iPhone och webben som loggar måltider och makron via streckkod, AI-analys av våg-/tallriksbilder, fritext samt egna storkoksrecept. All data lagras lokalt i `IndexedDB` / `localStorage` och kan synkas mellan enheter via en egen JSON-fil på Google Drive (`macroscale_sync.json`).
 
@@ -20,7 +22,7 @@ Privat mobilapp (PWA utan byggsteg) för iPhone och webben som loggar måltider 
 ## Google Drive-synk (`macroscale_sync.json`)
 
 Appen skapar och uppdaterar `macroscale_sync.json` i användarens Google Drive med:
-- `userName`, `userNameUpdatedAt`, `targets` (vilodag / träningsdag) och `dayModes`
+- `userName`, `userNameUpdatedAt`, `targets` (dagligt basmål) och `healthActiveBaselineKcal` (aktiv energi-baslinje)
 - `meals`, `favorites`, `recipes` (inkl. bilder/metadata) och raderade ID:n för säker sammanslagning
 - `feedbackItems` (idéer/buggar med `status: "open" | "done"`) och `errorLog` (saniterad utan nycklar eller tokens)
 

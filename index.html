@@ -58,10 +58,6 @@
             <button type="button" class="today-sync-btn hidden" id="todayQuickSyncBtn" title="Synka till Google Drive" aria-label="Synka till Google Drive">
               <svg class="svg-ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
             </button>
-            <div class="mode-switch" role="group" aria-label="Dagstyp">
-              <button type="button" class="mode-btn" id="modeRestBtn" data-mode="rest" data-i18n="modeRest">Vila</button>
-              <button type="button" class="mode-btn" id="modeTrainBtn" data-mode="training" data-i18n="modeTraining">Träning</button>
-            </div>
           </div>
         </header>
 
@@ -639,27 +635,18 @@
           <summary class="accordion-sum">
             <span class="acc-title" data-i18n="accTargetsTitle">Dagliga mål</span>
             <span class="acc-meta-wrap">
-              <span class="acc-status" id="accTargetsStatus">2275 / 2515 kcal</span>
+              <span class="acc-status" id="accTargetsStatus">2275 kcal</span>
               <svg class="acc-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
             </span>
           </summary>
           <div class="accordion-body">
-            <h3 class="subhead" style="margin-top:4px" data-i18n="restDayLabel">Vilodag</h3>
+            <h3 class="subhead" style="margin-top:4px" data-i18n="baseDayLabel">Basmål (dagligen)</h3>
             <div class="target-grid">
               <div><label class="mini-label"><span data-i18n="kcalHeader">Kcal</span> (<span data-i18n="autoTag">Auto</span>)</label><input type="number" id="restKcal" class="input-field input-readonly" readonly></div>
               <div><label class="mini-label" for="restProtein" data-i18n="protein">Protein</label><input type="number" id="restProtein" class="input-field"></div>
               <div><label class="mini-label" for="restCarbs" data-i18n="carbsHeader">Kolh.</label><input type="number" id="restCarbs" class="input-field"></div>
               <div><label class="mini-label" for="restFat" data-i18n="fatHeader">Fett</label><input type="number" id="restFat" class="input-field"></div>
               <div><label class="mini-label" for="restFiber" data-i18n="fiberHeader">Fiber</label><input type="number" id="restFiber" class="input-field"></div>
-            </div>
-
-            <h3 class="subhead" data-i18n="trainDayLabel">Träningsdag</h3>
-            <div class="target-grid">
-              <div><label class="mini-label"><span data-i18n="kcalHeader">Kcal</span> (<span data-i18n="autoTag">Auto</span>)</label><input type="number" id="trainKcal" class="input-field input-readonly" readonly></div>
-              <div><label class="mini-label" for="trainProtein" data-i18n="protein">Protein</label><input type="number" id="trainProtein" class="input-field"></div>
-              <div><label class="mini-label" for="trainCarbs" data-i18n="carbsHeader">Kolh.</label><input type="number" id="trainCarbs" class="input-field"></div>
-              <div><label class="mini-label" for="trainFat" data-i18n="fatHeader">Fett</label><input type="number" id="trainFat" class="input-field"></div>
-              <div><label class="mini-label" for="trainFiber" data-i18n="fiberHeader">Fiber</label><input type="number" id="trainFiber" class="input-field"></div>
             </div>
 
             <p class="helper-text" data-i18n="targetsAutoHint">Kalorimålet räknas automatiskt från makrona (4×P + 4×K + 9×F + 2×Fib).</p>
@@ -728,12 +715,12 @@
           <div class="accordion-body">
             <label class="checkbox-row" style="margin-top:2px">
               <input type="checkbox" id="useHealthTargetCheck">
-              <span data-i18n="healthUseTargetLabel">Beräkna dagens mål från Apple Hälsa (förbrukning + balans)</span>
+              <span data-i18n="healthUseTargetLabel">Fyll på dagens mål från extra aktiv energi (Apple Hälsa)</span>
             </label>
 
             <div style="margin-top:8px">
-              <label class="field-label" for="healthDeltaInput" style="margin-top:0" data-i18n="healthDeltaLabel">Kaloribalans mot förbrukning (kcal)</label>
-              <input type="number" inputmode="numeric" step="50" id="healthDeltaInput" class="input-field" placeholder="-300">
+              <label class="field-label" for="healthActiveBaselineInput" style="margin-top:0" data-i18n="healthBaselineLabel">Vardagsbas som redan ingår i basmålet (aktiv kcal)</label>
+              <input type="number" inputmode="numeric" min="0" step="25" id="healthActiveBaselineInput" class="input-field" placeholder="250">
             </div>
 
             <label class="field-label" for="healthWebhookUrlInput" data-i18n="healthWebhookLabel">Apps Script-länk (inkl. ?token=...)</label>
@@ -746,7 +733,7 @@
               <button type="button" class="btn btn-primary btn-sm" id="syncHealthNowBtn" data-i18n="healthSyncNowBtn">Hämta från Apple Hälsa nu</button>
               <a href="./MacroScale-Health.shortcut" download="MacroScale-Health.shortcut" class="btn btn-secondary btn-sm" id="installHealthShortcutBtn" style="text-decoration:none;text-align:center" data-i18n="healthInstallShortcutBtn">Installera tyst iPhone-genväg</a>
             </div>
-            <p class="helper-text" style="margin-top:10px" data-i18n="healthGuideText">Klistra in din Apps Script-länk (inkl. ?token=...) ovan och kör din iPhone-genväg för att synka förbrukning från Apple Hälsa automatiskt.</p>
+            <p class="helper-text" style="margin-top:10px" data-i18n="healthGuideText">Aktiv energi över din vardagsbas fylls på automatiskt i dagens kalorimål och kolhydratmål under dagen via din Apps Script-länk.</p>
           </div>
         </details>
 
@@ -934,7 +921,10 @@
             <button type="button" class="btn btn-danger btn-full" id="clearAllDataBtn" data-i18n="clearAllBtn">Rensa all lokal matlogg</button>
           </div>
         </div>
-        <p class="settings-copyright">© 2026 Daniel Granström · All rights reserved</p>
+        <div class="settings-legal-card">
+          <p class="settings-legal-text" data-i18n="privateUseFooterNotice">MacroScale utvecklas i första hand för Daniel Granströms eget privata bruk, men kan användas i testsyfte på egen risk utan garantier.</p>
+          <p class="settings-copyright">© 2026 Daniel Granström · 100 % upphovsrätt · All rights reserved</p>
+        </div>
       </section>
     </main>
   </div>
@@ -1313,6 +1303,18 @@
         <input type="text" id="ccHexInput" class="input-field color-hex-input" maxlength="7" autocomplete="off" spellcheck="false" placeholder="#BE123C">
       </div>
       <button type="button" class="btn btn-primary" id="customColorDoneBtn" data-i18n="colorDoneBtn">Klar</button>
+    </div>
+  </div>
+
+  <!-- First-visit Private Use & Copyright Notice Modal -->
+  <div class="modal-backdrop hidden" id="privateUseNoticeModal" role="dialog" aria-modal="true" aria-labelledby="privateNoticeTitle">
+    <div class="modal-sheet private-notice-modal">
+      <div class="cal-head" style="margin-bottom:8px">
+        <h3 class="cal-month-title" id="privateNoticeTitle" data-i18n="privateNoticeTitle">Privat utvecklingsprojekt · Testläge</h3>
+      </div>
+      <p class="private-notice-body" data-i18n="privateNoticeBody">MacroScale utvecklas i första hand för Daniel Granströms eget privata bruk. Du är välkommen att kika runt och använda appen i testsyfte helt på egen risk, utan garantier. All din data sparas lokalt i din egen webbläsare.</p>
+      <p class="private-notice-copy" data-i18n="privateNoticeCopy">© 2026 Daniel Granström. 100 % upphovsrätt — alla rättigheter förbehållna.</p>
+      <button type="button" class="btn btn-primary btn-full" id="ackPrivateNoticeBtn" data-i18n="privateNoticeAckBtn">Jag förstår</button>
     </div>
   </div>
 
