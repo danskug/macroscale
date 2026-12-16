@@ -1118,7 +1118,7 @@ async function runDailyCoach() {
 function getEffectiveDayTargets(dateKey, dayMode, settings = getSettings()) {
   const base = dayMode === "training" ? settings.trainingTargets : settings.restTargets;
   const health = getDayHealth(dateKey);
-  if (health && health.totalBurn > 0 && settings.useHealthTarget !== false) {
+  if (health && health.totalBurn >= 1200 && settings.useHealthTarget !== false) {
     const delta = Number.isFinite(Number(settings.healthDeltaKcal)) ? Number(settings.healthDeltaKcal) : -300;
     return {
       ...base,
@@ -1394,11 +1394,6 @@ function renderTimelineGhostEntryHtml(s) {
     : `<div class="tl-scan-thumb tl-scan-thumb-ph">${plateIconSvg}</div>`;
   return `
   <div class="tl-entry is-ghost" data-sugg-id="${escapeHtml(s.id)}">
-    <div class="tl-rail">
-      <span class="tl-dot is-ghost"></span>
-      <span class="tl-time">~${escapeHtml(s.avgTimeStr)}</span>
-      <span class="tl-line"></span>
-    </div>
     <article class="tl-card is-ghost">
       <div class="tl-ghost-row">
         <button type="button" class="meal-sugg-main" data-sugg-edit="${escapeHtml(s.id)}" title="${escapeHtml(t("suggTapToEditHint"))}">
@@ -1407,6 +1402,8 @@ function renderTimelineGhostEntryHtml(s) {
             <div class="meal-sugg-title">${escapeHtml(s.title)}</div>
             <div class="meal-sugg-sub">
               <span>${escapeHtml(displayMealType(s.mealType))}</span>
+              <span>·</span>
+              <span>~${escapeHtml(s.avgTimeStr)}</span>
               <span>·</span>
               <span>${Math.round(s.totals?.kcal || 0)} kcal</span>
               <span>·</span>
@@ -1767,27 +1764,18 @@ async function renderToday() {
         })
         .join("");
 
-      const pVal = Math.max(0, Number(grp.totals.protein) || 0);
-      const kVal = Math.max(0, Number(grp.totals.carbs) || 0);
-      const fVal = Math.max(0, Number(grp.totals.fat) || 0);
-      const macroSum = Math.max(0.1, pVal + kVal + fVal);
-      const pPct = ((pVal / macroSum) * 100).toFixed(1);
-      const kPct = ((kVal / macroSum) * 100).toFixed(1);
-      const fPct = ((fVal / macroSum) * 100).toFixed(1);
       const favBtnHtml = grp.meals.length > 1
         ? `<button type="button" class="icon-action-btn" data-action="fav-group" data-group-ids="${escapeHtml(groupIds)}">${favSvg}<span>${escapeHtml(t("saveGroupFavBtn"))}</span></button>`
         : `<button type="button" class="icon-action-btn" data-action="fav" data-id="${escapeHtml(grp.meals[0].id)}">${favSvg}<span>${escapeHtml(t("favBtn"))}</span></button>`;
 
       return `
       <div class="tl-entry" data-group-id="${escapeHtml(grp.id)}">
-        <div class="tl-rail">
-          <span class="tl-dot" data-meal-type="${escapeHtml(primaryType)}"></span>
-          <span class="tl-time">${escapeHtml(startTime)}</span>
-          <span class="tl-line"></span>
-        </div>
         <article class="tl-card">
           <div class="tl-card-head" data-toggle-group-meta="${escapeHtml(grp.id)}">
-            <span class="tl-type-lbl" data-meal-type="${escapeHtml(primaryType)}">${typeIcon}<span>${escapeHtml(displayMealType(primaryType))}</span></span>
+            <span class="tl-head-left">
+              <span class="tl-type-lbl" data-meal-type="${escapeHtml(primaryType)}">${typeIcon}<span>${escapeHtml(displayMealType(primaryType))}</span></span>
+              <span class="tl-head-time">· ${escapeHtml(startTime)}</span>
+            </span>
             <span class="tl-head-nums">
               <span>${Math.round(grp.totals.kcal)} kcal</span>
               <span class="tl-head-prot">${round1(grp.totals.protein)} g</span>
@@ -1801,11 +1789,6 @@ async function renderToday() {
             </div>
           </div>
           <div class="tl-scans">${scansHtml}</div>
-          <div class="tl-macro-bar" aria-hidden="true">
-            <span class="tl-mb-p" style="width:${pPct}%"></span>
-            <span class="tl-mb-k" style="width:${kPct}%"></span>
-            <span class="tl-mb-f" style="width:${fPct}%"></span>
-          </div>
         </article>
       </div>`;
     })
@@ -6984,17 +6967,6 @@ function initEvents() {
       return;
     }
     await fetchHealthFromWebhook({ silent: false });
-  });
-  document.getElementById("copyHealthScriptBtn")?.addEventListener("click", async () => {
-    try {
-      const res = await fetch("./scripts/apple_health_bridge.gs", { cache: "no-store" });
-      if (!res.ok) throw new Error("fetch failed");
-      const code = await res.text();
-      await navigator.clipboard.writeText(code);
-      showToast(t("healthScriptCopiedToast"));
-    } catch {
-      showToast(t("healthFetchErrToast"));
-    }
   });
 
   const applySyncedAccentPair = (accentLight, accentDark) => {
