@@ -1,5 +1,5 @@
 // Copyright (c) 2026 Daniel Granström. All rights reserved.
-const CACHE_NAME = "macroscale-v54";
+const CACHE_NAME = "macroscale-v55";
 const IMG_CACHE_NAME = "macroscale-img-cache-v1";
 const FONT_CACHE_NAME = "macroscale-font-cache-v1";
 const APP_SHELL = [
@@ -74,8 +74,9 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Never intercept or cache external APIs / CDNs
+  // Never intercept or cache external APIs / CDNs or iOS .shortcut downloads
   if (
+    url.pathname.endsWith(".shortcut") ||
     url.hostname.includes("generativelanguage.googleapis.com") ||
     url.hostname.includes("openfoodfacts.org") ||
     url.hostname.includes("cdn.jsdelivr.net") ||
