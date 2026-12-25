@@ -2808,12 +2808,12 @@ async function renderWeekTab() {
     if (logged.length === 0) {
       weekCoachEl.classList.add("hidden");
     } else {
-      const protHitDays = logged.filter((d) => d.protein >= (d.tgt?.protein || 140) * 0.9).length;
+      const protHitDays = logged.filter((d) => d.protein >= (d.tgt?.protein || DEFAULT_SETTINGS.restTargets.protein) * 0.9).length;
       const kcalBalancedDays = logged.filter((d) => {
-        const tgtK = d.tgt?.kcal || 2275;
+        const tgtK = d.tgt?.kcal || DEFAULT_SETTINGS.restTargets.kcal;
         return d.kcal >= tgtK * 0.8 && d.kcal <= tgtK * 1.1;
       }).length;
-      const avgTgtKcal = Math.round(logged.reduce((s, d) => s + (d.tgt?.kcal || 2275), 0) / div);
+      const avgTgtKcal = Math.round(logged.reduce((s, d) => s + (d.tgt?.kcal || DEFAULT_SETTINGS.restTargets.kcal), 0) / div);
       const kcalDiff = avgKcal - avgTgtKcal;
 
       document.getElementById("weekCoachTitle").textContent = t("weekCoachTitle", { days: kcalBalancedDays });
