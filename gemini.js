@@ -1204,6 +1204,7 @@ export async function generateDailyCoach({
   yesterdayTotals = null,
   yesterdayTargets = null,
   yesterdayMeals = [],
+  dayNote = "",
   aiProfile = "",
   favorites = [],
   recipes = [],
@@ -1248,6 +1249,7 @@ export async function generateDailyCoach({
   }
   if (favList) lines.push(`FAVORITER I APPEN: ${favList}`);
   if (recList) lines.push(`SPARADE RECEPT: ${recList}`);
+  if (dayNote && dayNote.trim()) lines.push(`DAGENS ANTECKNING: ${dayNote.trim()}`);
   if (aiNote) lines.push("", aiNote);
 
   lines.push(
@@ -1356,4 +1358,94 @@ export async function analyzeTablewarePhoto({ apiKey, model = "gemini-3.5-flash-
     tareGrams: Math.max(0, Math.round(Number(parsed.tareGrams) || 0)),
     note: String(parsed.note || "").trim(),
   };
+}
+
+function compressBase64Image(base64, mimeType = "image/png", maxDim = 480, quality = 0.74) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        let { width, height } = img;
+        if (width > maxDim || height > maxDim) {
+          if (width >= height) {
+            height = Math.round((height * maxDim) / width);
+            width = maxDim;
+          } else {
+            width = Math.round((width * maxDim) / height);
+            height = maxDim;
+          }
+        }
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(img, 0, 0, width, height);
+        resolve(canvas.toDataURL("image/jpeg", quality));
+      } catch (err) {
+        reject(err);
+      }
+    };
+    img.onerror = () => reject(new Error("Kunde inte komprimera AI-bilden."));
+    img.src = `data:${mimeType};base64,${base64}`;
+  });
+}
+
+export async function generateRecipeImage({ apiKey, title = "", description = "", items = [], lang = "sv" }) {
+  if (!apiKey || !apiKey.trim()) {
+    throw new Error(lang === "fi" ? "Lisää Gemini API-avain Asetuksissa ensin." : "Lägg in din Gemini API-nyckel i Inställningar först.");
+  }
+  const cleanTitle = String(title || "").trim();
+  const ingNames = (items || [])
+    .slice(0, 10)
+    .map((it) => String(it?.name || "").trim())
+    .filter(Boolean)
+    .join(", ");
+  if (!cleanTitle && !ingNames) {
+    throw new Error(lang === "fi" ? "Anna reseptille nimi tai ainesosia ensin." : "Ange receptnamn eller ingredienser först.");
+  }
+
+  const prompt = [
+    "Appetizing, natural overhead-angled editorial food photography of a freshly prepared Nordic home-cooked dish:",
+    cleanTitle ? `Dish name: ${cleanTitle}.` : "",
+    description ? `Description: ${description}.` : "",
+    ingNames ? `Key ingredients visible: ${ingNames}.` : "",
+    "Served cleanly in a matte ceramic bowl or plate on a bright natural wooden or stone kitchen table, soft daylight, shallow depth of field, realistic homemade look, zero text, zero watermark, no logos, no hands, square 4:3 framing.",
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  const modelsToTry = ["gemini-2.5-flash-image", "gemini-2.0-flash-exp-image-generation"];
+  let lastErr = null;
+  for (const imgModel of modelsToTry) {
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(imgModel)}:generateContent?key=${encodeURIComponent(apiKey.trim())}`;
+    try {
+      const res = await fetchGemini(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [{ role: "user", parts: [{ text: prompt }] }],
+          generationConfig: {
+            responseModalities: ["IMAGE", "TEXT"],
+          },
+        }),
+      });
+      const rawText = await res.text();
+      if (!res.ok) {
+        lastErr = new Error(parseGeminiError(res.status, rawText));
+        if (res.status === 404 || res.status === 400) continue;
+        throw lastErr;
+      }
+      const data = JSON.parse(rawText);
+      const parts = data?.candidates?.[0]?.content?.parts || [];
+      const imgPart = parts.find((p) => p?.inlineData?.data || p?.inline_data?.data);
+      const inline = imgPart?.inlineData || imgPart?.inline_data;
+      if (inline?.data) {
+        return await compressBase64Image(inline.data, inline.mimeType || inline.mime_type || "image/png", 480, 0.74);
+      }
+      lastErr = new Error("Modellen returnerade ingen bild.");
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+  throw lastErr || new Error("Kunde inte generera receptbild.");
 }

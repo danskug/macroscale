@@ -769,9 +769,9 @@ code {
   flex-direction: column;
   align-items: flex-start;
   justify-content: flex-end;
-  gap: 2px;
+  gap: 1px;
   min-width: 0;
-  padding-bottom: 2px;
+  padding-bottom: 0;
 }
 
 .health-burn-pill {
@@ -785,10 +785,11 @@ code {
   color: var(--amber);
   font-size: 10px;
   font-weight: 600;
-  line-height: 1.25;
+  line-height: 1.2;
   white-space: nowrap;
   max-width: 100%;
   cursor: pointer;
+  transform: translateY(3px);
 }
 
 .health-burn-pill .svg-ico-xs {
@@ -2570,24 +2571,25 @@ code {
 }
 
 .camera-studio {
-  position: relative;
+  position: fixed;
+  inset: 0;
   width: 100%;
-  height: 100%;
+  height: 100dvh;
   max-width: 540px;
   margin: 0 auto;
   background: #000;
   overflow: hidden;
-  display: flex;
-  flex-direction: column;
+  display: block;
 }
 
 .camera-stage {
-  position: relative;
+  position: absolute;
+  inset: 0;
   width: 100%;
-  flex: 1;
-  min-height: 0;
+  height: 100%;
   background: #000;
   overflow: hidden;
+  contain: layout size style;
 }
 
 .camera-stage.is-error {
@@ -4572,10 +4574,10 @@ code {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  padding: 5px 6px 5px 12px;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  padding: 2px 2px 4px 4px;
   margin-bottom: 4px;
 }
 
@@ -6614,4 +6616,319 @@ body.is-landscape-locked .portrait-lock-overlay {
   align-items: center;
   gap: 4px;
   flex-shrink: 0;
+}
+
+/* ---------- v5.0 Studio Upgrades ---------- */
+
+/* Smart Hybrid EAN Pill inside Food Camera */
+.cam-smart-ean-pill {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  max-width: 390px;
+  padding: 7px 9px;
+  border-radius: 16px;
+  background: rgba(18, 22, 26, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  color: #fff;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.38);
+  animation: fadeSlideUp 0.18s ease-out;
+}
+.cam-smart-ean-thumb {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  object-fit: cover;
+  background: #fff;
+  flex-shrink: 0;
+}
+.cam-smart-ean-ico {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.12);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  flex-shrink: 0;
+}
+.cam-smart-ean-copy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+  gap: 1px;
+}
+.cam-smart-ean-eyebrow {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.65);
+}
+.cam-smart-ean-name {
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cam-smart-ean-add {
+  padding: 6px 11px;
+  border-radius: 999px;
+  border: 0;
+  background: var(--emerald);
+  color: var(--on-accent, #111);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.cam-smart-ean-dismiss {
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  border: 0;
+  background: rgba(255, 255, 255, 0.12);
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 16px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+/* Compact Day Comment / Journal Bar */
+.day-note-bar {
+  margin: 0 0 10px;
+}
+.day-note-display {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  border-radius: 12px;
+  border: 0.5px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+.day-note-display:hover {
+  border-color: var(--accent-border, var(--border));
+}
+.day-note-ico {
+  color: var(--muted);
+  flex-shrink: 0;
+  opacity: 0.78;
+}
+.day-note-text {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+.day-note-text.is-empty {
+  color: var(--muted);
+  font-weight: 400;
+}
+.day-note-editor {
+  margin-top: 6px;
+  padding: 10px;
+  border-radius: 14px;
+  background: var(--surface);
+  border: 0.5px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.day-note-textarea {
+  font-size: 13px;
+  min-height: 54px;
+  resize: vertical;
+}
+.day-note-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.day-note-clear-btn {
+  margin-left: auto;
+}
+.btn-xs {
+  padding: 5px 11px;
+  font-size: 12px;
+  min-height: 28px;
+  border-radius: 9px;
+}
+.wdr-day-note {
+  margin-top: 4px;
+  font-size: 11.5px;
+  color: var(--muted);
+  font-style: italic;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Restored Macro Chips & Quick Copy-Group Button on Today Meal Cards */
+.tl-card-macros-strip {
+  padding: 0 13px 8px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  align-items: center;
+}
+.tl-head-copy-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  border: 0.5px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  cursor: pointer;
+  margin-left: 2px;
+  flex-shrink: 0;
+}
+.tl-head-copy-btn:active {
+  transform: scale(0.94);
+}
+.tl-scan-nums {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+/* Hero Coach Yesterday Stats */
+.coach-yest-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 8px;
+}
+.today-welcome-card.is-compact {
+  padding: 14px 16px;
+}
+
+/* Energy Timeline Burn Legend */
+.timeline-burn-legend {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--muted);
+  padding: 0 2px;
+}
+.tl-burn-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: #f59e0b;
+  flex-shrink: 0;
+}
+
+/* AI Recipe Image Button */
+.action-pill-ai {
+  border: 1px solid var(--emerald-border, var(--border));
+  background: var(--emerald-soft, var(--surface-2));
+  color: var(--emerald);
+  font-weight: 600;
+}
+.recipe-ai-img-btn {
+  color: var(--emerald);
+  font-weight: 600;
+  font-size: 12px;
+}
+
+/* Restructured Compact Settings Groups & Release Changelog */
+.settings-group {
+  padding: 4px 14px;
+  display: flex;
+  flex-direction: column;
+}
+.settings-group > .lang-row {
+  padding: 10px 0;
+  margin: 0;
+  border-bottom: 0.5px solid var(--border);
+}
+.settings-group > .quick-sync-row {
+  padding: 10px 0;
+  border-bottom: 0.5px solid var(--border);
+}
+.settings-sub-acc {
+  border-bottom: 0.5px solid var(--border);
+}
+.settings-sub-acc:last-child {
+  border-bottom: 0;
+}
+.settings-sub-acc > summary.accordion-sum {
+  padding: 11px 0;
+}
+.settings-sub-acc > .accordion-body {
+  padding: 2px 0 12px;
+}
+.acc-title-sub {
+  font-weight: 500;
+  font-size: 13.5px;
+  color: var(--muted);
+}
+.settings-util-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  padding: 10px 0 8px;
+}
+.changelog-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.changelog-entry {
+  padding-bottom: 10px;
+  border-bottom: 0.5px solid var(--border);
+}
+.changelog-entry:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+.changelog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 4px;
+}
+.changelog-ver {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--emerald);
+}
+.changelog-date {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.changelog-bullets {
+  margin: 0;
+  padding-left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 12.5px;
+  color: var(--text);
+  line-height: 1.4;
 }

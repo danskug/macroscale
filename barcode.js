@@ -4,11 +4,43 @@
 const BARCODE_CACHE_KEY = "macroscale_barcode_cache_v5";
 const RECENT_BARCODES_KEY = "macroscale_recent_barcodes_v1";
 const QUAGGA_CDN = "https://cdn.jsdelivr.net/npm/@ericblade/quagga2@1.8.4/dist/quagga.min.js";
+const BARCODE_DETECTOR_PONYFILL_CDN = "https://cdn.jsdelivr.net/npm/barcode-detector@3/dist/es/ponyfill.min.js";
 
 let scriptPromise = null;
+let wasmDetectorPromise = null;
 let isRunning = false;
 let currentContainerId = null;
 let detectedHandler = null;
+
+async function getFastBarcodeDetector() {
+  const wanted = ["ean_13", "ean_8", "upc_a", "upc_e"];
+  if (typeof window.BarcodeDetector === "function") {
+    try {
+      const supported = await window.BarcodeDetector.getSupportedFormats?.();
+      const formats = Array.isArray(supported) ? wanted.filter((f) => supported.includes(f)) : wanted;
+      if (formats.length > 0) {
+        return { detector: new window.BarcodeDetector({ formats }), engine: "native" };
+      }
+    } catch {
+      // fall through to WASM ponyfill
+    }
+  }
+  if (!wasmDetectorPromise) {
+    wasmDetectorPromise = import(BARCODE_DETECTOR_PONYFILL_CDN)
+      .then((mod) => {
+        const Ctor = mod?.BarcodeDetector || mod?.default;
+        if (typeof Ctor !== "function") throw new Error("No BarcodeDetector export");
+        return new Ctor({ formats: wanted });
+      })
+      .catch(() => {
+        wasmDetectorPromise = null;
+        return null;
+      });
+  }
+  const wasmDet = await wasmDetectorPromise;
+  if (wasmDet) return { detector: wasmDet, engine: "wasm" };
+  return { detector: null, engine: "quagga" };
+}
 
 function loadQuaggaLib() {
   if (window.Quagga) return Promise.resolve(window.Quagga);
@@ -457,27 +489,20 @@ export function stopVideoBarcodeLoop() {
   }
 }
 
-export async function startVideoBarcodeLoop(videoEl, onDetected, onStatus) {
+export async function startVideoBarcodeLoop(videoEl, onDetected, onStatus, options = {}) {
   stopVideoBarcodeLoop();
   if (!videoEl) return;
 
+  const passive = Boolean(options.passive);
+  const ignoreStoreWeight = Boolean(options.ignoreStoreWeight ?? passive);
+  const cooldownMs = Number(options.cooldownMs) || 6000;
+
   videoLoopActive = true;
   const hits = new Map();
-  let detector = null;
-  const hasNativeDetector = typeof window.BarcodeDetector === "function";
+  const recentEmitted = new Map();
 
-  if (hasNativeDetector) {
-    try {
-      const supported = await window.BarcodeDetector.getSupportedFormats?.();
-      const wanted = ["ean_13", "ean_8", "upc_a", "upc_e"];
-      const formats = Array.isArray(supported) ? wanted.filter((f) => supported.includes(f)) : wanted;
-      if (formats.length > 0) {
-        detector = new window.BarcodeDetector({ formats });
-      }
-    } catch {
-      detector = null;
-    }
-  }
+  const { detector, engine } = await getFastBarcodeDetector();
+  if (!videoLoopActive) return;
 
   let Quagga = null;
   if (!detector) {
@@ -485,23 +510,36 @@ export async function startVideoBarcodeLoop(videoEl, onDetected, onStatus) {
       Quagga = await loadQuaggaLib();
     } catch (err) {
       if (!videoLoopActive) return;
-      onStatus?.(err?.message || "Kunde inte starta streckkodsläsaren.");
+      if (!passive) onStatus?.(err?.message || "Kunde inte starta streckkodsläsaren.");
       return;
     }
   }
 
   if (!videoLoopActive) return;
-  onStatus?.("Håll streckkoden över den röda laserlinjen...");
+  if (!passive) onStatus?.("Håll streckkoden över den röda laserlinjen...");
 
-  const registerHit = (raw, minConfirm = 2) => {
+  const registerHit = (raw, minConfirm = 1) => {
     const code = String(raw || "").replace(/\D/g, "");
     if (!isValidGtin(code)) return false;
-    const needed = code.length === 8 ? Math.max(3, minConfirm) : minConfirm;
+    if (ignoreStoreWeight && code.length === 13 && /^(20|23|24|25)/.test(code)) {
+      return false;
+    }
     const now = Date.now();
+    if (passive) {
+      const lastSent = recentEmitted.get(code) || 0;
+      if (now - lastSent < cooldownMs) return false;
+    }
+    const needed = code.length === 8 ? Math.max(2, minConfirm) : minConfirm;
     const prev = hits.get(code);
-    const nextCount = prev && now - prev.lastAt <= 4000 ? prev.count + 1 : 1;
+    const nextCount = prev && now - prev.lastAt <= 2500 ? prev.count + 1 : 1;
     hits.set(code, { count: nextCount, lastAt: now });
     if (nextCount >= needed) {
+      hits.delete(code);
+      if (passive) {
+        recentEmitted.set(code, now);
+        Promise.resolve(onDetected?.(code)).catch(() => {});
+        return false;
+      }
       stopVideoBarcodeLoop();
       Promise.resolve(onDetected?.(code)).catch(() => {});
       return true;
@@ -516,15 +554,31 @@ export async function startVideoBarcodeLoop(videoEl, onDetected, onStatus) {
     if (videoEl.readyState >= 2 && vw > 0 && vh > 0) {
       try {
         if (detector) {
-          const found = await detector.detect(videoEl);
+          // Center band crop dramatically speeds up ZXing WASM & avoids background noise
+          const cropY = Math.round(vh * (passive ? 0.22 : 0.2));
+          const cropH = Math.max(160, Math.round(vh * (passive ? 0.56 : 0.6)));
+          const targetW = Math.min(passive ? 720 : 960, vw);
+          const targetH = Math.max(160, Math.round((cropH / vw) * targetW));
+          if (!videoLoopCanvas) videoLoopCanvas = document.createElement("canvas");
+          if (videoLoopCanvas.width !== targetW || videoLoopCanvas.height !== targetH) {
+            videoLoopCanvas.width = targetW;
+            videoLoopCanvas.height = targetH;
+          }
+          const ctx = videoLoopCanvas.getContext("2d", { willReadFrequently: true });
+          ctx.drawImage(videoEl, 0, cropY, vw, cropH, 0, 0, targetW, targetH);
+          const source = engine === "wasm"
+            ? ctx.getImageData(0, 0, targetW, targetH)
+            : videoLoopCanvas;
+          const found = await detector.detect(source);
           if (!videoLoopActive) return;
+          const confirmNeeded = passive ? 2 : 1;
           for (const item of found || []) {
-            if (registerHit(item?.rawValue, 2)) return;
+            if (registerHit(item?.rawValue, confirmNeeded)) return;
           }
         } else if (Quagga) {
           const cropY = Math.round(vh * 0.25);
           const cropH = Math.max(120, Math.round(vh * 0.5));
-          const targetW = Math.min(800, vw);
+          const targetW = Math.min(720, vw);
           const targetH = Math.max(120, Math.round((cropH / vw) * targetW));
           if (!videoLoopCanvas) videoLoopCanvas = document.createElement("canvas");
           if (videoLoopCanvas.width !== targetW || videoLoopCanvas.height !== targetH) {
@@ -533,7 +587,7 @@ export async function startVideoBarcodeLoop(videoEl, onDetected, onStatus) {
           }
           const ctx = videoLoopCanvas.getContext("2d", { willReadFrequently: false });
           ctx.drawImage(videoEl, 0, cropY, vw, cropH, 0, 0, targetW, targetH);
-          const src = videoLoopCanvas.toDataURL("image/jpeg", 0.85);
+          const src = videoLoopCanvas.toDataURL("image/jpeg", 0.8);
           const res = await new Promise((resolve) => {
             Quagga.decodeSingle(
               {
@@ -554,9 +608,10 @@ export async function startVideoBarcodeLoop(videoEl, onDetected, onStatus) {
       }
     }
     if (videoLoopActive) {
-      videoLoopTimer = setTimeout(scanOnce, detector ? 180 : 240);
+      const interval = detector ? (passive ? 380 : 150) : (passive ? 650 : 280);
+      videoLoopTimer = setTimeout(scanOnce, interval);
     }
   };
 
-  videoLoopTimer = setTimeout(scanOnce, 120);
+  videoLoopTimer = setTimeout(scanOnce, passive ? 450 : 90);
 }

@@ -91,10 +91,25 @@ function mergeCollections(localArr, remoteArr, deletedSet) {
   return Array.from(map.values()).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
 }
 
+async function fetchWithRetry(url, options, retries = 1) {
+  let lastErr = null;
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    try {
+      return await fetch(url, options);
+    } catch (err) {
+      lastErr = err;
+      if (attempt < retries) {
+        await new Promise((r) => setTimeout(r, 700));
+      }
+    }
+  }
+  throw lastErr;
+}
+
 async function findSyncFile(token) {
   const q = encodeURIComponent(`name='${SYNC_FILENAME}' and trashed=false`);
   const url = `https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name,modifiedTime)&spaces=drive`;
-  const res = await fetch(url, {
+  const res = await fetchWithRetry(url, {
     headers: { Authorization: `Bearer ${token}` },
   });
   if (!res.ok) {
@@ -119,7 +134,7 @@ async function createSyncFile(token, jsonText) {
     `${jsonText}\r\n` +
     `--${boundary}--`;
 
-  const res = await fetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart", {
+  const res = await fetchWithRetry("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart", {
     method: "POST",
     headers: {
       Authorization: `Bearer ${token}`,
@@ -134,7 +149,7 @@ async function createSyncFile(token, jsonText) {
 }
 
 async function updateSyncFile(token, fileId, jsonText) {
-  const res = await fetch(`https://www.googleapis.com/upload/drive/v3/files/${encodeURIComponent(fileId)}?uploadType=media`, {
+  const res = await fetchWithRetry(`https://www.googleapis.com/upload/drive/v3/files/${encodeURIComponent(fileId)}?uploadType=media`, {
     method: "PATCH",
     headers: {
       Authorization: `Bearer ${token}`,
@@ -155,7 +170,7 @@ export async function syncWithGoogleDrive({ clientId, getLocalState, applyMerged
 
   let remote = null;
   if (existing) {
-    const dl = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(existing.id)}?alt=media`, {
+    const dl = await fetchWithRetry(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(existing.id)}?alt=media`, {
       headers: { Authorization: `Bearer ${token}` },
     });
     if (dl.ok) {
@@ -176,7 +191,12 @@ export async function syncWithGoogleDrive({ clientId, getLocalState, applyMerged
   const mergedMeals = mergeCollections(local.meals, remote?.meals, deletedMealIds);
   const mergedFavorites = mergeCollections(local.favorites, remote?.favorites, deletedFavIds);
   const mergedRecipes = mergeCollections(local.recipes, remote?.recipes, deletedRecipeIds);
-  const mergedFeedbackItems = mergeCollections(local.feedbackItems, remote?.feedbackItems, deletedFeedbackIds);
+  const mergedFeedbackAll = mergeCollections(local.feedbackItems, remote?.feedbackItems, deletedFeedbackIds)
+    .sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0));
+  const mergedFeedbackItems = [
+    ...mergedFeedbackAll.filter((f) => f.status !== "done" && f.status !== "archived"),
+    ...mergedFeedbackAll.filter((f) => f.status === "done" || f.status === "archived").slice(0, 40),
+  ];
   const mergedTableware = mergeCollections(local.tableware, remote?.tableware, deletedTablewareIds);
 
   const errClearedAt = Math.max(
@@ -194,12 +214,36 @@ export async function syncWithGoogleDrive({ clientId, getLocalState, applyMerged
     .sort((a, b) => (b.ts || 0) - (a.ts || 0))
     .slice(0, 120);
 
+  const telClearedAt = Math.max(
+    Number(local.editTelemetryClearedAt) || 0,
+    Number(remote?.editTelemetryClearedAt) || 0
+  );
+  const telMap = new Map();
+  for (const item of [...(local.editTelemetry || []), ...(remote?.editTelemetry || [])]) {
+    if (!item || !item.id) continue;
+    const ts = Number(item.ts) || 0;
+    if (telClearedAt > 0 && ts <= telClearedAt) continue;
+    if (!telMap.has(item.id)) telMap.set(item.id, item);
+  }
+  const mergedEditTelemetry = Array.from(telMap.values())
+    .sort((a, b) => (b.ts || 0) - (a.ts || 0))
+    .slice(0, 150);
+
   const mergedDayModes = { ...(remote?.dayModes || {}), ...(local.dayModes || {}) };
   const mergedDayHealth = { ...(remote?.dayHealth || {}) };
   for (const [dk, entry] of Object.entries(local.dayHealth || {})) {
     const prev = mergedDayHealth[dk];
     if (!prev || (Number(entry?.updatedAt) || 0) >= (Number(prev?.updatedAt) || 0)) {
       mergedDayHealth[dk] = entry;
+    }
+  }
+  const mergedDayNotes = { ...(remote?.dayNotes || {}) };
+  for (const [dk, entry] of Object.entries(local.dayNotes || {})) {
+    const normEntry = typeof entry === "string" ? { text: entry, updatedAt: 1 } : entry;
+    const prevRaw = mergedDayNotes[dk];
+    const prev = typeof prevRaw === "string" ? { text: prevRaw, updatedAt: 1 } : prevRaw;
+    if (!prev || (Number(normEntry?.updatedAt) || 0) >= (Number(prev?.updatedAt) || 0)) {
+      mergedDayNotes[dk] = normEntry;
     }
   }
   const mergedUseHealthTarget = local.useHealthTarget !== undefined ? Boolean(local.useHealthTarget) : (remote?.useHealthTarget !== false);
@@ -276,8 +320,11 @@ export async function syncWithGoogleDrive({ clientId, getLocalState, applyMerged
     tableware: mergedTableware,
     errorLog: mergedErrorLog,
     errorLogClearedAt: errClearedAt,
+    editTelemetry: mergedEditTelemetry,
+    editTelemetryClearedAt: telClearedAt,
     dayModes: mergedDayModes,
     dayHealth: mergedDayHealth,
+    dayNotes: mergedDayNotes,
     useHealthTarget: mergedUseHealthTarget,
     healthActiveBaselineKcal: mergedHealthActiveBaselineKcal,
     healthDeltaKcal: mergedHealthDeltaKcal,
@@ -327,6 +374,7 @@ export async function syncWithGoogleDrive({ clientId, getLocalState, applyMerged
     targets: mergedTargets,
     dayModes: mergedDayModes,
     dayHealth: mergedDayHealth,
+    dayNotes: mergedDayNotes,
     useHealthTarget: mergedUseHealthTarget,
     healthActiveBaselineKcal: mergedHealthActiveBaselineKcal,
     healthDeltaKcal: mergedHealthDeltaKcal,
@@ -355,6 +403,8 @@ export async function syncWithGoogleDrive({ clientId, getLocalState, applyMerged
     tableware: mergedTableware,
     errorLog: mergedErrorLog,
     errorLogClearedAt: errClearedAt,
+    editTelemetry: mergedEditTelemetry,
+    editTelemetryClearedAt: telClearedAt,
   };
 
   const jsonText = JSON.stringify(uploadPayload, null, 2);

@@ -10,9 +10,12 @@ const ERROR_LOG_CLEARED_KEY = "macroscale_error_log_cleared_v1";
 const FEEDBACK_KEY = "macroscale_feedback_v1";
 const TABLEWARE_KEY = "macroscale_tableware_v1";
 const HEALTH_KEY = "macroscale_day_health_v1";
+const DAY_NOTES_KEY = "macroscale_day_notes_v1";
+const TELEMETRY_KEY = "macroscale_edit_telemetry_v1";
+const TELEMETRY_CLEARED_KEY = "macroscale_edit_telemetry_cleared_v1";
 const RETIRED_MODELS = new Set(["gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.0-flash"]);
 
-export const APP_VERSION = "4.12.0";
+export const APP_VERSION = "5.0.0";
 
 function sanitizeHexColor(val, fallback) {
   const s = String(val || "").trim();
@@ -49,18 +52,18 @@ export const DEFAULT_SETTINGS = {
   healthShortcutName: "MacroScale-Health",
   healthWebhookUrl: "",
   restTargets: {
-    kcal: 2275,
-    protein: 140,
-    carbs: 245,
-    fat: 75,
-    fiber: 30,
+    kcal: 2000,
+    protein: 125,
+    carbs: 215,
+    fat: 64,
+    fiber: 32,
   },
   trainingTargets: {
-    kcal: 2515,
-    protein: 140,
-    carbs: 305,
-    fat: 75,
-    fiber: 30,
+    kcal: 2300,
+    protein: 125,
+    carbs: 290,
+    fat: 64,
+    fiber: 32,
   },
 };
 
@@ -176,7 +179,7 @@ function saveDeletedIds(obj) {
       meals: (obj.meals || []).slice(-300),
       favorites: (obj.favorites || []).slice(-100),
       recipes: (obj.recipes || []).slice(-100),
-      feedback: (obj.feedback || []).slice(-100),
+      feedback: (obj.feedback || []).slice(-250),
       tableware: (obj.tableware || []).slice(-60),
     })
   );
@@ -423,15 +426,51 @@ export function getDayHealth(dateKey) {
   return all[dateKey] || null;
 }
 
+function sanitizeHourlyActive(raw) {
+  if (!raw) return undefined;
+  if (Array.isArray(raw)) {
+    const arr = raw.slice(0, 24).map((v) => Math.max(0, Math.round(Number(v) || 0)));
+    return arr.some((v) => v > 0) ? arr : undefined;
+  }
+  if (typeof raw === "object") {
+    const arr = Array.from({ length: 24 }, (_, h) => {
+      const k1 = String(h);
+      const k2 = String(h).padStart(2, "0");
+      return Math.max(0, Math.round(Number(raw[k2] ?? raw[k1]) || 0));
+    });
+    return arr.some((v) => v > 0) ? arr : undefined;
+  }
+  return undefined;
+}
+
+function sanitizeWorkouts(raw) {
+  if (!Array.isArray(raw)) return undefined;
+  const clean = raw
+    .filter((w) => w && (w.start || Number.isFinite(Number(w.startHour))))
+    .map((w) => ({
+      start: String(w.start || "").slice(0, 8),
+      end: String(w.end || "").slice(0, 8),
+      durationMin: Math.max(0, Math.round(Number(w.durationMin) || 0)),
+      kcal: Math.max(0, Math.round(Number(w.kcal) || 0)),
+      type: String(w.type || "").trim().slice(0, 40),
+    }))
+    .slice(0, 12);
+  return clean.length > 0 ? clean : undefined;
+}
+
 export function saveDayHealth(dateKey, entry) {
   if (!dateKey || !entry) return null;
   const all = getAllDayHealth();
   const prev = all[dateKey] || {};
+  const hourlyActive = sanitizeHourlyActive(entry.hourlyActive ?? prev.hourlyActive);
+  const workouts = sanitizeWorkouts(entry.workouts ?? prev.workouts);
   const next = {
     activeKcal: Math.max(0, Math.round(Number(entry.activeKcal ?? prev.activeKcal) || 0)),
     restingKcal: Math.max(0, Math.round(Number(entry.restingKcal ?? prev.restingKcal) || 0)),
     totalBurn: Math.max(0, Math.round(Number(entry.totalBurn ?? prev.totalBurn) || 0)),
     updatedAt: Number(entry.updatedAt) || Date.now(),
+    ...(hourlyActive ? { hourlyActive } : {}),
+    ...(workouts ? { workouts } : {}),
   };
   all[dateKey] = next;
   localStorage.setItem(HEALTH_KEY, JSON.stringify(all));
@@ -441,6 +480,99 @@ export function saveDayHealth(dateKey, entry) {
 export function saveAllDayHealth(map) {
   if (!map || typeof map !== "object") return;
   localStorage.setItem(HEALTH_KEY, JSON.stringify(map));
+}
+
+export function getAllDayNotes() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(DAY_NOTES_KEY) || "{}");
+    return raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+  } catch {
+    return {};
+  }
+}
+
+export function getDayNote(dateKey) {
+  if (!dateKey) return "";
+  const entry = getAllDayNotes()[dateKey];
+  if (!entry) return "";
+  return typeof entry === "string" ? entry : String(entry.text || "");
+}
+
+export function saveDayNote(dateKey, text) {
+  if (!dateKey) return "";
+  const clean = String(text || "").trim().slice(0, 400);
+  const all = getAllDayNotes();
+  all[dateKey] = { text: clean, updatedAt: Date.now() };
+  localStorage.setItem(DAY_NOTES_KEY, JSON.stringify(all));
+  return clean;
+}
+
+export function saveAllDayNotes(map) {
+  if (!map || typeof map !== "object") return;
+  localStorage.setItem(DAY_NOTES_KEY, JSON.stringify(map));
+}
+
+export function getEditTelemetryClearedAt() {
+  try {
+    return Number(localStorage.getItem(TELEMETRY_CLEARED_KEY)) || 0;
+  } catch {
+    return 0;
+  }
+}
+
+export function setEditTelemetryClearedAt(ts) {
+  try {
+    const val = Number(ts) || 0;
+    if (val > 0) localStorage.setItem(TELEMETRY_CLEARED_KEY, String(val));
+  } catch {
+    // ignore
+  }
+}
+
+export function getEditTelemetry() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(TELEMETRY_KEY) || "[]");
+    return Array.isArray(raw) ? raw : [];
+  } catch {
+    return [];
+  }
+}
+
+export function logEditTelemetry(kind, payload = {}) {
+  try {
+    const entry = {
+      id: `tel_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      ts: Date.now(),
+      iso: new Date().toISOString(),
+      version: APP_VERSION,
+      kind: String(kind || "edit").slice(0, 32),
+      ...payload,
+    };
+    const prev = getEditTelemetry();
+    prev.unshift(entry);
+    localStorage.setItem(TELEMETRY_KEY, JSON.stringify(prev.slice(0, 150)));
+    return entry;
+  } catch {
+    return null;
+  }
+}
+
+export function clearEditTelemetry() {
+  try {
+    localStorage.removeItem(TELEMETRY_KEY);
+    setEditTelemetryClearedAt(Date.now());
+  } catch {
+    // ignore
+  }
+}
+
+function normalizeFeedbackStorageList(items) {
+  const arr = (Array.isArray(items) ? items : [])
+    .filter((f) => f && f.id)
+    .sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0));
+  const open = arr.filter((f) => f.status !== "done" && f.status !== "archived");
+  const done = arr.filter((f) => f.status === "done" || f.status === "archived").slice(0, 40);
+  return [...open, ...done];
 }
 
 export function getFeedbackItems() {
@@ -469,7 +601,7 @@ export function saveFeedbackItem({ kind = "idea", text }) {
   };
   const list = getFeedbackItems();
   list.unshift(entry);
-  localStorage.setItem(FEEDBACK_KEY, JSON.stringify(list.slice(0, 100)));
+  localStorage.setItem(FEEDBACK_KEY, JSON.stringify(normalizeFeedbackStorageList(list)));
   return entry;
 }
 
@@ -693,10 +825,13 @@ export async function getSyncSnapshot() {
     recipes,
     dayModes,
     dayHealth: getAllDayHealth(),
+    dayNotes: getAllDayNotes(),
     feedbackItems: getFeedbackItems(),
     tableware: getTableware(),
     errorLog: getErrorLog(),
     errorLogClearedAt: getErrorLogClearedAt(),
+    editTelemetry: getEditTelemetry(),
+    editTelemetryClearedAt: getEditTelemetryClearedAt(),
     deletedMealIds: del.meals,
     deletedFavIds: del.favorites,
     deletedRecipeIds: del.recipes,
@@ -731,8 +866,11 @@ export async function applySyncedState({
   tableware,
   errorLog,
   errorLogClearedAt,
+  editTelemetry,
+  editTelemetryClearedAt,
   dayModes,
   dayHealth,
+  dayNotes,
   useHealthTarget,
   healthActiveBaselineKcal,
   healthDeltaKcal,
@@ -787,7 +925,7 @@ export async function applySyncedState({
   });
 
   if (Array.isArray(feedbackItems)) {
-    localStorage.setItem(FEEDBACK_KEY, JSON.stringify(feedbackItems.slice(0, 100)));
+    localStorage.setItem(FEEDBACK_KEY, JSON.stringify(normalizeFeedbackStorageList(feedbackItems)));
   }
   if (Array.isArray(tableware)) {
     localStorage.setItem(TABLEWARE_KEY, JSON.stringify(tableware.slice(0, 12)));
@@ -795,11 +933,20 @@ export async function applySyncedState({
   if (dayHealth && typeof dayHealth === "object") {
     saveAllDayHealth(dayHealth);
   }
+  if (dayNotes && typeof dayNotes === "object") {
+    saveAllDayNotes(dayNotes);
+  }
   if (Array.isArray(errorLog)) {
     localStorage.setItem(ERROR_LOG_KEY, JSON.stringify(errorLog.slice(0, 120)));
   }
   if (Number(errorLogClearedAt) > 0) {
     setErrorLogClearedAt(Number(errorLogClearedAt));
+  }
+  if (Array.isArray(editTelemetry)) {
+    localStorage.setItem(TELEMETRY_KEY, JSON.stringify(editTelemetry.slice(0, 150)));
+  }
+  if (Number(editTelemetryClearedAt) > 0) {
+    setEditTelemetryClearedAt(Number(editTelemetryClearedAt));
   }
 
   const cur = getSettings();

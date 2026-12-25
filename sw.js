@@ -1,5 +1,5 @@
 // Copyright (c) 2026 Daniel Granström. All rights reserved.
-const CACHE_NAME = "macroscale-v53";
+const CACHE_NAME = "macroscale-v54";
 const IMG_CACHE_NAME = "macroscale-img-cache-v1";
 const FONT_CACHE_NAME = "macroscale-font-cache-v1";
 const APP_SHELL = [
@@ -17,15 +17,7 @@ const APP_SHELL = [
   "./manifest.json",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
-  "./icons/apple-touch-icon.png",
-  "./images/recipes/makaronilada.jpg",
-  "./images/recipes/lingonkvarg.jpg",
-  "./images/recipes/lins_kycklinggryta.jpg",
-  "./images/recipes/ranch_quinoa_rotfrukter.jpg",
-  "./images/recipes/tomatsoppa_grynost.jpg",
-  "./images/recipes/kottfarslimpa_rotfrukter.jpg",
-  "./images/recipes/lasagne.jpg",
-  "./images/recipes/proteinkvarg_bar.jpg"
+  "./icons/apple-touch-icon.png"
 ];
 
 self.addEventListener("install", (event) => {
