@@ -600,7 +600,7 @@
       <section class="tab-panel" id="tabSettings" data-tab="settings">
         <header class="view-header">
           <h1 class="view-title" data-i18n="settingsTitle">Inställningar</h1>
-          <span class="version-pill">v5.0</span>
+          <span class="version-pill">v5.0.3</span>
         </header>
 
         <!-- SECTION 1: Profil & mål -->
@@ -799,49 +799,6 @@
             </div>
           </details>
 
-          <details class="settings-sub-acc" id="accTableware">
-            <summary class="accordion-sum">
-              <span class="acc-title" data-i18n="accTablewareTitle">Mina tallrikar &amp; glas</span>
-              <span class="acc-meta-wrap">
-                <span class="acc-status" id="accTablewareStatus">0 st</span>
-                <svg class="acc-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
-              </span>
-            </summary>
-            <div class="accordion-body">
-              <p class="helper-text" style="margin-top:0" data-i18n="tablewareHint">Fota tomma tallrikar, skålar eller glas på vågen så känner AI igen dem och drar av taravikten när vågen inte är tarerad.</p>
-              <div class="btn-pair">
-                <button type="button" class="btn btn-primary btn-sm" id="scanTablewareBtn">
-                  <svg class="svg-ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
-                  <span data-i18n="scanTablewareBtn">Fota kärl på vågen</span>
-                </button>
-                <button type="button" class="btn btn-secondary btn-sm" id="addTablewareManualBtn" data-i18n="addTablewareManualBtn">+ Lägg till manuellt</button>
-              </div>
-              <input type="file" accept="image/*" id="tablewarePhotoInput" class="sr-only">
-              <div class="tableware-form hidden" id="tablewareFormWrap">
-                <div class="tw-form-photo-row">
-                  <img id="twPhotoPreview" class="tw-photo-preview hidden" alt="">
-                  <button type="button" class="btn btn-ghost btn-sm" id="twChangePhotoBtn" data-i18n="twChangePhotoBtn">Byt foto</button>
-                </div>
-                <div class="tw-form-grid">
-                  <div>
-                    <label class="field-label" style="margin-top:0" for="twNameInput" data-i18n="twNameLabel">Namn</label>
-                    <input type="text" id="twNameInput" class="input-field input-compact" data-i18n-placeholder="twNamePlaceholder" placeholder="T.ex. Vit middagstallrik">
-                  </div>
-                  <div>
-                    <label class="field-label" style="margin-top:0" for="twGramsInput" data-i18n="twGramsLabel">Taravikt (g)</label>
-                    <input type="number" inputmode="numeric" min="1" step="1" id="twGramsInput" class="input-field input-compact" placeholder="485">
-                  </div>
-                </div>
-                <label class="field-label" for="twNoteInput" data-i18n="twNoteLabel">Kännetecken (valfritt)</label>
-                <input type="text" id="twNoteInput" class="input-field input-compact" data-i18n-placeholder="twNotePlaceholder" placeholder="T.ex. 26 cm, djup porslin">
-                <div class="btn-pair" style="margin-top:10px">
-                  <button type="button" class="btn btn-primary btn-sm" id="twSaveBtn" data-i18n="twSaveBtn">Spara kärl</button>
-                  <button type="button" class="btn btn-ghost btn-sm" id="twCancelBtn" data-i18n="twCancelBtn">Avbryt</button>
-                </div>
-              </div>
-              <div id="tablewareList" class="tableware-list"></div>
-            </div>
-          </details>
         </div>
 
         <!-- SECTION 4: Feedback & System -->
@@ -872,7 +829,7 @@
             <summary class="accordion-sum">
               <span class="acc-title" data-i18n="accChangelogTitle">Release-historik (Changelog)</span>
               <span class="acc-meta-wrap">
-                <span class="acc-status">v5.0</span>
+                <span class="acc-status">v5.0.3</span>
                 <svg class="acc-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
               </span>
             </summary>
@@ -1176,7 +1133,6 @@
             <button type="button" class="cam-bmode-btn" data-cam-bmode="context" data-i18n="camBmodeContext">✦ AI-kontext</button>
           </div>
           <div class="cam-context-chips hidden" id="camContextChips"></div>
-          <div class="cam-tableware-pill hidden" id="camTablewarePill"></div>
           <div class="cam-recent-strip hidden" id="camRecentBarcodesStrip"></div>
           <div class="cam-manual-ean hidden" id="camManualEanBar">
             <input type="text" inputmode="numeric" id="camManualEanInput" class="cam-manual-ean-input" data-i18n-placeholder="manualEanPlaceholder" placeholder="Eller skriv EAN-kod manuellt...">

@@ -15,7 +15,7 @@ const TELEMETRY_KEY = "macroscale_edit_telemetry_v1";
 const TELEMETRY_CLEARED_KEY = "macroscale_edit_telemetry_cleared_v1";
 const RETIRED_MODELS = new Set(["gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.0-flash"]);
 
-export const APP_VERSION = "5.0.0";
+export const APP_VERSION = "5.0.3";
 
 function sanitizeHexColor(val, fallback) {
   const s = String(val || "").trim();

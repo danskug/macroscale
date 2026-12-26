@@ -272,7 +272,7 @@ function formatAiProfileNote(aiProfile) {
   return `ANVÄNDARENS PERSONLIGA MATVANOR / AI-MINNE (prioritera dessa vid tvetydiga bilder, t.ex. sås/dressing, mejeri, kaffe):\n${clean}`;
 }
 
-function buildPrompt({ mealType, userNote, imageCount, previousItems, correctionNote, scannedProducts, buckets, stagedRecipeNames = [], picadeliCatalog = [], tableware = [], aiProfile = "", lang = "sv" }) {
+function buildPrompt({ mealType, userNote, imageCount, previousItems, correctionNote, scannedProducts, buckets, stagedRecipeNames = [], picadeliCatalog = [], aiProfile = "", lang = "sv" }) {
   const aiProfileNote = formatAiProfileNote(aiProfile);
   const outLangLine = lang === "fi"
     ? "- SVARSSPRÅK / VASTAUSKIELI: Skriv ALL text för användaren ('mealTitle', 'scaleSummary', och varje 'items[].name') på naturlig finska! Behåll dock exakt JSON-schemats enum-värden ('basis': 'våg'/'etikett'/'streckkod'/'uppskattning' och 'confidence': 'hög'/'medel'/'låg')."
@@ -399,18 +399,6 @@ function buildPrompt({ mealType, userNote, imageCount, previousItems, correction
         "ANVÄNDARENS INSTRUKTION / KONTEXT TILL ANALYSEN:",
         `"${correctionNote.trim()}"`
       );
-    }
-
-    if (Array.isArray(tableware) && tableware.length > 0) {
-      lines.push(
-        "",
-        "ANVÄNDARENS SPARADE TALLRIKAR, SKÅLAR & GLAS (EXAKTA TARAVIKTER):",
-        "Nedan (och i bifogade referensbilder före måltidsbilderna) finns användarens egna kärl med deras uppmätta tomma vikt (taravikt). Om vågen i en måltidsbild INTE är tarerad (plateTared = NEJ) och du känner igen något av dessa kärl: dra exakt bort kärlets taravikt från vågens bruttovikt för att få matens nettovikt (basis = 'våg'), och ange vilket kärl som kändes igen i 'scaleSummary'. Använd också kärlens storlek som visuell referens vid volymuppskattning."
-      );
-      tableware.slice(0, 8).forEach((tw, i) => {
-        const notePart = tw.note ? ` (${tw.note})` : "";
-        lines.push(`  * Kärl #${i + 1}: ${tw.name}${notePart} — tom taravikt exakt ${Math.round(tw.tareGrams || 0)} g`);
-      });
     }
 
     if (Array.isArray(picadeliCatalog) && picadeliCatalog.length > 0) {
@@ -562,7 +550,6 @@ export async function analyzeMealImages({
   buckets = null,
   stagedRecipeNames = [],
   picadeliCatalog = [],
-  tableware = [],
   aiProfile = "",
   lang = "sv",
   mealType = "Måltid",
@@ -607,29 +594,11 @@ export async function analyzeMealImages({
     buckets: activeBuckets && activeBuckets.length > 0 ? activeBuckets : null,
     stagedRecipeNames,
     picadeliCatalog,
-    tableware,
     aiProfile,
     lang,
   });
 
   const parts = [{ text: prompt }];
-  if (Array.isArray(tableware) && tableware.length > 0 && activeBuckets && activeBuckets.some((b) => !b.plateTared)) {
-    tableware.slice(0, 8).forEach((tw, i) => {
-      if (!tw?.imageDataUrl || !tw.imageDataUrl.includes(",")) return;
-      const [meta, b64] = tw.imageDataUrl.split(",");
-      if (!b64) return;
-      const mimeMatch = meta.match(/data:([^;]+);base64/);
-      parts.push({
-        text: `Referensbild kärl #${i + 1}: ${tw.name}${tw.note ? ` (${tw.note})` : ""} — tom taravikt exakt ${Math.round(tw.tareGrams || 0)} g.`,
-      });
-      parts.push({
-        inline_data: {
-          mime_type: mimeMatch?.[1] || "image/jpeg",
-          data: b64,
-        },
-      });
-    });
-  }
   if (activeBuckets && activeBuckets.length > 0) {
     activeBuckets.forEach((b, bIdx) => {
       const lbl = b.label || `Omgång ${bIdx + 1}`;
@@ -1298,68 +1267,6 @@ export async function generateDailyCoach({
   };
 }
 
-const TABLEWARE_SCHEMA = {
-  type: "OBJECT",
-  properties: {
-    name: { type: "STRING" },
-    tareGrams: { type: "INTEGER" },
-    note: { type: "STRING" },
-  },
-  required: ["name", "tareGrams"],
-};
-
-export async function analyzeTablewarePhoto({ apiKey, model = "gemini-3.5-flash-lite", image, lang = "sv" }) {
-  if (!apiKey || !apiKey.trim()) {
-    throw new Error("Ingen Gemini API-nyckel inlagd.");
-  }
-  if (!image?.base64) {
-    throw new Error("Saknar bild att analysera.");
-  }
-  const outLang = lang === "fi" ? "finska" : "svenska";
-  const prompt = [
-    `Analysera bilden av en tom tallrik, skål, bunke eller ett glas (oftast stående på en digital köksvåg). Svara på naturlig ${outLang}.`,
-    "- 'name': Kort tydligt namn (2–4 ord, t.ex. 'Vit middagstallrik', 'Djup porslinsskål', 'Högt vattenglas').",
-    "- 'tareGrams': Avläs exakt siffra i gram på köksvågens display (t.ex. 485). Om displayen visar kg (t.ex. 0,485 kg) konvertera till gram (485). Om ingen våg syns, uppskatta rimlig tomvikt i gram.",
-    "- 'note': Kort kännetecken (färg, material, ungefärlig storlek, t.ex. '26 cm vitt porslin').",
-  ].join("\n");
-
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey.trim())}`;
-  const res = await fetchGemini(endpoint, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      contents: [
-        {
-          role: "user",
-          parts: [
-            { text: prompt },
-            { inline_data: { mime_type: image.mimeType || "image/jpeg", data: image.base64 } },
-          ],
-        },
-      ],
-      generationConfig: {
-        temperature: 0.1,
-        responseMimeType: "application/json",
-        responseSchema: TABLEWARE_SCHEMA,
-      },
-    }),
-  });
-
-  const rawText = await res.text();
-  if (!res.ok) {
-    throw new Error(parseGeminiError(res.status, rawText));
-  }
-  const data = JSON.parse(rawText);
-  const partsOut = data?.candidates?.[0]?.content?.parts || [];
-  const answerPart = partsOut.find((p) => p?.text && !p.thought) || [...partsOut].reverse().find((p) => p?.text);
-  const parsed = JSON.parse(answerPart?.text || "{}");
-  return {
-    name: String(parsed.name || "").trim(),
-    tareGrams: Math.max(0, Math.round(Number(parsed.tareGrams) || 0)),
-    note: String(parsed.note || "").trim(),
-  };
-}
-
 function compressBase64Image(base64, mimeType = "image/png", maxDim = 480, quality = 0.74) {
   return new Promise((resolve, reject) => {
     const img = new Image();
@@ -1405,47 +1312,125 @@ export async function generateRecipeImage({ apiKey, title = "", description = ""
   }
 
   const prompt = [
-    "Appetizing, natural overhead-angled editorial food photography of a freshly prepared Nordic home-cooked dish:",
+    "Appetizing, natural 3:2 landscape editorial food photograph matching a Nordic home-cooked food blog aesthetic:",
     cleanTitle ? `Dish name: ${cleanTitle}.` : "",
     description ? `Description: ${description}.` : "",
     ingNames ? `Key ingredients visible: ${ingNames}.` : "",
-    "Served cleanly in a matte ceramic bowl or plate on a bright natural wooden or stone kitchen table, soft daylight, shallow depth of field, realistic homemade look, zero text, zero watermark, no logos, no hands, square 4:3 framing.",
+    "Served in a dark matte stoneware bowl, plate or baking dish on dark charcoal slate over a rustic wooden kitchen table, folded beige linen napkin beside it, soft natural diffused daylight from an upper-left window, shallow depth of field, realistic homemade Nordic look, zero text, zero watermark, no logos, no hands.",
   ]
     .filter(Boolean)
     .join(" ");
 
-  const modelsToTry = ["gemini-2.5-flash-image", "gemini-2.0-flash-exp-image-generation"];
+  const modelsToTry = [
+    "gemini-3.1-flash-image",
+    "gemini-3.1-flash-image-preview",
+    "gemini-3.1-flash-lite-image",
+    "gemini-2.5-flash-image",
+  ];
+
+  const isFreeTierZeroQuota = (bodyText) => {
+    const s = String(bodyText || "").toLowerCase();
+    return (
+      (s.includes("limit: 0") || s.includes("\"limit\":0") || s.includes("free_tier")) &&
+      (s.includes("quota") || s.includes("resource_exhausted"))
+    );
+  };
+
   let lastErr = null;
+  let quotaErr = null;
+
   for (const imgModel of modelsToTry) {
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(imgModel)}:generateContent?key=${encodeURIComponent(apiKey.trim())}`;
+    const payload = {
+      contents: [{ role: "user", parts: [{ text: prompt }] }],
+      generationConfig: {
+        responseModalities: ["TEXT", "IMAGE"],
+        imageConfig: { aspectRatio: "3:2" },
+      },
+    };
+
+    let res = null;
     try {
-      const res = await fetchGemini(endpoint, {
+      res = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [{ role: "user", parts: [{ text: prompt }] }],
-          generationConfig: {
-            responseModalities: ["IMAGE", "TEXT"],
-          },
-        }),
+        body: JSON.stringify(payload),
       });
-      const rawText = await res.text();
-      if (!res.ok) {
-        lastErr = new Error(parseGeminiError(res.status, rawText));
-        if (res.status === 404 || res.status === 400) continue;
-        throw lastErr;
+      // Single quick retry on transient 5xx server busy
+      if (res.status >= 500 && res.status <= 504) {
+        await sleepMs(2500);
+        res = await fetch(endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
       }
+    } catch (netErr) {
+      lastErr = netErr;
+      continue;
+    }
+
+    const rawText = await res.text();
+    if (!res.ok) {
+      const parsedMsg = parseGeminiError(res.status, rawText);
+      // Fatal API key / permission error — don't mask with fallback 404s
+      if (res.status === 403 || (res.status === 400 && rawText.toLowerCase().includes("api key"))) {
+        throw new Error(parsedMsg);
+      }
+      // 400 due to unsupported imageConfig on a specific model: retry once without imageConfig
+      if (res.status === 400 && rawText.toLowerCase().includes("imageconfig")) {
+        try {
+          const retryRes = await fetch(endpoint, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              contents: payload.contents,
+              generationConfig: { responseModalities: ["TEXT", "IMAGE"] },
+            }),
+          });
+          const retryText = await retryRes.text();
+          if (retryRes.ok) {
+            const retryData = JSON.parse(retryText);
+            const rParts = retryData?.candidates?.[0]?.content?.parts || [];
+            const rImg = rParts.find((p) => p?.inlineData?.data || p?.inline_data?.data);
+            const rInline = rImg?.inlineData || rImg?.inline_data;
+            if (rInline?.data) {
+              return await compressBase64Image(rInline.data, rInline.mimeType || rInline.mime_type || "image/png", 480, 0.8);
+            }
+          }
+        } catch {
+          // fall through to next model
+        }
+      }
+      if (res.status === 429) {
+        if (isFreeTierZeroQuota(rawText)) {
+          quotaErr = new Error(
+            lang === "fi"
+              ? "Kuvien luonti vaatii maksullisen tason (billing) Gemini API -avaimelle Google AI Studiossa (ilmaistason kiintiö on 0)."
+              : "Bildgenerering kräver aktiverad betalning (billing) på din Gemini API-nyckel i Google AI Studio (gratisnivån har kvot 0 för bildmodeller)."
+          );
+        } else {
+          quotaErr = new Error(parsedMsg);
+        }
+        continue;
+      }
+      lastErr = new Error(parsedMsg);
+      continue;
+    }
+
+    try {
       const data = JSON.parse(rawText);
       const parts = data?.candidates?.[0]?.content?.parts || [];
       const imgPart = parts.find((p) => p?.inlineData?.data || p?.inline_data?.data);
       const inline = imgPart?.inlineData || imgPart?.inline_data;
       if (inline?.data) {
-        return await compressBase64Image(inline.data, inline.mimeType || inline.mime_type || "image/png", 480, 0.74);
+        return await compressBase64Image(inline.data, inline.mimeType || inline.mime_type || "image/png", 480, 0.8);
       }
-      lastErr = new Error("Modellen returnerade ingen bild.");
-    } catch (err) {
-      lastErr = err;
+      lastErr = new Error(lang === "fi" ? "Malli ei palauttanut kuvaa." : "Modellen returnerade ingen bild.");
+    } catch (parseErr) {
+      lastErr = parseErr;
     }
   }
-  throw lastErr || new Error("Kunde inte generera receptbild.");
+
+  throw quotaErr || lastErr || new Error(lang === "fi" ? "Reseptikuvan luonti epäonnistui." : "Kunde inte generera receptbild.");
 }
