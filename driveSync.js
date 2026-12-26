@@ -186,7 +186,6 @@ export async function syncWithGoogleDrive({ clientId, getLocalState, applyMerged
   const deletedFavIds = new Set([...(local.deletedFavIds || []), ...(remote?.deletedFavIds || [])]);
   const deletedRecipeIds = new Set([...(local.deletedRecipeIds || []), ...(remote?.deletedRecipeIds || [])]);
   const deletedFeedbackIds = new Set([...(local.deletedFeedbackIds || []), ...(remote?.deletedFeedbackIds || [])]);
-  const deletedTablewareIds = new Set([...(local.deletedTablewareIds || []), ...(remote?.deletedTablewareIds || [])]);
 
   const mergedMeals = mergeCollections(local.meals, remote?.meals, deletedMealIds);
   const mergedFavorites = mergeCollections(local.favorites, remote?.favorites, deletedFavIds);
@@ -197,7 +196,6 @@ export async function syncWithGoogleDrive({ clientId, getLocalState, applyMerged
     ...mergedFeedbackAll.filter((f) => f.status !== "done" && f.status !== "archived"),
     ...mergedFeedbackAll.filter((f) => f.status === "done" || f.status === "archived").slice(0, 40),
   ];
-  const mergedTableware = mergeCollections(local.tableware, remote?.tableware, deletedTablewareIds);
 
   const errClearedAt = Math.max(
     Number(local.errorLogClearedAt) || 0,
@@ -317,7 +315,6 @@ export async function syncWithGoogleDrive({ clientId, getLocalState, applyMerged
     favorites: mergedFavorites,
     recipes: mergedRecipes,
     feedbackItems: mergedFeedbackItems,
-    tableware: mergedTableware,
     errorLog: mergedErrorLog,
     errorLogClearedAt: errClearedAt,
     editTelemetry: mergedEditTelemetry,
@@ -333,7 +330,6 @@ export async function syncWithGoogleDrive({ clientId, getLocalState, applyMerged
     deletedFavIds: Array.from(deletedFavIds),
     deletedRecipeIds: Array.from(deletedRecipeIds),
     deletedFeedbackIds: Array.from(deletedFeedbackIds),
-    deletedTablewareIds: Array.from(deletedTablewareIds),
     userName: mergedUserName,
     userNameUpdatedAt: mergedUserNameUpdatedAt,
     aiProfile: mergedAiProfile,
@@ -383,7 +379,6 @@ export async function syncWithGoogleDrive({ clientId, getLocalState, applyMerged
     deletedFavIds: Array.from(deletedFavIds),
     deletedRecipeIds: Array.from(deletedRecipeIds),
     deletedFeedbackIds: Array.from(deletedFeedbackIds),
-    deletedTablewareIds: Array.from(deletedTablewareIds),
     meals: mergedMeals.map(({ thumbnails, items, ...rest }) => {
       const keepMealPhotos = includeRecentPhotos && String(rest.dateKey || "") >= cutoffDateKey;
       return {
@@ -400,7 +395,6 @@ export async function syncWithGoogleDrive({ clientId, getLocalState, applyMerged
     })),
     recipes: mergedRecipes,
     feedbackItems: mergedFeedbackItems,
-    tableware: mergedTableware,
     errorLog: mergedErrorLog,
     errorLogClearedAt: errClearedAt,
     editTelemetry: mergedEditTelemetry,

@@ -41,9 +41,6 @@ import {
   saveFeedbackItem,
   updateFeedbackItem,
   deleteFeedbackItem,
-  getTableware,
-  saveTablewareItem,
-  deleteTablewareItem,
 } from "./db.js";
 import {
   compressImage,
@@ -58,7 +55,6 @@ import {
   generateMealTitle,
   generateDailyCoach,
   readBarcodeDigitsFromImage,
-  analyzeTablewarePhoto,
   testApiKey,
 } from "./gemini.js";
 import { resolveGenericFoodVisual } from "./foodMedia.js";
@@ -249,8 +245,6 @@ const state = {
   coachExpanded: false,
   coachLoadedSig: null,
   camBarcodeMode: "weight", // "weight" | "context"
-  editingTablewareId: null,
-  editingTablewarePhoto: "",
   aiBaselineSnapshot: null,
   smartEanCandidate: null,
   smartEanTimer: null,
@@ -2583,7 +2577,6 @@ async function runAiAnalysis(isRecalc = false) {
       buckets: scanBucket,
       stagedRecipeNames: (isRecalc || state.editingMealId) ? [] : (state.reviewItems || []).map((r) => r.name),
       picadeliCatalog,
-      tableware: getTableware(),
       aiProfile: settings.aiProfile || "",
       lang: getActiveLang(),
       mealType: state.mealType,
@@ -3174,67 +3167,7 @@ async function renderSettingsTab() {
   renderFeedbackList();
   renderChangelogList();
   renderTelemetryList();
-  renderTablewareSection();
   renderErrorLogList();
-}
-
-function openTablewareForm(item = null) {
-  const wrap = document.getElementById("tablewareFormWrap");
-  const prev = document.getElementById("twPhotoPreview");
-  const nameInp = document.getElementById("twNameInput");
-  const gramsInp = document.getElementById("twGramsInput");
-  const noteInp = document.getElementById("twNoteInput");
-  if (!wrap) return;
-  state.editingTablewareId = item?.id || null;
-  state.editingTablewarePhoto = item?.imageDataUrl || "";
-  if (prev) {
-    if (state.editingTablewarePhoto) {
-      prev.src = state.editingTablewarePhoto;
-      prev.classList.remove("hidden");
-    } else {
-      prev.src = "";
-      prev.classList.add("hidden");
-    }
-  }
-  if (nameInp) nameInp.value = item?.name || "";
-  if (gramsInp) gramsInp.value = item?.tareGrams ? String(item.tareGrams) : "";
-  if (noteInp) noteInp.value = item?.note || "";
-  wrap.classList.remove("hidden");
-  document.getElementById("accTableware")?.setAttribute("open", "");
-}
-
-function renderTablewareSection() {
-  const list = getTableware();
-  const statusEl = document.getElementById("accTablewareStatus");
-  const container = document.getElementById("tablewareList");
-  if (statusEl) statusEl.textContent = t("tablewareCount", { n: list.length });
-  if (!container) return;
-  if (list.length === 0) {
-    container.innerHTML = `<p class="helper-text" style="margin-top:8px">${escapeHtml(t("twEmpty"))}</p>`;
-    return;
-  }
-  const editSvg = `<svg class="svg-ico-sm" style="opacity:1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>`;
-  const trashSvg = `<svg class="svg-ico-sm" style="opacity:1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>`;
-  container.innerHTML = list
-    .map(
-      (tw) => `
-      <div class="tw-row">
-        <div class="tw-row-left">
-          ${tw.imageDataUrl
-            ? `<img class="tw-row-thumb" src="${escapeHtml(tw.imageDataUrl)}" alt="${escapeHtml(tw.name)}">`
-            : `<span class="tw-row-ph" aria-hidden="true">🍽️</span>`}
-          <div class="tw-row-info">
-            <strong>${escapeHtml(tw.name)}</strong>
-            <span>${Math.round(tw.tareGrams)} g${tw.note ? ` · ${escapeHtml(tw.note)}` : ""}</span>
-          </div>
-        </div>
-        <div class="tw-row-actions">
-          <button type="button" class="icon-action-btn" data-edit-tw="${escapeHtml(tw.id)}" aria-label="${escapeHtml(t("editBtn"))}">${editSvg}</button>
-          <button type="button" class="icon-action-btn" style="color:var(--rose)" data-del-tw="${escapeHtml(tw.id)}" aria-label="${escapeHtml(t("deleteBtn"))}">${trashSvg}</button>
-        </div>
-      </div>`
-    )
-    .join("");
 }
 
 function renderFeedbackRowHtml(item, archived = false) {
@@ -5007,7 +4940,6 @@ function applyCameraModeUi() {
   const eanBar = document.getElementById("camManualEanBar");
   const tareBtn = document.getElementById("camTareToggleBtn");
   const tareLbl = document.getElementById("camTareToggleLabel");
-  const tablewarePill = document.getElementById("camTablewarePill");
   const nativeBtn = document.getElementById("camNativeFallbackBtn");
   const eanToggleBtn = document.getElementById("camManualEanToggleBtn");
   const shutterBtn = document.getElementById("camShutterBtn");
@@ -5053,14 +4985,6 @@ function applyCameraModeUi() {
   }
   if (tareLbl) {
     tareLbl.textContent = sess.plateTared ? t("camTareOn") : t("camTareOff");
-  }
-  if (tablewarePill) {
-    const twCount = getTableware().length;
-    const showTw = isScan && !isBarcode && !hasOverlay && !sess.plateTared && twCount > 0;
-    tablewarePill.classList.toggle("hidden", !showTw);
-    if (showTw) {
-      tablewarePill.textContent = t("camTablewarePill", { n: twCount });
-    }
   }
 
   if (dock) {
@@ -7633,118 +7557,6 @@ function initEvents() {
     if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
       e.preventDefault();
       saveAiProfileFromInput();
-    }
-  });
-
-  // Saved Tableware (Plates, Bowls & Glasses)
-  document.getElementById("scanTablewareBtn")?.addEventListener("click", () => {
-    if (!state.editingTablewareId && getTableware().length >= 12) {
-      showToast(t("twLimitToast"));
-      return;
-    }
-    document.getElementById("tablewarePhotoInput")?.click();
-  });
-  document.getElementById("twChangePhotoBtn")?.addEventListener("click", () => {
-    document.getElementById("tablewarePhotoInput")?.click();
-  });
-  document.getElementById("addTablewareManualBtn")?.addEventListener("click", () => {
-    if (getTableware().length >= 12) {
-      showToast(t("twLimitToast"));
-      return;
-    }
-    openTablewareForm(null);
-    document.getElementById("twNameInput")?.focus();
-  });
-  document.getElementById("twCancelBtn")?.addEventListener("click", () => {
-    document.getElementById("tablewareFormWrap")?.classList.add("hidden");
-    state.editingTablewareId = null;
-    state.editingTablewarePhoto = "";
-  });
-  document.getElementById("tablewarePhotoInput")?.addEventListener("change", async (e) => {
-    const file = e.target.files?.[0];
-    e.target.value = "";
-    if (!file) return;
-    try {
-      const [thumbDataUrl, compressed] = await Promise.all([
-        createThumbnail(file, 260, 0.68),
-        compressImage(file, 1024, 0.8),
-      ]);
-      if (document.getElementById("tablewareFormWrap")?.classList.contains("hidden")) {
-        openTablewareForm(null);
-      }
-      state.editingTablewarePhoto = thumbDataUrl;
-      const prev = document.getElementById("twPhotoPreview");
-      if (prev) {
-        prev.src = thumbDataUrl;
-        prev.classList.remove("hidden");
-      }
-      const s = getSettings();
-      if (s.apiKey) {
-        showToast(t("twReadingScaleToast"), { duration: 4000 });
-        try {
-          const res = await analyzeTablewarePhoto({
-            apiKey: s.apiKey,
-            model: s.model,
-            image: compressed,
-            lang: getActiveLang(),
-          });
-          const nameInp = document.getElementById("twNameInput");
-          const gramsInp = document.getElementById("twGramsInput");
-          const noteInp = document.getElementById("twNoteInput");
-          if (nameInp && !nameInp.value.trim() && res.name) nameInp.value = res.name;
-          if (gramsInp && res.tareGrams > 0) gramsInp.value = String(res.tareGrams);
-          if (noteInp && !noteInp.value.trim() && res.note) noteInp.value = res.note;
-          showToast(t("twReadOkToast", { name: res.name || t("twNameLabel"), g: res.tareGrams || 0 }));
-        } catch (aiErr) {
-          logAppError("tableware-ai", aiErr, { context: "scanTableware" });
-          showToast(aiErr.message || t("aiFailed"));
-        }
-      }
-    } catch {
-      showToast(t("errorWord"));
-    }
-  });
-  document.getElementById("twSaveBtn")?.addEventListener("click", () => {
-    const name = document.getElementById("twNameInput")?.value.trim() || "";
-    const tareGrams = Math.round(Number(document.getElementById("twGramsInput")?.value) || 0);
-    const note = document.getElementById("twNoteInput")?.value.trim() || "";
-    if (!name || tareGrams <= 0) {
-      showToast(t("twValidationToast"));
-      return;
-    }
-    const existing = state.editingTablewareId
-      ? getTableware().find((x) => x.id === state.editingTablewareId)
-      : null;
-    if (!existing && getTableware().length >= 12) {
-      showToast(t("twLimitToast"));
-      return;
-    }
-    saveTablewareItem({
-      id: existing?.id,
-      createdAt: existing?.createdAt,
-      name,
-      tareGrams,
-      note,
-      imageDataUrl: state.editingTablewarePhoto || existing?.imageDataUrl || "",
-    });
-    document.getElementById("tablewareFormWrap")?.classList.add("hidden");
-    state.editingTablewareId = null;
-    state.editingTablewarePhoto = "";
-    renderTablewareSection();
-    showToast(t("twSavedToast", { name }));
-  });
-  document.getElementById("tablewareList")?.addEventListener("click", (e) => {
-    const editBtn = e.target.closest("[data-edit-tw]");
-    if (editBtn) {
-      const item = getTableware().find((x) => x.id === editBtn.dataset.editTw);
-      if (item) openTablewareForm(item);
-      return;
-    }
-    const delBtn = e.target.closest("[data-del-tw]");
-    if (delBtn) {
-      deleteTablewareItem(delBtn.dataset.delTw);
-      renderTablewareSection();
-      showToast(t("twDeletedToast"));
     }
   });
 

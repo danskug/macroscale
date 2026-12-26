@@ -8,14 +8,13 @@ const DELETED_KEY = "macroscale_deleted_v1";
 const ERROR_LOG_KEY = "macroscale_error_log_v1";
 const ERROR_LOG_CLEARED_KEY = "macroscale_error_log_cleared_v1";
 const FEEDBACK_KEY = "macroscale_feedback_v1";
-const TABLEWARE_KEY = "macroscale_tableware_v1";
 const HEALTH_KEY = "macroscale_day_health_v1";
 const DAY_NOTES_KEY = "macroscale_day_notes_v1";
 const TELEMETRY_KEY = "macroscale_edit_telemetry_v1";
 const TELEMETRY_CLEARED_KEY = "macroscale_edit_telemetry_cleared_v1";
 const RETIRED_MODELS = new Set(["gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.0-flash"]);
 
-export const APP_VERSION = "5.0.3";
+export const APP_VERSION = "5.0.4";
 
 function sanitizeHexColor(val, fallback) {
   const s = String(val || "").trim();
@@ -165,10 +164,9 @@ export function getDeletedIds() {
       favorites: Array.isArray(raw.favorites) ? raw.favorites : [],
       recipes: Array.isArray(raw.recipes) ? raw.recipes : [],
       feedback: Array.isArray(raw.feedback) ? raw.feedback : [],
-      tableware: Array.isArray(raw.tableware) ? raw.tableware : [],
     };
   } catch {
-    return { meals: [], favorites: [], recipes: [], feedback: [], tableware: [] };
+    return { meals: [], favorites: [], recipes: [], feedback: [] };
   }
 }
 
@@ -180,17 +178,8 @@ function saveDeletedIds(obj) {
       favorites: (obj.favorites || []).slice(-100),
       recipes: (obj.recipes || []).slice(-100),
       feedback: (obj.feedback || []).slice(-250),
-      tableware: (obj.tableware || []).slice(-60),
     })
   );
-}
-
-export function recordDeletedTableware(id) {
-  const d = getDeletedIds();
-  if (!d.tableware.includes(id)) {
-    d.tableware.push(id);
-    saveDeletedIds(d);
-  }
 }
 
 export function recordDeletedMeal(id) {
@@ -706,57 +695,9 @@ export async function exportPayload({ dateKeys = null, includePhotos = false, fu
       ? favorites
       : favorites.map(({ thumbnails, ...rest }) => rest);
     payload.recipes = recipes;
-    const tableware = getTableware();
-    payload.tableware = includePhotos
-      ? tableware
-      : tableware.map(({ imageDataUrl, ...rest }) => rest);
   }
 
   return payload;
-}
-
-export function getTableware() {
-  try {
-    const raw = JSON.parse(localStorage.getItem(TABLEWARE_KEY) || "[]");
-    if (!Array.isArray(raw)) return [];
-    return raw
-      .filter((x) => x && x.id && x.name)
-      .map((x) => ({
-        id: String(x.id),
-        name: String(x.name || "").trim(),
-        tareGrams: Math.max(1, Math.round(Number(x.tareGrams) || 0)),
-        note: String(x.note || "").trim(),
-        imageDataUrl: typeof x.imageDataUrl === "string" ? x.imageDataUrl : "",
-        createdAt: Number(x.createdAt) || 0,
-        updatedAt: Number(x.updatedAt) || Number(x.createdAt) || 0,
-      }))
-      .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
-  } catch {
-    return [];
-  }
-}
-
-export function saveTablewareItem(item) {
-  const list = getTableware();
-  const now = Date.now();
-  const entry = {
-    id: item?.id ? String(item.id) : `tw_${now}_${Math.random().toString(36).slice(2, 6)}`,
-    name: String(item?.name || "").trim().slice(0, 80),
-    tareGrams: Math.max(1, Math.round(Number(item?.tareGrams) || 0)),
-    note: String(item?.note || "").trim().slice(0, 120),
-    imageDataUrl: typeof item?.imageDataUrl === "string" ? item.imageDataUrl : "",
-    createdAt: Number(item?.createdAt) || now,
-    updatedAt: now,
-  };
-  const next = [entry, ...list.filter((x) => x.id !== entry.id)].slice(0, 12);
-  localStorage.setItem(TABLEWARE_KEY, JSON.stringify(next));
-  return entry;
-}
-
-export function deleteTablewareItem(id) {
-  const list = getTableware().filter((x) => x.id !== id);
-  localStorage.setItem(TABLEWARE_KEY, JSON.stringify(list));
-  recordDeletedTableware(id);
 }
 
 export async function importBackup(data) {
@@ -796,10 +737,6 @@ export async function importBackup(data) {
     tx.onerror = () => reject(tx.error);
   });
 
-  if (Array.isArray(data.tableware)) {
-    localStorage.setItem(TABLEWARE_KEY, JSON.stringify(data.tableware.slice(0, 12)));
-  }
-
   if (data.targets) {
     const cur = getSettings();
     saveSettings({
@@ -827,7 +764,6 @@ export async function getSyncSnapshot() {
     dayHealth: getAllDayHealth(),
     dayNotes: getAllDayNotes(),
     feedbackItems: getFeedbackItems(),
-    tableware: getTableware(),
     errorLog: getErrorLog(),
     errorLogClearedAt: getErrorLogClearedAt(),
     editTelemetry: getEditTelemetry(),
@@ -836,7 +772,6 @@ export async function getSyncSnapshot() {
     deletedFavIds: del.favorites,
     deletedRecipeIds: del.recipes,
     deletedFeedbackIds: del.feedback,
-    deletedTablewareIds: del.tableware,
     userName: settings.userName || "",
     userNameUpdatedAt: settings.userNameUpdatedAt || 0,
     aiProfile: settings.aiProfile || "",
@@ -863,7 +798,6 @@ export async function applySyncedState({
   favorites,
   recipes,
   feedbackItems,
-  tableware,
   errorLog,
   errorLogClearedAt,
   editTelemetry,
@@ -879,7 +813,6 @@ export async function applySyncedState({
   deletedFavIds,
   deletedRecipeIds,
   deletedFeedbackIds,
-  deletedTablewareIds,
   userName,
   userNameUpdatedAt,
   aiProfile,
@@ -921,14 +854,15 @@ export async function applySyncedState({
     favorites: deletedFavIds || [],
     recipes: deletedRecipeIds || [],
     feedback: deletedFeedbackIds || [],
-    tableware: deletedTablewareIds || [],
   });
 
   if (Array.isArray(feedbackItems)) {
     localStorage.setItem(FEEDBACK_KEY, JSON.stringify(normalizeFeedbackStorageList(feedbackItems)));
   }
-  if (Array.isArray(tableware)) {
-    localStorage.setItem(TABLEWARE_KEY, JSON.stringify(tableware.slice(0, 12)));
+  try {
+    localStorage.removeItem("macroscale_tableware_v1");
+  } catch {
+    // ignore storage errors
   }
   if (dayHealth && typeof dayHealth === "object") {
     saveAllDayHealth(dayHealth);
