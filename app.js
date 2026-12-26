@@ -805,14 +805,9 @@ function syncStandaloneViewportHeight() {
     document.documentElement.style.removeProperty("--app-vh");
     return;
   }
-  const isPortrait = window.innerHeight >= window.innerWidth;
-  const isPhone = Math.min(window.screen?.width || 0, window.screen?.height || 0) <= 500;
-  const mainEl = document.querySelector(".main-content");
-  const mainPadTop = mainEl ? parseFloat(getComputedStyle(mainEl).paddingTop) || 28 : 28;
-  const safeTop = Math.max(0, mainPadTop - 28);
-  if (isPortrait && isPhone && safeTop > 0 && window.screen?.height) {
-    const fullH = Math.max(window.innerHeight, window.screen.height);
-    document.documentElement.style.setProperty("--app-vh", `${fullH}px`);
+  const visibleH = Math.round(window.innerHeight || 0);
+  if (visibleH > 0) {
+    document.documentElement.style.setProperty("--app-vh", `${visibleH}px`);
   } else {
     document.documentElement.style.removeProperty("--app-vh");
   }
@@ -7723,6 +7718,7 @@ function initEvents() {
       ...cur,
       restTargets: nextTargets,
       trainingTargets: nextTargets,
+      targetsUpdatedAt: Date.now(),
     });
     showToast(t("targetsSavedToast"));
     renderToday();
@@ -7735,6 +7731,7 @@ function initEvents() {
       ...cur,
       restTargets: DEFAULT_SETTINGS.restTargets,
       trainingTargets: DEFAULT_SETTINGS.restTargets,
+      targetsUpdatedAt: Date.now(),
     });
     renderSettingsTab();
     renderToday();

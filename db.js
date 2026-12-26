@@ -14,7 +14,7 @@ const TELEMETRY_KEY = "macroscale_edit_telemetry_v1";
 const TELEMETRY_CLEARED_KEY = "macroscale_edit_telemetry_cleared_v1";
 const RETIRED_MODELS = new Set(["gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.0-flash"]);
 
-export const APP_VERSION = "5.0.4";
+export const APP_VERSION = "5.0.5";
 
 function sanitizeHexColor(val, fallback) {
   const s = String(val || "").trim();
@@ -50,6 +50,7 @@ export const DEFAULT_SETTINGS = {
   healthDeltaKcal: -300,
   healthShortcutName: "MacroScale-Health",
   healthWebhookUrl: "",
+  targetsUpdatedAt: 0,
   restTargets: {
     kcal: 2000,
     protein: 125,
@@ -115,6 +116,7 @@ export function getSettings() {
         ? parsed.healthShortcutName.trim()
         : DEFAULT_SETTINGS.healthShortcutName,
       healthWebhookUrl: typeof parsed.healthWebhookUrl === "string" ? parsed.healthWebhookUrl.trim() : "",
+      targetsUpdatedAt: Number(parsed.targetsUpdatedAt) || 0,
       restTargets: { ...DEFAULT_SETTINGS.restTargets, ...(parsed.restTargets || {}) },
       trainingTargets: { ...DEFAULT_SETTINGS.trainingTargets, ...(parsed.trainingTargets || {}) },
     };
@@ -149,6 +151,7 @@ export function saveSettings(next) {
       ? next.healthShortcutName.trim()
       : DEFAULT_SETTINGS.healthShortcutName,
     healthWebhookUrl: typeof next.healthWebhookUrl === "string" ? next.healthWebhookUrl.trim() : "",
+    targetsUpdatedAt: Number(next.targetsUpdatedAt) || 0,
     restTargets: { ...DEFAULT_SETTINGS.restTargets, ...(next.restTargets || {}) },
     trainingTargets: { ...DEFAULT_SETTINGS.trainingTargets, ...(next.trainingTargets || {}) },
   };
@@ -786,6 +789,7 @@ export async function getSyncSnapshot() {
       : 250,
     healthDeltaKcal: Number.isFinite(Number(settings.healthDeltaKcal)) ? settings.healthDeltaKcal : -300,
     healthWebhookUrl: settings.healthWebhookUrl || "",
+    targetsUpdatedAt: settings.targetsUpdatedAt || 0,
     targets: {
       rest: settings.restTargets,
       training: settings.trainingTargets,
@@ -820,6 +824,7 @@ export async function applySyncedState({
   accentDark,
   accentLight,
   accentUpdatedAt,
+  targetsUpdatedAt,
   targets,
   syncedAt,
 }) {
@@ -916,6 +921,7 @@ export async function applySyncedState({
     healthDeltaKcal: Number.isFinite(Number(healthDeltaKcal)) ? Math.round(Number(healthDeltaKcal)) : cur.healthDeltaKcal,
     healthWebhookUrl: typeof healthWebhookUrl === "string" && healthWebhookUrl.trim() ? healthWebhookUrl.trim() : cur.healthWebhookUrl,
     lastDriveSync: syncedAt || new Date().toISOString(),
+    targetsUpdatedAt: Math.max(Number(targetsUpdatedAt) || 0, Number(cur.targetsUpdatedAt) || 0),
     restTargets: targets?.rest || cur.restTargets,
     trainingTargets: targets?.training || cur.trainingTargets,
   });

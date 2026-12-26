@@ -223,17 +223,17 @@ body {
 
 @media (display-mode: standalone), (display-mode: fullscreen) {
   html, body {
-    height: 100vh;
-    height: 100lvh;
-    height: var(--app-vh, 100vh);
+    height: 100%;
+    height: 100dvh;
+    height: var(--app-vh, 100dvh);
   }
 }
 
 html.is-standalone,
 html.is-standalone body {
-  height: 100vh;
-  height: 100lvh;
-  height: var(--app-vh, 100vh);
+  height: 100%;
+  height: 100dvh;
+  height: var(--app-vh, 100dvh);
 }
 
 button, a, label, input, select, textarea, summary {
@@ -2171,7 +2171,7 @@ code {
   left: 0;
   right: 0;
   margin: 0 auto;
-  bottom: max(12px, calc(env(safe-area-inset-bottom, 0px) + 4px));
+  bottom: max(14px, calc(env(safe-area-inset-bottom, 0px) + 6px));
   z-index: 40;
   width: min(calc(100vw - 28px), 440px);
   display: grid;

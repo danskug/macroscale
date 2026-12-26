@@ -254,7 +254,22 @@ export async function syncWithGoogleDrive({ clientId, getLocalState, applyMerged
     ? Math.round(Number(local.healthDeltaKcal))
     : (Number.isFinite(Number(remote?.healthDeltaKcal)) ? Math.round(Number(remote.healthDeltaKcal)) : -300);
   const mergedHealthWebhookUrl = (local.healthWebhookUrl || "").trim() || (remote?.healthWebhookUrl || "").trim();
-  const mergedTargets = local.targets || remote?.targets;
+  const localTargetsTs = Number(local.targetsUpdatedAt) || 0;
+  const remoteTargetsTs = Number(remote?.targetsUpdatedAt) || 0;
+  const isDefaultTargets = (t) =>
+    t?.rest &&
+    Number(t.rest.protein) === 125 &&
+    Number(t.rest.carbs) === 215 &&
+    Number(t.rest.fat) === 64 &&
+    Number(t.rest.fiber) === 32;
+  let mergedTargets = local.targets || remote?.targets;
+  let mergedTargetsUpdatedAt = Math.max(localTargetsTs, remoteTargetsTs);
+  if (remote?.targets && remoteTargetsTs > localTargetsTs) {
+    mergedTargets = remote.targets;
+    mergedTargetsUpdatedAt = remoteTargetsTs;
+  } else if (remote?.targets && localTargetsTs === 0 && isDefaultTargets(local.targets) && !isDefaultTargets(remote.targets)) {
+    mergedTargets = remote.targets;
+  }
   const localAccentTs = Number(local.accentUpdatedAt) || 0;
   const remoteAccentTs = Number(remote?.accentUpdatedAt) || 0;
   let mergedAccentDark = local.accentDark || remote?.accentDark || "";
@@ -337,6 +352,7 @@ export async function syncWithGoogleDrive({ clientId, getLocalState, applyMerged
     accentDark: mergedAccentDark,
     accentLight: mergedAccentLight,
     accentUpdatedAt: mergedAccentUpdatedAt,
+    targetsUpdatedAt: mergedTargetsUpdatedAt,
     targets: mergedTargets,
     syncedAt,
   });
@@ -367,6 +383,7 @@ export async function syncWithGoogleDrive({ clientId, getLocalState, applyMerged
     accentDark: mergedAccentDark,
     accentLight: mergedAccentLight,
     accentUpdatedAt: mergedAccentUpdatedAt,
+    targetsUpdatedAt: mergedTargetsUpdatedAt,
     targets: mergedTargets,
     dayModes: mergedDayModes,
     dayHealth: mergedDayHealth,
