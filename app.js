@@ -5277,7 +5277,13 @@ async function runDriveSync() {
       applyMergedState: applySyncedState,
     });
     const updatedSettings = getSettings();
+    setActiveLang(updatedSettings.language);
+    applyStaticTranslations();
     applyTheme(updatedSettings.theme, updatedSettings);
+    if (updatedSettings.apiKey) {
+      const accAi = document.getElementById("accAi");
+      if (accAi) accAi.open = false;
+    }
     updateDriveStatusLabels(updatedSettings);
     renderToday();
     if (state.activeTab === "recipes") renderRecipesTab();
@@ -7348,7 +7354,7 @@ function initEvents() {
     document.getElementById(id).addEventListener("click", (e) => {
       const theme = e.currentTarget.dataset.themeChoice || "auto";
       const cur = getSettings();
-      const updated = saveSettings({ ...cur, theme });
+      const updated = saveSettings({ ...cur, theme, themeUpdatedAt: Date.now() });
       applyTheme(theme, updated);
       renderSettingsTab();
     });
@@ -7638,7 +7644,7 @@ function initEvents() {
     document.getElementById(id).addEventListener("click", async (e) => {
       const lang = e.currentTarget.dataset.lang === "fi" ? "fi" : "sv";
       const cur = getSettings();
-      saveSettings({ ...cur, language: lang });
+      saveSettings({ ...cur, language: lang, languageUpdatedAt: Date.now() });
       setActiveLang(lang);
       applyStaticTranslations();
       await renderSettingsTab();
@@ -7660,10 +7666,13 @@ function initEvents() {
 
   document.getElementById("saveApiBtn").addEventListener("click", () => {
     const cur = getSettings();
+    const now = Date.now();
     saveSettings({
       ...cur,
       apiKey: document.getElementById("apiKeyInput").value.trim(),
+      apiKeyUpdatedAt: now,
       model: document.getElementById("modelSelect").value,
+      modelUpdatedAt: now,
     });
     renderSettingsTab();
     showToast(t("apiSavedToast"));
@@ -7682,7 +7691,14 @@ function initEvents() {
       st.classList.add(res.ok ? "ok" : "err");
       if (res.ok) {
         const cur = getSettings();
-        saveSettings({ ...cur, apiKey: key, model });
+        const now = Date.now();
+        saveSettings({
+          ...cur,
+          apiKey: key,
+          apiKeyUpdatedAt: now,
+          model,
+          modelUpdatedAt: now,
+        });
         document.getElementById("accAiStatus").textContent = t("accConnected");
       }
     } catch (err) {

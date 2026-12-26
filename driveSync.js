@@ -323,6 +323,54 @@ export async function syncWithGoogleDrive({ clientId, getLocalState, applyMerged
     mergedAiProfileUpdatedAt = localAiTs;
   }
 
+  const localLang = local.language === "fi" ? "fi" : "sv";
+  const remoteLang = remote?.language === "fi" ? "fi" : (remote?.language === "sv" ? "sv" : "");
+  const localLangTs = Number(local.languageUpdatedAt) || 0;
+  const remoteLangTs = Number(remote?.languageUpdatedAt) || 0;
+  let mergedLanguage = localLang;
+  let mergedLanguageUpdatedAt = Math.max(localLangTs, remoteLangTs);
+  if (remoteLang && (remoteLangTs > localLangTs || (localLangTs === 0 && remoteLangTs === 0 && remoteLang !== "sv"))) {
+    mergedLanguage = remoteLang;
+    mergedLanguageUpdatedAt = remoteLangTs;
+  }
+
+  const validThemes = new Set(["auto", "light", "dark"]);
+  const localTheme = validThemes.has(local.theme) ? local.theme : "auto";
+  const remoteTheme = validThemes.has(remote?.theme) ? remote.theme : "";
+  const localThemeTs = Number(local.themeUpdatedAt) || 0;
+  const remoteThemeTs = Number(remote?.themeUpdatedAt) || 0;
+  let mergedTheme = localTheme;
+  let mergedThemeUpdatedAt = Math.max(localThemeTs, remoteThemeTs);
+  if (remoteTheme && (remoteThemeTs > localThemeTs || (localThemeTs === 0 && remoteThemeTs === 0 && remoteTheme !== "auto"))) {
+    mergedTheme = remoteTheme;
+    mergedThemeUpdatedAt = remoteThemeTs;
+  }
+
+  const localModel = (local.model || "").trim();
+  const remoteModel = (remote?.model || "").trim();
+  const localModelTs = Number(local.modelUpdatedAt) || 0;
+  const remoteModelTs = Number(remote?.modelUpdatedAt) || 0;
+  let mergedModel = localModel || remoteModel;
+  let mergedModelUpdatedAt = Math.max(localModelTs, remoteModelTs);
+  if (remoteModel && (remoteModelTs > localModelTs || (!localModel && remoteModel) || (localModelTs === 0 && remoteModelTs === 0 && remoteModel !== "gemini-3.5-flash-lite"))) {
+    mergedModel = remoteModel;
+    mergedModelUpdatedAt = remoteModelTs;
+  }
+
+  const localApiKey = (local.apiKey || "").trim();
+  const remoteApiKey = (remote?.apiKey || "").trim();
+  const localApiKeyTs = Number(local.apiKeyUpdatedAt) || 0;
+  const remoteApiKeyTs = Number(remote?.apiKeyUpdatedAt) || 0;
+  let mergedApiKey = localApiKey || remoteApiKey;
+  let mergedApiKeyUpdatedAt = Math.max(localApiKeyTs, remoteApiKeyTs);
+  if (remoteApiKey && (!localApiKey || remoteApiKeyTs > localApiKeyTs)) {
+    mergedApiKey = remoteApiKey;
+    mergedApiKeyUpdatedAt = remoteApiKeyTs;
+  } else if (localApiKey && localApiKeyTs >= remoteApiKeyTs) {
+    mergedApiKey = localApiKey;
+    mergedApiKeyUpdatedAt = localApiKeyTs;
+  }
+
   const syncedAt = new Date().toISOString();
 
   await applyMergedState({
@@ -347,6 +395,14 @@ export async function syncWithGoogleDrive({ clientId, getLocalState, applyMerged
     deletedFeedbackIds: Array.from(deletedFeedbackIds),
     userName: mergedUserName,
     userNameUpdatedAt: mergedUserNameUpdatedAt,
+    language: mergedLanguage,
+    languageUpdatedAt: mergedLanguageUpdatedAt,
+    theme: mergedTheme,
+    themeUpdatedAt: mergedThemeUpdatedAt,
+    model: mergedModel,
+    modelUpdatedAt: mergedModelUpdatedAt,
+    apiKey: mergedApiKey,
+    apiKeyUpdatedAt: mergedApiKeyUpdatedAt,
     aiProfile: mergedAiProfile,
     aiProfileUpdatedAt: mergedAiProfileUpdatedAt,
     accentDark: mergedAccentDark,
@@ -378,6 +434,14 @@ export async function syncWithGoogleDrive({ clientId, getLocalState, applyMerged
     syncedAt,
     userName: mergedUserName,
     userNameUpdatedAt: mergedUserNameUpdatedAt,
+    language: mergedLanguage,
+    languageUpdatedAt: mergedLanguageUpdatedAt,
+    theme: mergedTheme,
+    themeUpdatedAt: mergedThemeUpdatedAt,
+    model: mergedModel,
+    modelUpdatedAt: mergedModelUpdatedAt,
+    apiKey: mergedApiKey,
+    apiKeyUpdatedAt: mergedApiKeyUpdatedAt,
     aiProfile: mergedAiProfile,
     aiProfileUpdatedAt: mergedAiProfileUpdatedAt,
     accentDark: mergedAccentDark,

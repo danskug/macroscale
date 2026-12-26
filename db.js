@@ -14,7 +14,7 @@ const TELEMETRY_KEY = "macroscale_edit_telemetry_v1";
 const TELEMETRY_CLEARED_KEY = "macroscale_edit_telemetry_cleared_v1";
 const RETIRED_MODELS = new Set(["gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.0-flash"]);
 
-export const APP_VERSION = "5.0.5";
+export const APP_VERSION = "5.0.6";
 
 function sanitizeHexColor(val, fallback) {
   const s = String(val || "").trim();
@@ -32,7 +32,9 @@ export function computeKcalFromMacros({ protein = 0, carbs = 0, fat = 0, fiber =
 
 export const DEFAULT_SETTINGS = {
   language: "sv",
+  languageUpdatedAt: 0,
   theme: "auto",
+  themeUpdatedAt: 0,
   accentDark: "#f8fafc",
   accentLight: "#111111",
   accentUpdatedAt: 0,
@@ -41,7 +43,9 @@ export const DEFAULT_SETTINGS = {
   aiProfile: "",
   aiProfileUpdatedAt: 0,
   apiKey: "",
+  apiKeyUpdatedAt: 0,
   model: "gemini-3.5-flash-lite",
+  modelUpdatedAt: 0,
   googleClientId: "",
   lastDriveSync: "",
   debugSyncPhotos: false,
@@ -94,7 +98,9 @@ export function getSettings() {
     }
     return {
       language: parsed.language === "fi" ? "fi" : "sv",
+      languageUpdatedAt: Number(parsed.languageUpdatedAt) || 0,
       theme,
+      themeUpdatedAt: Number(parsed.themeUpdatedAt) || 0,
       accentDark,
       accentLight,
       accentUpdatedAt: Number(parsed.accentUpdatedAt) || 0,
@@ -103,7 +109,9 @@ export function getSettings() {
       aiProfile: typeof parsed.aiProfile === "string" ? parsed.aiProfile.trim() : "",
       aiProfileUpdatedAt: Number(parsed.aiProfileUpdatedAt) || 0,
       apiKey: typeof parsed.apiKey === "string" ? parsed.apiKey : "",
+      apiKeyUpdatedAt: Number(parsed.apiKeyUpdatedAt) || 0,
       model,
+      modelUpdatedAt: Number(parsed.modelUpdatedAt) || 0,
       googleClientId: typeof parsed.googleClientId === "string" ? parsed.googleClientId : "",
       lastDriveSync: typeof parsed.lastDriveSync === "string" ? parsed.lastDriveSync : "",
       debugSyncPhotos: Boolean(parsed.debugSyncPhotos),
@@ -129,7 +137,9 @@ export function saveSettings(next) {
   const theme = ["auto", "light", "dark"].includes(next.theme) ? next.theme : "auto";
   const merged = {
     language: next.language === "fi" ? "fi" : "sv",
+    languageUpdatedAt: Number(next.languageUpdatedAt) || 0,
     theme,
+    themeUpdatedAt: Number(next.themeUpdatedAt) || 0,
     accentDark: sanitizeHexColor(next.accentDark, DEFAULT_SETTINGS.accentDark),
     accentLight: sanitizeHexColor(next.accentLight, DEFAULT_SETTINGS.accentLight),
     accentUpdatedAt: Number(next.accentUpdatedAt) || 0,
@@ -138,7 +148,9 @@ export function saveSettings(next) {
     aiProfile: typeof next.aiProfile === "string" ? next.aiProfile.trim() : "",
     aiProfileUpdatedAt: Number(next.aiProfileUpdatedAt) || 0,
     apiKey: typeof next.apiKey === "string" ? next.apiKey.trim() : "",
+    apiKeyUpdatedAt: Number(next.apiKeyUpdatedAt) || 0,
     model: next.model || DEFAULT_SETTINGS.model,
+    modelUpdatedAt: Number(next.modelUpdatedAt) || 0,
     googleClientId: typeof next.googleClientId === "string" ? next.googleClientId.trim() : "",
     lastDriveSync: typeof next.lastDriveSync === "string" ? next.lastDriveSync : "",
     debugSyncPhotos: Boolean(next.debugSyncPhotos),
@@ -777,6 +789,14 @@ export async function getSyncSnapshot() {
     deletedFeedbackIds: del.feedback,
     userName: settings.userName || "",
     userNameUpdatedAt: settings.userNameUpdatedAt || 0,
+    language: settings.language || "sv",
+    languageUpdatedAt: settings.languageUpdatedAt || 0,
+    theme: settings.theme || "auto",
+    themeUpdatedAt: settings.themeUpdatedAt || 0,
+    model: settings.model || DEFAULT_SETTINGS.model,
+    modelUpdatedAt: settings.modelUpdatedAt || 0,
+    apiKey: settings.apiKey || "",
+    apiKeyUpdatedAt: settings.apiKeyUpdatedAt || 0,
     aiProfile: settings.aiProfile || "",
     aiProfileUpdatedAt: settings.aiProfileUpdatedAt || 0,
     accentDark: settings.accentDark,
@@ -819,6 +839,14 @@ export async function applySyncedState({
   deletedFeedbackIds,
   userName,
   userNameUpdatedAt,
+  language,
+  languageUpdatedAt,
+  theme,
+  themeUpdatedAt,
+  model,
+  modelUpdatedAt,
+  apiKey,
+  apiKeyUpdatedAt,
   aiProfile,
   aiProfileUpdatedAt,
   accentDark,
@@ -905,8 +933,37 @@ export async function applySyncedState({
   const shouldTakeIncomingAccent =
     incomingAccentTs > localAccentTs ||
     (incomingAccentTs === localAccentTs && (accentDark || accentLight) && localAccentTs === 0);
+  const incomingLangTs = Number(languageUpdatedAt) || 0;
+  const localLangTs = Number(cur.languageUpdatedAt) || 0;
+  const shouldTakeIncomingLang =
+    (language === "sv" || language === "fi") &&
+    (incomingLangTs > localLangTs || (incomingLangTs === localLangTs && localLangTs === 0));
+  const incomingThemeTs = Number(themeUpdatedAt) || 0;
+  const localThemeTs = Number(cur.themeUpdatedAt) || 0;
+  const shouldTakeIncomingTheme =
+    ["auto", "light", "dark"].includes(theme) &&
+    (incomingThemeTs > localThemeTs || (incomingThemeTs === localThemeTs && localThemeTs === 0));
+  const incomingModel = typeof model === "string" && model.trim() && !RETIRED_MODELS.has(model.trim()) ? model.trim() : "";
+  const incomingModelTs = Number(modelUpdatedAt) || 0;
+  const localModelTs = Number(cur.modelUpdatedAt) || 0;
+  const shouldTakeIncomingModel =
+    incomingModel &&
+    (incomingModelTs > localModelTs || (incomingModelTs === localModelTs && localModelTs === 0));
+  const incomingApiKey = typeof apiKey === "string" ? apiKey.trim() : "";
+  const incomingApiKeyTs = Number(apiKeyUpdatedAt) || 0;
+  const localApiKeyTs = Number(cur.apiKeyUpdatedAt) || 0;
+  const shouldTakeIncomingApiKey =
+    incomingApiKey && (incomingApiKeyTs > localApiKeyTs || !cur.apiKey);
   saveSettings({
     ...cur,
+    language: shouldTakeIncomingLang ? language : cur.language,
+    languageUpdatedAt: shouldTakeIncomingLang ? incomingLangTs : localLangTs,
+    theme: shouldTakeIncomingTheme ? theme : cur.theme,
+    themeUpdatedAt: shouldTakeIncomingTheme ? incomingThemeTs : localThemeTs,
+    model: shouldTakeIncomingModel ? incomingModel : cur.model,
+    modelUpdatedAt: shouldTakeIncomingModel ? incomingModelTs : localModelTs,
+    apiKey: shouldTakeIncomingApiKey ? incomingApiKey : cur.apiKey,
+    apiKeyUpdatedAt: shouldTakeIncomingApiKey ? incomingApiKeyTs : localApiKeyTs,
     userName: shouldTakeIncomingName ? incomingName : cur.userName,
     userNameUpdatedAt: shouldTakeIncomingName ? incomingNameTs : localNameTs,
     aiProfile: shouldTakeIncomingAi ? incomingAi : cur.aiProfile,
